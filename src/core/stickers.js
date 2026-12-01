@@ -1,0 +1,582 @@
+// Finds the stickers of one face of a cube in a photo and measures them. Pure: takes pixels,
+// knows nothing about files or the DOM. Made for the mirror cube, where the size of every sticker
+// is what there is to read (findStickers: nine stickers, three by three); findFace finds the
+// stickers of a cube of any size, where only their places are asked for.
+//
+// How: a sticker is a patch of even brightness with a darker rim (the plastic of its piece) all
+// round it. So the picture is cut along the lines where brightness changes fast, the patches that
+// are left are kept when they are rectangles with a dark rim, and the stickers are those of them
+// that stand three by three round a square one. Light and shadow may differ from sticker to
+// sticker: only the change at a sticker's own rim is looked at. The colour of the stickers is not
+// asked for, but a patch whose colour is far from that of the others is left out.
+
+const WORK = 1600;  // the longer side of the picture the search runs on
+const THIN = 3;     // patches are worn down by this many pixels, so thin bridges between them break
+const STEEP = [0.035, 0.05, 0.07, 0.1]; // changes of brightness (per pixel, as a share) tried as "fast"
+const VALLEY = [0.4, 0.3]; // the body between stickers: at most this share as bright as what lies beside it
+const REACH = 4;    // "beside": within this many pixels
+const FLOOR = 0.005; // the share of a picture's pixels that lie under its black
+
+// Averages blocks of pixels down to the working size.
+function shrink({ data, width, height }) {
+  const f = Math.max(1, Math.ceil(Math.max(width, height) / WORK));
+  const w = Math.floor(width / f), h = Math.floor(height / f);
+  const rgb = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0;
+      for (let dy = 0; dy < f; dy++)
+        for (let dx = 0; dx < f; dx++) {
+          const i = ((y * f + dy) * width + x * f + dx) * 4;
+          r += data[i]; g += data[i + 1]; b += data[i + 2];
+        }
+      const o = (y * w + x) * 3, k = 1 / (f * f);
+      rgb[o] = r * k; rgb[o + 1] = g * k; rgb[o + 2] = b * k;
+    }
+  return { rgb, w, h, f };
+}
+
+// Brightness of every pixel, its logarithm smoothed over three by three, and how fast that changes.
+function relief(rgb, w, h) {
+  const n = w * h;
+  const value = new Float32Array(n), raw = new Float32Array(n), row = new Float32Array(n), log = new Float32Array(n), steep = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    value[i] = Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
+    raw[i] = Math.log(value[i] + 12);
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      row[i] = (raw[x > 0 ? i - 1 : i] + raw[i] + raw[x < w - 1 ? i + 1 : i]) / 3;
+    }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      log[i] = (row[y > 0 ? i - w : i] + row[i] + row[y < h - 1 ? i + w : i]) / 3;
+    }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      steep[i] = Math.hypot(log[i + 1] - log[i - 1], log[i + w] - log[i - w]) / 2;
+    }
+  return { value, log, steep };
+}
+
+// Takes the picture's black off it: a flat or hazy picture has nothing darker than some grey, and
+// the body of the cube is then not much darker than a dim sticker. What the darkest pixels have of
+// brightness is taken from red, green and blue alike.
+function deepen(rgb, n) {
+  const counts = new Uint32Array(256);
+  for (let i = 0; i < n; i++) counts[Math.min(255, Math.round(Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2])))]++;
+  let floor = 0;
+  for (let below = counts[0]; floor < 255 && below < n * FLOOR; below += counts[++floor]);
+  floor *= 0.9;
+  if (floor < 1) return;
+  for (let i = 0; i < n * 3; i++) rgb[i] = Math.max(0, rgb[i] - floor);
+}
+
+// The largest value within `by` pixels of every pixel, across and down.
+function brightest(field, w, h, by) {
+  const across = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let top = -Infinity;
+      for (let k = Math.max(0, x - by), to = Math.min(w - 1, x + by); k <= to; k++) if (field[y * w + k] > top) top = field[y * w + k];
+      across[y * w + x] = top;
+    }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let top = -Infinity;
+      for (let k = Math.max(0, y - by), to = Math.min(h - 1, y + by); k <= to; k++) if (across[k * w + x] > top) top = across[k * w + x];
+      out[y * w + x] = top;
+    }
+  return out;
+}
+
+// Wears a mask down: a pixel stays when all pixels within `by` of it, across and down, are set.
+function wear(mask, w, h, by) {
+  const across = new Uint8Array(w * h), out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let run = 0;
+    for (let x = 0; x < w; x++) {
+      run = mask[y * w + x] ? run + 1 : 0;
+      if (run > 2 * by) across[y * w + x - by] = 1;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let run = 0;
+    for (let y = 0; y < h; y++) {
+      run = across[y * w + x] ? run + 1 : 0;
+      if (run > 2 * by) out[(y - by) * w + x] = 1;
+    }
+  }
+  return out;
+}
+
+// Patches of a mask (pixels joined side to side) that could be a sticker: not a speck, not a large
+// part of the picture, not running off its edge.
+function patches(mask, w, h) {
+  const seen = new Uint8Array(w * h);
+  const out = [];
+  const stack = new Int32Array(w * h);
+  const least = w * h * 0.00015, most = w * h * 0.15;
+  for (let start = 0; start < w * h; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let top = 0, edge = false;
+    const pixels = [];
+    stack[top++] = start; seen[start] = 1;
+    while (top) {
+      const p = stack[--top];
+      pixels.push(p);
+      const x = p % w, y = (p - x) / w;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+      if (x > 0 && mask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[top++] = p - 1; }
+      if (x < w - 1 && mask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[top++] = p + 1; }
+      if (y > 0 && mask[p - w] && !seen[p - w]) { seen[p - w] = 1; stack[top++] = p - w; }
+      if (y < h - 1 && mask[p + w] && !seen[p + w]) { seen[p + w] = 1; stack[top++] = p + w; }
+    }
+    if (!edge && pixels.length >= least && pixels.length <= most) out.push(pixels);
+  }
+  return out;
+}
+
+// How much of a patch's outline has something clearly darker just outside it: the share of its
+// outline pixels from which, a few pixels further out, the brightness falls by a third or more.
+function rim(pixels, mask, value, w, h) {
+  let outline = 0, dark = 0;
+  const step = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const p of pixels) {
+    const x = p % w, y = (p - x) / w;
+    for (const [dx, dy] of step) {
+      if (mask[p + dx + dy * w]) continue;
+      outline++;
+      let low = Infinity;
+      for (const far of [THIN + 3, THIN + 5, THIN + 7, THIN + 10]) {
+        const ox = x + dx * far, oy = y + dy * far;
+        if (ox < 0 || oy < 0 || ox >= w || oy >= h) break;
+        low = Math.min(low, value[oy * w + ox]);
+      }
+      if (low < value[p] * 0.68) dark++;
+    }
+  }
+  return dark / Math.max(1, outline);
+}
+
+// Measures a patch along the directions (cos, sin) and (−sin, cos): where it starts and ends is
+// taken where its rows are at least half as full as its fullest ones, so a thin tail or a chipped
+// corner does not count.
+function measure(pixels, w, cos, sin) {
+  const us = new Float32Array(pixels.length), vs = new Float32Array(pixels.length);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < pixels.length; i++) {
+    const x = pixels[i] % w, y = (pixels[i] - x) / w;
+    const u = x * cos + y * sin, v = -x * sin + y * cos;
+    us[i] = u; vs[i] = v;
+    if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+  }
+  const span = (vals, lo, hi) => {
+    const bins = new Float32Array(Math.ceil(hi - lo) + 1);
+    for (let i = 0; i < vals.length; i++) bins[Math.floor(vals[i] - lo)]++;
+    const sorted = Array.from(bins).sort((a, b) => b - a);
+    const full = sorted[Math.floor(sorted.length * 0.3)] || 1;
+    let a = 0, b = bins.length - 1;
+    while (a < b && bins[a] < full * 0.5) a++;
+    while (b > a && bins[b] < full * 0.5) b--;
+    // Where the half-full line is crossed, between two bins.
+    const edge = (i, j) => (bins[j] === undefined || bins[i] === bins[j] ? 0 : Math.min(1, Math.max(0, (bins[i] - full * 0.5) / (bins[i] - bins[j]))));
+    return { from: lo + a - edge(a, a - 1) + 0.5, to: lo + b + edge(b, b + 1) + 0.5 };
+  };
+  const su = span(us, u0, u1), sv = span(vs, v0, v1);
+  const width = su.to - su.from, height = sv.to - sv.from;
+  let inside = 0;
+  for (let i = 0; i < pixels.length; i++)
+    if (us[i] >= su.from && us[i] <= su.to && vs[i] >= sv.from && vs[i] <= sv.to) inside++;
+  return {
+    w: width, h: height, u: (su.from + su.to) / 2, v: (sv.from + sv.to) / 2,
+    fill: inside / Math.max(1, width * height), kept: inside / pixels.length,
+  };
+}
+
+// The angle (within ±45°) at which the patches lie straightest: their boxes are then smallest.
+function tilt(list, w) {
+  let best = 0, least = Infinity;
+  const total = (deg) => {
+    const a = deg * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+    let sum = 0;
+    for (const pixels of list) {
+      const skip = Math.max(1, Math.floor(pixels.length / 1500));
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (let i = 0; i < pixels.length; i += skip) {
+        const x = pixels[i] % w, y = (pixels[i] - x) / w;
+        const u = x * cos + y * sin, v = -x * sin + y * cos;
+        if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+      }
+      sum += (u1 - u0) * (v1 - v0) / pixels.length;
+    }
+    return sum;
+  };
+  for (let deg = -44; deg <= 45; deg += 2) { const t = total(deg); if (t < least) { least = t; best = deg; } }
+  for (let deg = best - 1.5, to = best + 1.5; deg <= to; deg += 0.5) { const t = total(deg); if (t < least) { least = t; best = deg; } }
+  return best;
+}
+
+// Boxes that came out the same in several tries are one sticker seen again and again: they are
+// put together, each side at its middle value.
+function gather(tries) {
+  const groups = [];
+  tries.forEach((boxes, t) => {
+    for (const b of boxes) {
+      const sides = [b.u - b.w / 2, b.u + b.w / 2, b.v - b.h / 2, b.v + b.h / 2];
+      const slack = 4 + 0.05 * Math.min(b.w, b.h);
+      let group = groups.find((g) => g.sides.every((v, i) => Math.abs(v - sides[i]) < slack));
+      if (!group) groups.push(group = { sides, all: [], tries: new Set(), fill: 0, rim: 0, tone: b.tone });
+      group.all.push(sides);
+      group.tries.add(t);
+      if (b.fill * b.rim > group.fill * group.rim) { group.fill = b.fill; group.rim = b.rim; group.tone = b.tone; }
+      const middle = (i) => group.all.map((x) => x[i]).sort((x, y) => x - y)[group.all.length >> 1];
+      group.sides = [middle(0), middle(1), middle(2), middle(3)];
+    }
+  });
+  return groups.map((g) => ({ sides: g.sides, seen: g.tries.size, fill: g.fill, rim: g.rim, tone: g.tone }));
+}
+
+// Moves each side of a box to where the brightness falls fastest going outward, within a few
+// pixels: that is the sticker's own border, wherever the wearing down and the tries had left it.
+function settle(sides, log, w, h, cos, sin) {
+  const at = (u, v) => {
+    const x = Math.round(u * cos - v * sin), y = Math.round(u * sin + v * cos);
+    return x < 0 || y < 0 || x >= w || y >= h ? NaN : log[y * w + x];
+  };
+  const out = sides.slice();
+  // side: 0 left, 1 right (along u), 2 top, 3 bottom (along v)
+  for (let side = 0; side < 4; side++) {
+    const alongU = side < 2, sign = side % 2 ? 1 : -1;
+    const from = alongU ? sides[2] : sides[0], to = alongU ? sides[3] : sides[1];
+    const pad = (to - from) * 0.15;
+    const falls = [];
+    for (let d = -5; d <= 10; d++) {
+      let sum = 0, count = 0;
+      for (let s = from + pad; s <= to - pad; s += 2) {
+        const here = sides[side] + sign * d;
+        const inner = alongU ? at(here - sign * 2, s) : at(s, here - sign * 2);
+        const outer = alongU ? at(here + sign * 2, s) : at(s, here + sign * 2);
+        if (Number.isFinite(inner) && Number.isFinite(outer)) { sum += inner - outer; count++; }
+      }
+      falls.push(count ? sum / count : -Infinity);
+    }
+    let best = 0;
+    for (let i = 1; i < falls.length; i++) if (falls[i] > falls[best]) best = i;
+    if (falls[best] < 0.08) continue; // no border to be seen there
+    let d = best - 5;
+    if (best > 0 && best < falls.length - 1 && Number.isFinite(falls[best - 1]) && Number.isFinite(falls[best + 1])) {
+      const bend = falls[best - 1] - 2 * falls[best] + falls[best + 1];
+      if (bend < 0) d += 0.5 * (falls[best - 1] - falls[best + 1]) / bend;
+    }
+    out[side] = sides[side] + sign * d;
+  }
+  return out;
+}
+
+// How sure a box is a sticker, 0 to 1.
+const weight = (b) => Math.min(b.seen, 3) / 3 * b.fill * b.rim;
+
+// Which of the three columns (or rows) a box stands in, seen from the middle box: the middle one
+// when half of it lies within the middle box's span, else the side its centre is on.
+function place(at, extent, mid, span) {
+  const shared = Math.min(at + extent / 2, mid + span / 2) - Math.max(at - extent / 2, mid - span / 2);
+  return shared > 0.5 * Math.min(extent, span) ? 1 : at < mid ? 0 : 2;
+}
+
+// The boxes standing three by three around a square one, or null. Stickers may be missing (lost
+// in shadow, hidden behind a taller piece): their sizes are then NaN. Every box is tried as the
+// middle; the one wins around which most boxes find a place and fewest are left over.
+// A sticker with a shadow across it comes out as two boxes side by side: they are joined again.
+function grid(boxes) {
+  let best = null;
+  // The middle sticker may itself lie in shadow. The stickers above and below it are as wide as it
+  // and those beside it as high, so a pair of them says where it must be.
+  const guessed = [];
+  for (const a of boxes)
+    for (const b of boxes) {
+      if (a === b || Math.abs(Math.log(a.w / b.h)) > 0.25) continue;
+      const du = Math.abs(b.u - a.u) - (a.w + b.w) / 2, dv = Math.abs(a.v - b.v) - (a.h + b.h) / 2;
+      if (du < -0.1 * a.w || dv < -0.1 * b.h || du > 0.6 * a.w || dv > 0.6 * b.h) continue;
+      guessed.push({ u: a.u, v: b.v, w: a.w, h: b.h, guessed: true });
+    }
+  for (const mid of [...boxes, ...guessed]) {
+    if (Math.abs(Math.log(mid.w / mid.h)) > 0.25) continue;
+    const size = (mid.w + mid.h) / 2;
+    const cells = [0, 1, 2].map(() => [0, 1, 2].map(() => []));
+    let over = 0; // boxes near the middle one that fit nowhere
+    for (const b of boxes) {
+      if (b === mid) continue;
+      const gapU = Math.abs(b.u - mid.u) - (b.w + mid.w) / 2, gapV = Math.abs(b.v - mid.v) - (b.h + mid.h) / 2;
+      if (gapU > size * 2.6 || gapV > size * 2.6) continue; // far away: not of this face at all
+      const col = place(b.u, b.w, mid.u, mid.w), row = place(b.v, b.h, mid.v, mid.h);
+      const fits = !(row === 1 && col === 1)
+        && (col === 1 || (gapU < size * 1.2 && gapU > -size * 0.3)) && (row === 1 || (gapV < size * 1.2 && gapV > -size * 0.3))
+        && b.w < size * 2.2 && b.h < size * 2.2 && b.w > size * 0.12 && b.h > size * 0.12;
+      if (fits) cells[row][col].push(b); else over += weight(b);
+    }
+    // One box per cell: the surest, joined with those that continue it.
+    const close = size * 0.06 + 2, even = size * 0.1 + 3;
+    const one = cells.map((r, row) => r.map((list, col) => {
+      if (row === 1 && col === 1) return { ...mid, sure: mid.guessed ? 0 : weight(mid) };
+      if (!list.length) return null;
+      list.sort((x, y) => weight(y) - weight(x));
+      let s = [list[0].u - list[0].w / 2, list[0].u + list[0].w / 2, list[0].v - list[0].h / 2, list[0].v + list[0].h / 2];
+      const rest = list.slice(1);
+      for (let again = true; again;) {
+        again = false;
+        for (const b of rest) {
+          if (b.used) continue;
+          const t = [b.u - b.w / 2, b.u + b.w / 2, b.v - b.h / 2, b.v + b.h / 2];
+          const beside = Math.abs(t[2] - s[2]) < even && Math.abs(t[3] - s[3]) < even && Math.max(t[0] - s[1], s[0] - t[1]) < close;
+          const above = Math.abs(t[0] - s[0]) < even && Math.abs(t[1] - s[1]) < even && Math.max(t[2] - s[3], s[2] - t[3]) < close;
+          if (!beside && !above) continue;
+          s = beside ? [Math.min(s[0], t[0]), Math.max(s[1], t[1]), s[2], s[3]] : [s[0], s[1], Math.min(s[2], t[2]), Math.max(s[3], t[3])];
+          b.used = true;
+          again = true;
+        }
+      }
+      for (const b of rest) { if (!b.used) over += weight(b) * 0.5; delete b.used; }
+      return { u: (s[0] + s[1]) / 2, v: (s[2] + s[3]) / 2, w: s[1] - s[0], h: s[3] - s[2], sure: weight(list[0]) };
+    }));
+    const found = one.flat().filter((c) => c && !c.guessed);
+    if (found.length < 5) continue;
+    let score = -over - (mid.guessed ? 0.5 : 0);
+    one.forEach((r, row) => r.forEach((c, col) => {
+      if (!c) return;
+      score += c.sure;
+      // A sticker between two corners is as wide as the middle one and stands in line with it.
+      if (row === 1 && col !== 1 && Math.abs(Math.log(c.h / mid.h)) < 0.2 && Math.abs(c.v - mid.v) < size * 0.15) score += 0.5;
+      if (col === 1 && row !== 1 && Math.abs(Math.log(c.w / mid.w)) < 0.2 && Math.abs(c.u - mid.u) < size * 0.15) score += 0.5;
+    }));
+    if (!best || score > best.score) best = { one, mid, size, score, missing: 9 - found.length };
+  }
+  if (!best) return null;
+  const { one, mid, size } = best;
+  // Gaps between each box and the middle layer, along u (columns 0 and 2) and v (rows 0 and 2).
+  const gaps = [];
+  one.forEach((r, row) => r.forEach((c, col) => {
+    if (!c) return;
+    if (col !== 1) gaps.push(Math.abs(c.u - mid.u) - (c.w + mid.w) / 2);
+    if (row !== 1) gaps.push(Math.abs(c.v - mid.v) - (c.h + mid.h) / 2);
+  }));
+  gaps.sort((x, y) => x - y);
+  const usual = gaps[Math.floor(gaps.length * 0.35)];
+  let cut = 0;
+  const cells = one.map((r, row) => r.map((c, col) => {
+    if (!c) return { u: NaN, v: NaN, w: NaN, h: NaN };
+    if (c.guessed) return { u: c.u, v: c.v, w: NaN, h: NaN, bw: c.w, bh: c.h };
+    let { u, v, w: bw, h: bh } = c;
+    const gu = Math.abs(u - mid.u) - (bw + mid.w) / 2, gv = Math.abs(v - mid.v) - (bh + mid.h) / 2;
+    // Every piece starts at the middle layer. A box that stops well short of it shows a part of
+    // its sticker only (the rest is in shadow or hidden): that side says nothing.
+    if (col !== 1 && (gu > usual + size * 0.36 || bw < mid.w * 0.3)) { bw = NaN; cut++; }
+    if (row !== 1 && (gv > usual + size * 0.36 || bh < mid.h * 0.3)) { bh = NaN; cut++; }
+    // The side of a sticker between two corners that runs along the middle layer is as long as
+    // the middle one; when it is clearly shorter, it was cut as well.
+    if (col === 1 && row !== 1 && (bw < mid.w * 0.86 || bw > mid.w * 1.3)) { bw = NaN; cut++; }
+    if (row === 1 && col !== 1 && (bh < mid.h * 0.86 || bh > mid.h * 1.3)) { bh = NaN; cut++; }
+    return { u, v, w: bw, h: bh, bw: c.w, bh: c.h };
+  }));
+  return { cells, score: best.score, cut, missing: best.missing };
+}
+
+// What the search leaves of a picture: the boxes that could be stickers, in the frame turned by
+// `angle`, at the working size (one pixel of it is f pixels of the picture). fewest: how many
+// patches a try must have left for the angle to be taken from it. Null when nothing is seen.
+// shaded: the picture may be flat, and the edge of a shadow may run across the stickers. Its black
+// is taken off first, and besides the cuts along fast changes the picture is also cut where it is
+// far darker than what lies beside it: the body between the stickers is, the shaded half of a
+// sticker is not, so a sticker with a shadow's edge across it stays one patch.
+function boxesOf(image, fewest, shaded = false) {
+  const { rgb, w, h, f } = shrink(image);
+  const n = w * h;
+  if (shaded) deepen(rgb, n);
+  const { value, log, steep } = relief(rgb, w, h);
+  const flat = new Uint8Array(n);
+  const lists = [];
+  const cuts = STEEP.map((limit) => (i) => steep[i] < limit);
+  if (shaded) {
+    const top = brightest(log, w, h, REACH);
+    for (const share of VALLEY) { const fall = Math.log(share); cuts.push((i) => log[i] - top[i] > fall); }
+  }
+  for (const keep of cuts) {
+    for (let i = 0; i < n; i++) flat[i] = keep(i) && value[i] > 18 ? 1 : 0;
+    const worn = wear(flat, w, h, THIN);
+    const list = [];
+    for (const pixels of patches(worn, w, h)) {
+      const edge = rim(pixels, worn, value, w, h);
+      if (edge < 0.55) continue;
+      let r = 0, g = 0, b = 0;
+      for (const p of pixels) { r += rgb[p * 3]; g += rgb[p * 3 + 1]; b += rgb[p * 3 + 2]; }
+      const sum = r + g + b + pixels.length;
+      list.push({ pixels, rim: edge, tone: [(r - g) / sum, (r + g - 2 * b) / sum, Math.max(r, g, b) / pixels.length] });
+    }
+    lists.push(list);
+  }
+  const angles = lists.filter((l) => l.length >= fewest).map((l) => tilt(l.map((c) => c.pixels).sort((a, b) => b.length - a.length).slice(0, 12), w)).sort((a, b) => a - b);
+  if (!angles.length) return null;
+  const angle = angles[angles.length >> 1];
+  const a = angle * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const tries = lists.map((list) => list.map((c) => {
+    const m = measure(c.pixels, w, cos, sin);
+    return { ...m, w: m.w + 2 * THIN, h: m.h + 2 * THIN, rim: c.rim, tone: c.tone };
+  }).filter((b) => b.fill > 0.8 && b.kept > 0.7));
+  const boxes = gather(tries).map((g) => {
+    const s = settle(g.sides, log, w, h, cos, sin);
+    return { u: (s[0] + s[1]) / 2, v: (s[2] + s[3]) / 2, w: s[1] - s[0], h: s[3] - s[2], seen: g.seen, fill: g.fill, rim: g.rim, tone: g.tone };
+  });
+  return { boxes, angle, cos, sin, f };
+}
+
+// image: { data (RGBA bytes), width, height }.
+// Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned,
+// missing: stickers not found, cut: sides left out, cells: 3 rows of 3 { x, y: the middle of the
+// sticker in the picture, w, h: its sizes in pixels of the picture (NaN where it was not found or
+// the side shows a part of the sticker only), bw, bh: the box as it was seen } }.
+export function findStickers(image) {
+  const seen = boxesOf(image, 4);
+  const best = seen && grid(seen.boxes);
+  if (!best) return { ok: false };
+  const { angle, cos, sin, f } = seen;
+  return {
+    ok: true,
+    angle,
+    cut: best.cut,
+    missing: best.missing,
+    cells: best.cells.map((row) => row.map((c) => ({
+      w: c.w * f, h: c.h * f,
+      x: (c.u * cos - c.v * sin) * f, y: (c.u * sin + c.v * cos) * f,
+      bw: c.bw * f, bh: c.bh * f,
+    }))),
+  };
+}
+
+const SPECK = 0.12; // a find narrower than this share of the step from sticker to sticker is a speck
+const WHOLE = 0.6;  // one at least this share of it wide is a sticker seen whole
+const LARGE = 1.15; // and one wider than this share of it is several stickers run together
+const MOST = 12;    // the largest cube there is to read
+
+// The step from one sticker to the next: the middle one of the distances from every box to the
+// nearest box that stands in line with it, across or down, and beside it rather than on it.
+function stepOf(boxes) {
+  const near = [];
+  for (const a of boxes) {
+    let best = Infinity;
+    for (const b of boxes) {
+      if (a === b) continue;
+      const du = Math.abs(a.u - b.u), dv = Math.abs(a.v - b.v), far = Math.max(du, dv);
+      const room = du > dv ? (a.w + b.w) / 2 : (a.h + b.h) / 2;
+      if (Math.min(du, dv) < 0.25 * far && far > 0.8 * room && far < best) best = far;
+    }
+    if (best < Infinity) near.push(best);
+  }
+  near.sort((x, y) => x - y);
+  return near.length ? near[near.length >> 1] : NaN;
+}
+
+// What lies on a sticker is not another sticker: a glint, a logo, the lit and the shaded half of a
+// sticker a shadow's edge runs across. The stickers of a plain cube are squares of one size, so the
+// size that the largest area of square finds agrees on is theirs, and what has its middle inside a
+// find of that size is left out. Two halves that were found without their whole (a glare had hidden
+// the body beside them from the cut that keeps a shaded sticker in one piece) are put together
+// first, when they lie edge to edge and make a sticker of that size.
+function offStickers(boxes) {
+  const size = (b) => Math.sqrt(b.w * b.h);
+  const square = boxes.filter((b) => Math.abs(Math.log(b.w / b.h)) < 0.25);
+  let most = 0, like = [];
+  for (const a of square) {
+    const near = square.filter((b) => Math.abs(Math.log(size(b) / size(a))) < 0.15);
+    const area = near.reduce((sum, b) => sum + b.w * b.h, 0);
+    if (area > most) { most = area; like = near; }
+  }
+  const whole = new Set(like);
+  if (like.length) {
+    const side = Math.sqrt(most / like.length), slack = 0.1 * side + 3;
+    const fits = (length) => Math.abs(Math.log(length / side)) < 0.15;
+    const sides = (b) => [b.u - b.w / 2, b.u + b.w / 2, b.v - b.h / 2, b.v + b.h / 2];
+    const joined = [];
+    for (const a of boxes)
+      for (const b of boxes) {
+        if (a === b || whole.has(a) || whole.has(b)) continue;
+        const s = sides(a), t = sides(b);
+        // b under a, or b to the right of a: the same two sides, and the other two meeting.
+        const under = Math.abs(s[0] - t[0]) < slack && Math.abs(s[1] - t[1]) < slack && b.v > a.v && Math.abs(t[2] - s[3]) < slack;
+        const right = Math.abs(s[2] - t[2]) < slack && Math.abs(s[3] - t[3]) < slack && b.u > a.u && Math.abs(t[0] - s[1]) < slack;
+        if (!under && !right) continue;
+        const all = [Math.min(s[0], t[0]), Math.max(s[1], t[1]), Math.min(s[2], t[2]), Math.max(s[3], t[3])];
+        if (!fits(all[1] - all[0]) || !fits(all[3] - all[2])) continue;
+        joined.push({ u: (all[0] + all[1]) / 2, v: (all[2] + all[3]) / 2, w: all[1] - all[0], h: all[3] - all[2],
+          seen: Math.max(a.seen, b.seen), fill: Math.min(a.fill, b.fill), rim: (a.rim + b.rim) / 2, tone: a.tone });
+      }
+    for (const j of joined) { like.push(j); whole.add(j); boxes = [...boxes, j]; }
+  }
+  return boxes.filter((b) => whole.has(b) || !like.some((a) => Math.abs(b.u - a.u) < a.w / 2 && Math.abs(b.v - a.v) < a.h / 2));
+}
+
+// Sorts values into lines: values less than half a step apart stand on one line, and a line lies
+// as many places after the one before it as steps fit between the two.
+// Returns the line of every value and how many lines there are.
+function lines(values, step) {
+  const order = values.map((_v, i) => i).sort((a, b) => values[a] - values[b]);
+  const groups = [];
+  for (const i of order) {
+    const last = groups[groups.length - 1];
+    if (last && values[i] - values[last[last.length - 1]] <= step / 2) last.push(i); else groups.push([i]);
+  }
+  const of = new Array(values.length);
+  let line = 0, before = null;
+  for (const g of groups) {
+    const at = values[g[g.length >> 1]];
+    if (before !== null) line += Math.max(1, Math.round((at - before) / step));
+    before = at;
+    for (const i of g) of[i] = line;
+  }
+  return { of, count: line + 1 };
+}
+
+// The stickers of one face of a cube of any size (2x2 to 12x12): what was found is sorted into the
+// rows and columns it stands in, a step apart. How many of them there are is how large the cube
+// looks in this photo; a row or column of something else beside the cube counts too, so the caller
+// compares the six photos before it believes the number.
+// image: { data (RGBA bytes), width, height }.
+// Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned, rows,
+// cols, cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its box in pixels
+// of the picture; all NaN where nothing was found } }.
+export function findFace(image) {
+  const seen = boxesOf(image, 3, true);
+  if (!seen) return { ok: false };
+  const { angle, cos, sin, f } = seen;
+  const all = offStickers(seen.boxes);
+  let step = stepOf(all);
+  if (!(step > 0)) return { ok: false };
+  const whole = (b) => b.w > WHOLE * step && b.h > WHOLE * step && b.w < LARGE * step && b.h < LARGE * step;
+  // Glints and logos stand a step apart too, but not exactly: the stickers seen whole say it best.
+  const sure = all.filter(whole);
+  if (sure.length >= 3) {
+    const better = stepOf(sure);
+    if (better > 0) step = better;
+  }
+  const boxes = all.filter((b) => b.w > SPECK * step && b.h > SPECK * step && b.w < LARGE * step && b.h < LARGE * step);
+  if (boxes.length < 3) return { ok: false };
+  const col = lines(boxes.map((b) => b.u), step), row = lines(boxes.map((b) => b.v), step);
+  if (col.count < 2 || row.count < 2 || col.count > 2 * MOST || row.count > 2 * MOST) return { ok: false };
+  const cells = Array.from({ length: row.count }, () => new Array(col.count).fill(null));
+  boxes.forEach((b, i) => {
+    const now = cells[row.of[i]][col.of[i]];
+    // Two finds in one place: the whole sticker rather than a spot on it, then the surer one.
+    if (!now || (whole(b) !== whole(now) ? whole(b) : weight(b) > weight(now))) cells[row.of[i]][col.of[i]] = b;
+  });
+  return {
+    ok: true,
+    angle,
+    rows: row.count,
+    cols: col.count,
+    cells: cells.map((line) => line.map((c) => (c
+      ? { x: (c.u * cos - c.v * sin) * f, y: (c.u * sin + c.v * cos) * f, bw: c.w * f, bh: c.h * f }
+      : { x: NaN, y: NaN, bw: NaN, bh: NaN }))),
+  };
+}

@@ -1,0 +1,140 @@
+// The cube unfolded and laid flat: the top face above the front one, the bottom face below it, and
+// left, front, right, back in a row. Every square is the sticker that stands there on the 3D cube.
+import { FACES, NORMALS, faceCell, rot } from '../core/cube.js';
+import { COLOR_HEX } from './view3d.js';
+import { t, getLang } from './i18n.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const AT = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
+const NAME = { U: 'Üst', F: 'Ön', R: 'Sağ', B: 'Arka', L: 'Sol', D: 'Alt' };
+const GOLD = [217, 178, 74];
+
+// Puzzles that unfold into six square faces.
+export const hasNet = (cube) => !cube.twisty && ['nxn', 'void', 'super', 'mirror'].includes(cube.kind);
+
+const axisOf = (f) => NORMALS[f].findIndex((v) => v !== 0);
+const faceletIndex = (n) => {
+  const index = new Map();
+  let i = 0;
+  for (const f of FACES)
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) index.set(faceCell(f, r, c, n).join(',') + f, i++);
+  return index;
+};
+const INDEX3 = faceletIndex(3);
+
+// For every facelet (in the order of cube.facelets) the sticker that shows there, as
+// { ci, si } into cube.cubies[ci].stickers[si], or null where no sticker shows.
+export function stickerAt(cube) {
+  const index = faceletIndex(cube.n);
+  const out = new Array(index.size).fill(null);
+  cube.cubies.forEach((cubie, ci) => {
+    const p = cube.position(cubie).join(',');
+    cubie.stickers.forEach((s, si) => {
+      const v = rot(cubie.m, s.normal);
+      const at = index.get(p + FACES.find((f) => NORMALS[f].every((x, a) => x === v[a])));
+      if (at !== undefined) out[at] = { ci, si };
+    });
+  });
+  return out;
+}
+
+// The place on a 3x3 ("x,y,z") that a facelet belongs to.
+export const slotOf = (i) => faceCell(FACES[(i / 9) | 0], ((i % 9) / 3) | 0, i % 3, 3).join(',');
+
+// The facelets of a place on a 3x3: three for a corner, two for an edge, one for a middle. The
+// three of a corner are given the same way round at every corner, so the stickers of two corners
+// change places one for one without a piece turning into its mirror image. first = the facelet to
+// begin the round with.
+export function slotFacelets(slot, first) {
+  const pos = slot.split(',').map(Number);
+  const faces = FACES.filter((f) => pos[0] * NORMALS[f][0] + pos[1] * NORMALS[f][1] + pos[2] * NORMALS[f][2] === 2)
+    .sort((a, b) => axisOf(a) - axisOf(b));
+  if (faces.length === 3 && pos[0] * pos[1] * pos[2] < 0) faces.push(faces.splice(1, 1)[0]);
+  const list = faces.map((f) => INDEX3.get(slot + f)), k = list.indexOf(first);
+  return k > 0 ? [...list.slice(k), ...list.slice(0, k)] : list;
+}
+
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+
+export class NetView {
+  constructor(svg) {
+    this.svg = svg;
+    this.onPick = null; // (facelet index) a square was clicked
+    this.drawn = '';
+    svg.addEventListener('click', (e) => {
+      const i = e.target.dataset && e.target.dataset.i;
+      if (i !== undefined && this.onPick) this.onPick(Number(i));
+    });
+  }
+
+  // marked: facelets to ring (the piece chosen). Draws only when something changed.
+  draw(cube, marked = []) {
+    const mirror = cube.kind === 'mirror';
+    const state = cube.facelets(mirror ? 'face' : 'color');
+    const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), getLang()].join('|');
+    if (key === this.drawn) return;
+    this.drawn = key;
+    const parts = [];
+    const el = (name, attrs, text) => {
+      const node = document.createElementNS(SVG, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text) node.textContent = text;
+      parts.push(node);
+    };
+    const label = (f, x, y, size) => el('text', { x, y, 'font-size': size, class: 'face-name' }, t(NAME[f]));
+    let width, height;
+    if (mirror) {
+      // A piece is as wide as its own layer is thick and grows outwards from the middle layer, so
+      // a face of a scrambled cube has a ragged rim; the taller a piece stands, the lighter it is.
+      const reach = 9.5 + Math.max(...cube.layers.flat()), pad = 13, box = 2 * reach + pad;
+      const at = new Map(cube.cubies.map((c) => [cube.position(c).join(','), c]));
+      const thick = (cubie, axis) => {
+        const h = [0, 1, 2].find((b) => cubie.m[axis * 3 + b] !== 0);
+        return cube.layers[h][cubie.home[h] / 2 + 1];
+      };
+      const tall = cube.layers.flat(), low = Math.min(...tall), high = Math.max(...tall);
+      width = 4 * box;
+      height = 3 * box + 2;
+      FACES.forEach((f, k) => {
+        const cx = AT[f][0] * box + box / 2, cy = AT[f][1] * box + pad + reach;
+        const differs = (a, b) => [0, 1, 2].find((x) => a[x] !== b[x]);
+        const col = differs(faceCell(f, 1, 0, 3), faceCell(f, 1, 2, 3)), row = differs(faceCell(f, 0, 1, 3), faceCell(f, 2, 1, 3));
+        el('rect', { x: cx - reach, y: cy - reach, width: 2 * reach, height: 2 * reach, rx: 3, class: 'face-box' });
+        label(f, cx - reach + 1, cy - reach - 3, 8.5);
+        for (let r = 0; r < 3; r++)
+          for (let c = 0; c < 3; c++) {
+            const cubie = at.get(faceCell(f, r, c, 3).join(','));
+            const w = thick(cubie, col), h = thick(cubie, row), up = thick(cubie, axisOf(f));
+            const x = c === 0 ? -9.5 - w : c === 1 ? -9.5 : 9.5, y = r === 0 ? -9.5 - h : r === 1 ? -9.5 : 9.5;
+            const light = 0.5 + 0.5 * (high > low ? (up - low) / (high - low) : 1);
+            const i = k * 9 + r * 3 + c, ring = marked.includes(i);
+            el('rect', {
+              x: cx + x + 0.7, y: cy + y + 0.7, width: w - 1.4, height: h - 1.4, rx: 1,
+              fill: 'rgb(' + GOLD.map((v) => Math.round(v * light)).join(',') + ')',
+              class: 'cell' + (ring ? ' ring' : '') + (r === 1 && c === 1 ? '' : ' piece'), 'data-i': i,
+            });
+          }
+      });
+    } else {
+      const n = cube.n, face = 10 * n, pad = Math.max(6, n * 1.5), box = face + pad;
+      width = 4 * box;
+      height = 3 * box + 2;
+      FACES.forEach((f, k) => {
+        const x0 = AT[f][0] * box + pad / 2, y0 = AT[f][1] * box + pad;
+        label(f, x0 + 0.5, y0 - pad * 0.24, pad * 0.6);
+        for (let r = 0; r < n; r++)
+          for (let c = 0; c < n; c++) {
+            const i = k * n * n + r * n + c, color = state[i];
+            if (cube.kind === 'void' && r === 1 && c === 1) continue; // a hole where the middle would be
+            el('rect', {
+              x: x0 + c * 10 + 0.5, y: y0 + r * 10 + 0.5, width: 9, height: 9, rx: 1.3,
+              fill: hex(COLOR_HEX[color] ?? COLOR_HEX.X), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : ''), 'data-i': i,
+            });
+          }
+      });
+    }
+    this.svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    this.svg.replaceChildren(...parts);
+  }
+}

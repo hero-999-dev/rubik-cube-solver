@@ -1,0 +1,1897 @@
+import { Cube, FACES, DEFAULT_COLORS, parseMove, parseMoves, invertMove, scramble, faceCell } from '../core/cube.js';
+import { readMirror, withMiddles } from '../core/mirror.js';
+import { findFace, findStickers } from '../core/stickers.js';
+import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
+import { rotateFace, isValid } from '../core/validate.js';
+import { PATTERNS } from '../core/patterns.js';
+import { SHAPES } from '../core/shapes.js';
+import { TWISTY, Twisty } from '../core/twisty.js';
+import { Vector3 } from 'three';
+import { CubeView, COLOR_HEX } from './view3d.js';
+import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
+import { LANGS, getLang, setLang, t, maybe, translatePage, missing } from './i18n.js';
+
+const rcs = window.rcs;
+const $ = (id) => document.getElementById(id);
+// The language is the one chosen in the settings; until one is chosen the app speaks Turkish.
+setLang(localStorage.getItem('lang'));
+// Dark or light, as last chosen in Settings; dark when nothing was chosen.
+const setTheme = (theme) => { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; };
+setTheme(localStorage.getItem('theme'));
+translatePage(document);
+const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
+const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3' };
+for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
+// Kinds of 3x3 other than the plain one; shapes bring their own size.
+const KIND = { mirror: 'mirror', void: 'void', super: 'super' };
+// Puzzles whose centre pieces show which way they are turned.
+const twisted = () => cube.n === 3 && (cube.kind === 'super' || !!SHAPES[cube.kind]);
+const COLOR_NAME = { W: 'Beyaz', Y: 'Sarı', R: 'Kırmızı', O: 'Turuncu', G: 'Yeşil', B: 'Mavi' };
+const FACE_NAME = { U: 'Üst', D: 'Alt', R: 'Sağ', L: 'Sol', F: 'Ön', B: 'Arka' };
+const FACE_FROM = { U: 'Üstten', D: 'Alttan', R: 'Sağdan', L: 'Soldan', F: 'Önden', B: 'Arkadan' };
+const FACE_ACC = { U: 'Üst yüzü', D: 'Alt yüzü', R: 'Sağ yüzü', L: 'Sol yüzü', F: 'Ön yüzü', B: 'Arka yüzü' };
+
+const view = new CubeView($('view3d'));
+const net = new NetView($('net-svg'));
+let puzzle = '3x3';
+let cube = null;
+let solution = null; // { moves, stages, at } — at = how many moves are already on the cube
+let playing = false;
+let paint = null;
+let queue = Promise.resolve();
+let lastNote = '';
+let testing = false; // the self-test is running: the user's own keys and clicks are left out
+let shown = ['net', 'both'].includes(localStorage.getItem('view')) ? localStorage.getItem('view') : '3d'; // what the stage shows
+let picked = null; // mirror cube laid flat: the facelet clicked first, whose piece is the chosen one
+
+// ---------- the cube laid flat ----------
+
+const NET_NOTE = {
+  nxn: 'Aşağıdan bir renk seç, sonra kareye tıkla: 3D küp de aynı anda boyanır.',
+  mirror: 'İki parçaya sırayla tıkla: yer değiştirirler. Aynı parçaya iki kez tıkla: yerinde döner. Açık renk = yüksek parça.',
+  void: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+  super: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+};
+const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
+
+// The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
+function drawNet() {
+  const can = hasNet(cube), mode = can ? shown : '3d';
+  $('stage').dataset.view = mode;
+  for (const b of $('views').children) {
+    b.setAttribute('aria-checked', String(b.dataset.view === mode));
+    b.disabled = !can && b.dataset.view !== '3d';
+    if (b.dataset.view !== '3d') b.title = t(can ? VIEW_TITLE[b.dataset.view] : 'Bu bulmacanın düz açılımı yok');
+  }
+  $('net').hidden = mode === '3d';
+  if (mode === '3d') return;
+  $('net-note').textContent = t(NET_NOTE[cube.kind]);
+  net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
+}
+
+function setView(mode) {
+  shown = mode;
+  localStorage.setItem('view', mode);
+  picked = null;
+  drawNet();
+}
+
+// Whatever redraws the 3D cube redraws the flat one too.
+const sync3d = view.sync.bind(view);
+view.sync = () => { sync3d(); drawNet(); };
+
+net.onPick = (i) => {
+  if (cube.kind === 'nxn') {
+    if (!paint) {
+      $('palette').classList.remove('nudge');
+      requestAnimationFrame(() => $('palette').classList.add('nudge'));
+      return;
+    }
+    const at = stickerAt(cube)[i];
+    if (!at) return;
+    closeSolution();
+    cube.cubies[at.ci].stickers[at.si].color = paint;
+    view.sync();
+    return;
+  }
+  if (cube.kind !== 'mirror' || i % 9 === 4) return;
+  // The side clicked on the first piece lands on the side clicked on the second one.
+  const a = picked === null ? [] : slotFacelets(slotOf(picked), picked), b = slotFacelets(slotOf(i), i);
+  // A corner and an edge cannot change places: the second one becomes the chosen one.
+  if (a.length !== b.length) { picked = i; drawNet(); return; }
+  const target = cube, inPlace = slotOf(picked) === slotOf(i);
+  picked = null;
+  queue = queue.then(() => view.dragDone).then(() => {
+    if (cube !== target) return;
+    const before = cube.facelets('face'), letters = before.slice();
+    if (inPlace) b.forEach((x, k) => { letters[x] = before[b[(k + b.length - 1) % b.length]]; });
+    else a.forEach((x, k) => { letters[x] = before[b[k]]; letters[b[k]] = before[x]; });
+    closeSolution();
+    try { cube.setHomes(letters); } catch { cube.setHomes(before); }
+    view.sync();
+  });
+};
+
+// ---------- cube ----------
+
+function setPuzzle(name) {
+  puzzle = name;
+  cube = TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  queue = Promise.resolve();
+  picked = null;
+  view.setCube(cube);
+  closeSolution();
+  for (const b of $('puzzles').children) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
+  buildTurnButtons();
+  $('palette').style.visibility = cube.kind === 'nxn' ? 'visible' : 'hidden';
+  buildMethods();
+  const half = Math.floor(cube.n / 2);
+  $('layer-row').hidden = half < 2;
+  $('layer').replaceChildren(...Array.from({ length: half }, (_, i) => new Option(String(i + 1), String(i + 1))));
+  $('wide').checked = false;
+}
+
+// How long one step of the answer takes, in ms: the slider is the speed, so further right is shorter.
+const pace = () => 1020 - Number($('speed').value);
+
+// Every turn goes through one queue, so animations never overlap.
+function turn(text, ms = pace() * 0.6) {
+  const target = cube;
+  queue = queue.then(() => {
+    if (cube !== target) return undefined;
+    return view.animate(target.twisty ? target.parse(text) : parseMove(text, target.n), ms);
+  }).catch((err) => console.error(err));
+  return queue;
+}
+
+function userTurn(face, suffix) {
+  const depth = $('layer-row').hidden ? 1 : Number($('layer').value);
+  const text = 'MES'.includes(face) ? face : depth === 1 ? face : depth + face + ($('wide').checked ? 'w' : '');
+  closeSolution();
+  turn(text + suffix);
+}
+
+// A random run of moves for the puzzle on screen.
+const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : scramble(cube.n, length));
+
+function doScramble() {
+  closeSolution();
+  for (const m of randomMoves()) turn(m, 70);
+  return queue;
+}
+
+function doReset() {
+  closeSolution();
+  queue = queue.then(() => view.dragDone).then(() => { cube.reset(); view.sync(); view.resetCamera(); });
+  return queue;
+}
+
+// One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
+// and the columns share the width and the height of the row between them.
+function buildTurnButtons() {
+  const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
+  const button = (text, act) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.title = describe(text);
+    b.addEventListener('click', act);
+    return b;
+  };
+  if (cube.twisty) {
+    $('turns').replaceChildren(...Object.entries(cube.def.turns).map(([key, def]) => column(
+      [[1, ''], [-1, "'"], [2, '2']].filter(([step]) => def.steps.includes(step))
+        .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
+    return;
+  }
+  const faces = [...FACES];
+  if (cube.n % 2 === 1) faces.push('M', 'E', 'S');
+  $('turns').replaceChildren(...faces.map((f) => column(['', "'", '2'].map((s) => button(f + s, () => userTurn(f, s))))));
+}
+
+// ---------- solving ----------
+
+const MIDDLE = {
+  M: 'Sağ ile sol arasındaki orta katmanı, sol yüze bakarak {how}',
+  E: 'Üst ile alt arasındaki orta katmanı, alt yüze bakarak {how}',
+  S: 'Ön ile arka arasındaki orta katmanı, ön yüze bakarak {how}',
+};
+function describe(move) {
+  if (cube.twisty) return cube.describe(move, t);
+  const m = /^(\d*)([URFDLBMES])(2|')?$/.exec(move);
+  if (!m) return move;
+  const how = m[3] === '2' ? t('yarım tur çevir (180°)')
+    : t(m[3] ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: 90 });
+  if (MIDDLE[m[2]]) return t(MIDDLE[m[2]], { how });
+  if (m[1] && m[1] !== '1') return t('{from} {n}. katmanı, o yüze bakarak {how}', { from: t(FACE_FROM[m[2]]), n: m[1], how });
+  return t('{what} {how}', { what: t(FACE_ACC[m[2]]), how });
+}
+
+// The ways of solving that fit the cube on screen. keep: the way chosen stays the chosen one.
+function buildMethods(keep) {
+  const options = [['short', cube.n > 3 ? 'Parça parça çöz' : 'En kısa yol']];
+  if (cube.n === 3)
+    options.push(['layers', 'Katman katman (başlangıç yöntemi)'], ['cross', 'Yalnızca alt artı'],
+      ['first', 'Yalnızca alt katman'], ['f2l', 'Yalnızca ilk iki katman']);
+  const patterns = Object.entries(PATTERNS)
+    .filter(([key, p]) => p.sizes(cube.n) && (cube.kind === 'nxn' || (cube.kind === 'void' && key === 'checker')));
+  const chosen = $('method').value;
+  $('method').replaceChildren(...options.map(([value, text]) => new Option(t(text), value)),
+    ...patterns.map(([key, p]) => new Option(t('Desen: {name}', { name: t(p.label) }), 'pattern:' + key)));
+  if (keep) $('method').value = chosen;
+  // The same ways as a menu to click: it stands in place of the chat's text box when no AI is asked.
+  $('off-ways').replaceChildren(...[...$('method').options].map((o) => {
+    const way = document.createElement('button');
+    way.type = 'button';
+    way.textContent = o.text;
+    way.addEventListener('click', () => { if (!busy) solve(o.value); }); // not while photos are read
+    return way;
+  }));
+}
+
+function holdText() {
+  if (cube.kind !== 'nxn' || cube.n % 2 === 0) return t('Küpü ekrandaki gibi tut');
+  const f = cube.facelets();
+  const a = cube.n * cube.n, mid = (a - 1) / 2;
+  return t('Küpü böyle tut — üstte {up}, önde {front} merkez', { up: t(COLOR_NAME[f[mid]]), front: t(COLOR_NAME[f[2 * a + mid]]) });
+}
+
+// Where every piece stands and what colours it carries, as one text.
+const stateKey = () => cube.cubies.map((c) => c.m.join() + c.stickers.map((st) => st.color).join('')).join('|');
+
+// choice: a value of the #method list ('short', 'layers', 'cross', 'first', 'f2l', 'pattern:<name>');
+// without one the list's own choice is taken.
+async function solve(choice) {
+  await queue;
+  closeSolution();
+  const picked = typeof choice === 'string' ? choice : $('method').value;
+  if (![...$('method').options].some((o) => o.value === picked)) {
+    note(t('Bu çözüm yolu {name} küpünde yok. Çöz düğmesinin yanındaki listede olanlar geçerli.', { name: maybe(PUZZLE_LABEL[puzzle] || puzzle) }));
+    return false;
+  }
+  $('method').value = picked;
+  const pattern = picked.startsWith('pattern:') ? picked.slice(8) : '';
+  const method = pattern ? 'short' : picked;
+  if (cube.isSolved() && !pattern) { note(t('Küp zaten çözülmüş.')); return false; }
+  // A big cube is solved by following its pieces. One that was painted or built from photos has
+  // only its colours to go by: the solver tells the pieces from them.
+  const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
+  const asked = cube, before = stateKey();
+  const r = await rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state } : {
+    n: cube.n,
+    colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
+    cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
+    method, pattern, twists: twisted(),
+  });
+  // The answer is for the cube as it stood when asked; a turn made while waiting makes it wrong.
+  await queue;
+  await view.dragDone;
+  if (cube !== asked || stateKey() !== before) {
+    note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.'));
+    return false;
+  }
+  if (!r.ok) {
+    note(r.error === 'unreachable'
+      ? t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')
+      : t('Çözücü hata verdi: {error}', { error: r.error }));
+    return false;
+  }
+  if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
+  solution = { moves: r.moves, stages: r.stages || [], at: 0 };
+  view.resetCamera();
+  $('hold').textContent = holdText();
+  $('hold').hidden = false;
+  $('solution').hidden = false;
+  renderSolution();
+  const stages = solution.stages.length > 1
+    ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
+  note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
+    + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() }));
+  return true;
+}
+
+// Name of the stage a step belongs to (steps count from 1).
+function stageOf(step) {
+  let end = 0;
+  for (const st of (solution && solution.stages) || []) { end += st.count; if (step <= end) return stageName(st.label); }
+  return '';
+}
+// The solver names its stages in Turkish; a pattern's stage carries the pattern's name.
+const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
+
+function closeSolution() {
+  playing = false;
+  solution = null;
+  $('solution').hidden = true;
+  $('hold').hidden = true;
+  $('chips').replaceChildren();
+}
+
+function renderSolution() {
+  if (!solution) return;
+  const { moves, at } = solution;
+  const chips = $('chips');
+  if (chips.children.length !== moves.length) {
+    chips.replaceChildren(...moves.map((m, i) => {
+      const b = document.createElement('button');
+      b.textContent = m;
+      b.title = (i + 1) + '. ' + describe(m) + (stageOf(i + 1) ? ' — ' + stageOf(i + 1) : '');
+      b.addEventListener('click', () => jumpTo(i + 1));
+      return b;
+    }));
+  }
+  [...chips.children].forEach((b, i) => {
+    b.classList.toggle('done', i < at - 1);
+    b.classList.toggle('now', i === at - 1);
+  });
+  const done = at === moves.length;
+  const stage = solution.stages.length > 1 ? stageOf(Math.max(1, at)) : '';
+  $('step-count').textContent = at + ' / ' + moves.length + (stage ? ' · ' + stage : '');
+  $('step-move').textContent = at === 0 ? '' : moves[at - 1];
+  $('step-text').textContent = at === 0
+    ? t('Başlamak için ▶ (sonraki adım) ya da Oynat')
+    : done ? t('{step} — tamam ✔', { step: describe(moves[at - 1]) }) : describe(moves[at - 1]);
+  $('play').textContent = t(playing ? '⏸ Duraklat' : '▶ Oynat');
+  $('prev').disabled = $('first').disabled = at === 0;
+  $('next').disabled = $('last').disabled = done;
+  const now = chips.children[Math.max(0, at - 1)];
+  if (now) now.scrollIntoView({ block: 'nearest' });
+}
+
+function stepForward(ms) {
+  if (!solution || solution.at >= solution.moves.length) return queue;
+  const m = solution.moves[solution.at++];
+  renderSolution();
+  return turn(m, ms);
+}
+function stepBack(ms) {
+  if (!solution || solution.at === 0) return queue;
+  const m = solution.moves[--solution.at];
+  renderSolution();
+  return turn(invertMove(m), ms);
+}
+function jumpTo(at) {
+  playing = false;
+  if (!solution) return queue;
+  while (solution.at < at) stepForward(90);
+  while (solution.at > at) stepBack(90);
+  renderSolution();
+  return queue;
+}
+async function togglePlay() {
+  if (!solution) return;
+  if (playing) { playing = false; renderSolution(); return; }
+  if (solution.at === solution.moves.length) await jumpTo(0);
+  const mine = solution;
+  playing = true;
+  renderSolution();
+  while (playing && solution === mine && mine.at < mine.moves.length) {
+    await stepForward(pace());
+    await new Promise((r) => setTimeout(r, pace() * 0.45));
+  }
+  if (solution === mine) { playing = false; renderSolution(); }
+}
+
+// ---------- chat ----------
+
+const pending = []; // photos waiting to be sent: { blob, url, face: the face the user marked it as, or '' }
+const FACE_TR = { U: 'Üst', F: 'Ön', R: 'Sağ', B: 'Arka', L: 'Sol', D: 'Alt' };
+let lastPhotos = []; // the photos of the last message that had any
+let busy = false;
+
+function addMessage(kind, text, urls) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + kind;
+  if (urls && urls.length) {
+    const thumbs = document.createElement('div');
+    thumbs.className = 'thumbs';
+    urls.forEach((u, i) => {
+      const img = document.createElement('img');
+      img.src = u;
+      img.alt = t('Gönderilen fotoğraf');
+      img.addEventListener('click', () => showPreview(urls.map((url) => ({ url })), i, false));
+      thumbs.appendChild(img);
+    });
+    el.appendChild(thumbs);
+  }
+  if (text) el.appendChild(document.createTextNode(text));
+  $('messages').appendChild(el);
+  $('messages').scrollTop = $('messages').scrollHeight;
+  return el;
+}
+// A line from the app itself (not the AI). Remembered so the AI hears about it next turn.
+function note(text) {
+  lastNote = text.split('\n')[0];
+  return addMessage('app', text);
+}
+
+// Phone photos are far bigger than the model needs; 1568 px on the long side is plenty.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.9));
+}
+
+// A photo waiting in the tray turned by quarters: always from the photo as it came, so turning it
+// round and back loses nothing. Turns are made one after the other; send waits for them.
+function turnPhoto(p, quarters) {
+  p.source = p.source || p.blob;
+  p.turned = (((p.turned || 0) + quarters) % 4 + 4) % 4;
+  const want = p.turned;
+  p.ready = (p.ready || Promise.resolve()).then(async () => {
+    if (p.turned !== want) return; // a later turn will draw it
+    const bmp = await createImageBitmap(p.source);
+    const side = want % 2 === 1, canvas = document.createElement('canvas');
+    canvas.width = side ? bmp.height : bmp.width;
+    canvas.height = side ? bmp.width : bmp.height;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((want * Math.PI) / 2);
+    ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    bmp.close();
+    const blob = want ? await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92)) : p.source;
+    if (!blob || p.turned !== want) return;
+    const old = p.url;
+    p.blob = blob;
+    p.url = URL.createObjectURL(blob);
+    if (pending.includes(p)) renderTray();
+    if (preview && preview.list[preview.at] === p) drawPreview();
+    URL.revokeObjectURL(old);
+  }).catch(() => {});
+  return p.ready;
+}
+
+// The big view of a photo: the tray's (they can be turned) or a sent message's (only looked at).
+let preview = null; // { list, at, turnable }
+function drawPreview() {
+  const { list, at, turnable } = preview, p = list[at];
+  $('preview-img').src = p.url;
+  $('preview-img').alt = t('Fotoğraf {i}/{n}', { i: at + 1, n: list.length });
+  $('preview-title').textContent = t('Fotoğraf {i}/{n}', { i: at + 1, n: list.length })
+    + (p.face ? ' · ' + t(FACE_TR[p.face]) : '');
+  $('preview-prev').hidden = $('preview-next').hidden = list.length < 2;
+  $('preview-left').hidden = $('preview-right').hidden = !turnable;
+}
+function showPreview(list, at, turnable) {
+  if (!list.length) return;
+  preview = { list, at: Math.max(0, Math.min(at, list.length - 1)), turnable };
+  drawPreview();
+  if (!$('preview').open) $('preview').showModal();
+}
+const stepPreview = (by) => {
+  if (!preview || preview.list.length < 2) return;
+  preview.at = (preview.at + by + preview.list.length) % preview.list.length;
+  drawPreview();
+};
+$('preview-prev').addEventListener('click', () => stepPreview(-1));
+$('preview-next').addEventListener('click', () => stepPreview(1));
+$('preview-left').addEventListener('click', () => preview && turnPhoto(preview.list[preview.at], -1));
+$('preview-right').addEventListener('click', () => preview && turnPhoto(preview.list[preview.at], 1));
+$('preview').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepPreview(e.key === 'ArrowLeft' ? -1 : 1); }
+});
+$('preview').addEventListener('close', () => { preview = null; $('preview-img').removeAttribute('src'); });
+
+async function addFiles(files) {
+  for (const file of files) {
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(file.name)) continue;
+    try {
+      const blob = await shrink(file);
+      pending.push({ blob, url: URL.createObjectURL(blob), face: '' });
+    } catch {
+      note(t('“{name}” açılamadı. JPG ya da PNG olarak gönder (HEIC desteklenmiyor).', { name: file.name }));
+    }
+  }
+  renderTray();
+}
+
+function renderTray() {
+  const tray = $('tray');
+  tray.hidden = pending.length === 0;
+  $('off-build').disabled = pending.length === 0;
+  $('off-note').textContent = pending.length ? t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length }) : '';
+  tray.replaceChildren(...pending.map((p, i) => {
+    const item = document.createElement('div');
+    item.className = 'item';
+    const img = document.createElement('img');
+    img.src = p.url;
+    img.alt = t('Eklenecek fotoğraf {n}', { n: i + 1 });
+    img.addEventListener('click', () => showPreview(pending, i, true));
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '×';
+    x.title = t('Çıkar');
+    x.setAttribute('aria-label', t('Fotoğraf {n}: çıkar', { n: i + 1 }));
+    x.addEventListener('click', () => {
+      pending.splice(i, 1);
+      if (preview && preview.list === pending) $('preview').close();
+      renderTray();
+    });
+    const look = document.createElement('button');
+    look.type = 'button';
+    look.className = 'look';
+    look.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    look.title = t('Büyüt');
+    look.setAttribute('aria-label', t('Fotoğraf {n}: büyüt', { n: i + 1 }));
+    look.addEventListener('click', () => showPreview(pending, i, true));
+    const turnIt = document.createElement('button');
+    turnIt.type = 'button';
+    turnIt.className = 'turn';
+    turnIt.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
+    turnIt.title = t('Sağa döndür');
+    turnIt.setAttribute('aria-label', t('Fotoğraf {n}: sağa döndür', { n: i + 1 }));
+    turnIt.addEventListener('click', () => turnPhoto(p, 1));
+    // Which face the photo shows, as the user holds the cube. A face goes to one photo only: the
+    // photo that had it gets the one this photo gives up.
+    const face = document.createElement('select');
+    face.title = t('Bu fotoğraf hangi yüz?');
+    face.setAttribute('aria-label', t('Fotoğraf {n} hangi yüz', { n: i + 1 }));
+    face.append(new Option(t('Yüz?'), ''), ...Object.entries(FACE_TR).map(([f, name]) => new Option(t(name), f)));
+    face.value = p.face;
+    face.addEventListener('change', () => {
+      const other = pending.find((o) => o !== p && o.face && o.face === face.value);
+      if (other) other.face = p.face;
+      p.face = face.value;
+      renderTray();
+    });
+    item.append(img, x, look, turnIt, face);
+    return item;
+  }));
+}
+
+function appState() {
+  const state = { puzzle, solved: cube.isSolved(), faces: null, note: lastNote, language: LANGS[getLang()] };
+  state.ways = [...$('method').options].map((o) => o.value);
+  if (cube.twisty) state.turns = cube.moves();
+  if (cube.kind === 'nxn' && cube.n <= 5) {
+    const f = cube.facelets(), n = cube.n;
+    state.faces = {};
+    FACES.forEach((face, i) => {
+      state.faces[face] = Array.from({ length: n }, (_, r) => f.slice(i * n * n + r * n, i * n * n + r * n + n).join(''));
+    });
+  }
+  return state;
+}
+
+// ---------- mirror cube from photos ----------
+
+let mirrorSet = null; // the six photos last measured, when each has its face: one taken again can take its place
+const SPOT = [['sol üst', 'üst orta', 'sağ üst'], ['sol orta', 'orta', 'sağ orta'], ['sol alt', 'alt orta', 'sağ alt']];
+
+async function pixels(blob) {
+  const bmp = await createImageBitmap(blob);
+  const canvas = document.createElement('canvas');
+  canvas.width = bmp.width;
+  canvas.height = bmp.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// The last line of a note on a built cube: with the text box hidden (offline) it points at the menu.
+const goOn = (when) => ($('composer').hidden
+  ? { ready: t('Hazırsan alttaki menüden bir çözme yolu seç.'), same: t('3D küp elindekiyle aynı görünüyorsa alttaki menüden bir çözme yolu seç.'), right: t('Doğruysa alttaki menüden bir çözme yolu seç.') }
+  : { ready: t('Hazırsan «çöz» yaz.'), same: t('3D küp elindekiyle aynı görünüyorsa «çöz» yaz.'), right: t('Doğruysa «çöz» yaz.') })[when];
+
+// What the notes about six photos say again and again. marked: each of the six has its own face.
+function photoWords(photos, marked) {
+  return {
+    how: ' ' + t('Yüzü tam karşıdan, küpten farklı renkte düz bir zeminde çek; etiketlerin üstüne gölge ve parlama düşmesin.'),
+    again: (count) => ' ' + t(!count ? 'Altı fotoğrafı yeniden çekip birlikte gönder.'
+      : !marked ? 'Altı fotoğrafı birlikte yeniden gönder; her birinin yüzünü işaretlersen sonra tek fotoğrafı değiştirebilirsin.'
+        : count > 1 ? 'Yalnızca o fotoğrafları yeniden çekip aynı yüz işaretiyle göndermen yeter; ötekiler bende duruyor.'
+          : 'Yalnızca o fotoğrafı yeniden çekip aynı yüz işaretiyle göndermen yeter; ötekiler bende duruyor.'),
+    name: (i) => t('{n}. fotoğraf', { n: i + 1 }) + (photos[i].face ? ' (' + t(FACE_TR[photos[i].face]) + ')' : ''),
+  };
+}
+// A sentence that begins with a photo's name begins with a capital in every language.
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// The mirror cube is measured by the app itself: sizes are nothing to ask a language model for.
+// photos: six { blob, face }. True when the cube was built.
+async function mirrorFromPhotos(photos) {
+  busy = true;
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
+  try {
+    for (let i = 0; i < photos.length; i++) {
+      // A photo measured before (the others of a set, when one was taken again) keeps its measures.
+      if (photos[i].found) continue;
+      label.textContent = t('Etiketler ölçülüyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      photos[i].found = findStickers(await pixels(photos[i].blob));
+    }
+    label.textContent = t('Parçalar yerleştiriliyor');
+    await drawn();
+    return mirrorFromSizes(photos);
+  } catch (err) {
+    note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return false;
+  } finally {
+    wait.remove();
+    busy = false;
+    $('send').disabled = false;
+  }
+}
+
+// Whether six photos sent while the mirror cube is chosen show a plain cube instead: five or more
+// read as a plain cube's faces, in four kinds of colour or more. What was read is kept on the photos
+// only when they are, for cubeFromPhotos to go on with.
+async function plainPhotos(photos) {
+  if (photos.some((p) => p.found)) return false; // measured as a mirror cube's before
+  busy = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  label.textContent = t('Fotoğraflara bakıyor');
+  wait.append(label);
+  try {
+    const read = [];
+    for (const p of photos) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const image = await pixels(p.blob);
+      const grid = findFace(image);
+      read.push({ grid, colors: faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0) });
+    }
+    if (read.filter((r) => r.colors.ok).length < 5 || colourKinds(read.map((r) => r.colors)) < 4) return false;
+    read.forEach((r, i) => { photos[i].grid = r.grid; photos[i].colors = r.colors; });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    wait.remove();
+    busy = false;
+  }
+}
+
+// photos: six { face: the face it was marked as, or '', found: what findStickers gave for it }.
+function mirrorFromSizes(photos) {
+  const found = photos.map((p) => p.found), marks = photos.map((p) => p.face || null);
+  const marked = marks.every(Boolean) && new Set(marks).size === 6;
+  mirrorSet = marked ? photos : null;
+  const { how, again, name } = photoWords(photos, marked);
+  const lost = found.map((f, i) => (f.ok ? -1 : i)).filter((i) => i >= 0);
+  if (lost.length) {
+    note(cap(t('{photos}: küpün yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
+    return false;
+  }
+  const r = readMirror(found, marks);
+  // Per photo, the sides that do not suit the cube found.
+  const off = r.ok ? r.left.map((sides) => sides.filter((e) => Math.abs(e) > 0.12).length) : [];
+  if (!r.ok || r.rms > 0.14 || r.capped > r.count * 0.2) {
+    const worst = off.map((n, i) => [n, i]).filter(([n]) => n >= 3).sort((x, y) => y[0] - x[0]).slice(0, 2).map(([, i]) => i).sort();
+    note(t('Etiketleri ölçtüm ama ölçüler tek bir küpte birleşmedi.')
+      + (worst.length ? ' ' + t('En çok uymayan: {photos}.', { photos: worst.map(name).join(', ') }) : '') + how + again(worst.length));
+    return false;
+  }
+  setPuzzle('mirror');
+  cube.layers = r.layers;
+  cube.setHomes(r.letters);
+  view.setCube(cube);
+  view.resetCamera();
+  // From here on every photo has a face, the one it has on the cube built.
+  r.faces.forEach(({ photo }, f) => { photos[photo].face = FACES[f]; });
+  mirrorSet = photos;
+  const nth = (f) => t('{n}. fotoğraf', { n: r.faces[FACES.indexOf(f)].photo + 1 });
+  const lines = [
+    t(r.margin >= 2 ? 'Ayna küp fotoğraflardan kuruldu ✔' : 'Ayna küpü kurdum ama emin değilim ⚠')
+      + ' ' + t('({count} kenar ölçüsünden {fit} tanesi tuttu).', { count: r.count, fit: r.count - off.reduce((x, y) => x + y, 0) }),
+    t('Küpünü 3D modeldeki gibi tut: {u} üstte, {f} sana bakacak (sağda {r}, arkada {b}, solda {l}, altta {d}).',
+      { u: nth('U'), f: nth('F'), r: nth('R'), b: nth('B'), l: nth('L'), d: nth('D') }),
+  ];
+  if (marked && !r.marksFit) lines.push(t('İşaretlediğin yüzler ölçülere uymadı; yüzlerin yerini ölçülerden buldum.'));
+  else if (r.free) lines.push(t(marks.some(Boolean)
+    ? 'Altı yüzün altısı da işaretli olmadığı için işaretleri kullanmadım; yüzlerin yerini ölçülerden buldum.'
+    : 'Yüzler işaretli olmadığı için yerlerini ölçülerden buldum.'));
+  if (r.margin < 6) {
+    // The stickers whose sizes would settle it, photo by photo.
+    const by = new Map();
+    for (const w of r.weak) by.set(w.photo, [...(by.get(w.photo) || []), t(SPOT[w.row][w.col])]);
+    const where = [...by].sort((x, y) => x[0] - y[0]).map(([photo, spots]) => name(photo) + ': ' + spots.join(', ')).join('; ');
+    lines.push(t(r.margin < 2
+      ? 'Ölçüler iki ayrı dizilime neredeyse eşit uyuyor; kurduğum küp birkaç parçada yanlış olabilir.'
+      : 'Köşe ve kenarlarda tam emin değilim: başka bir dizilim de ölçülere yakın düşüyor.')
+      + (where ? ' ' + t('Kararı verecek etiketler — {where}. Bunlar gölgede ya da yarım görünüyorsa o fotoğrafı yeniden çekip parantezdeki yüz işaretiyle tek başına gönder; yerine koyup yeniden ölçerim.', { where }) : ''));
+  }
+  lines.push(t(r.middleMargin >= 6
+    ? 'Orta parçaların kalınlığı karşıdan görünmez; kameraya yakınlıklarından kestirdim, ölçüler bu duruşu belirgin biçimde gösteriyor.'
+    : 'Orta parçaların kalınlığı karşıdan görünmez; kameraya yakınlıklarından kestirdim ama emin değilim.')
+    + ' ' + t('3D küp seninkine benzemiyorsa düğmeyle öbür {n} duruşu dene.', { n: r.middles.length - 1 }));
+  lines.push(goOn(r.margin >= 2 ? 'ready' : 'same'));
+  const el = note(lines.join('\n'));
+  const read = { cube, letters: r.letters, middles: r.middles, at: 0 };
+  const next = document.createElement('button');
+  next.type = 'button';
+  const show = () => { next.textContent = t('Ortaları değiştir ({i}/{n})', { i: read.at + 1, n: read.middles.length }); };
+  next.addEventListener('click', () => {
+    closeSolution();
+    queue = queue.then(() => view.dragDone).then(() => {
+      if (cube !== read.cube) { next.disabled = true; return; }
+      read.at = (read.at + 1) % read.middles.length;
+      cube.setHomes(withMiddles(read.letters, read.middles[read.at].letters));
+      view.sync();
+      show();
+    });
+  });
+  show();
+  el.append(next);
+  return true;
+}
+
+// ---------- a plain cube from photos ----------
+
+let colorSet = null; // the six photos last read, when each has its face: one taken again can take its place
+const PAINT = Object.keys(COLOR_NAME);
+
+// A plain cube of any size is read by the app itself as well, with no AI: the stickers of each
+// face are found, how many stand along a side says the size, their colours are sorted into six
+// kinds of equally many, and the faces turned until the pieces are those of a real cube.
+// photos: six { blob, face }. quiet: there is an AI to pass the photos on to, so a reading that
+// failed is not gone into. True when the cube was built.
+async function cubeFromPhotos(photos, quiet) {
+  busy = true;
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
+  try {
+    if (cube.kind !== 'nxn') setPuzzle('3x3');
+    for (let i = 0; i < photos.length; i++) {
+      // A photo read before (the others of a set, when one was taken again) keeps its colours.
+      if (photos[i].colors) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      const image = await pixels(photos[i].blob);
+      const grid = findFace(image);
+      photos[i].grid = grid;
+      photos[i].colors = faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0);
+    }
+    // The cube has the size most photos show. A photo that showed another (a row lost, something
+    // beside the cube taken for one) is read once more as a face of that size.
+    const n = sideOf(photos.map((p) => (p.colors.ok ? { ok: true, rows: p.colors.n, cols: p.colors.n } : p.grid)), cube.n) || cube.n;
+    for (let i = 0; i < photos.length; i++) {
+      const p = photos[i];
+      if ((p.colors.ok && p.colors.n === n) || !p.grid || !p.grid.ok) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      p.colors = faceColors(await pixels(p.blob), p.grid, n);
+    }
+    // Three faces read or more, all in one colour or two: a mirror cube, taken while a plain cube
+    // was chosen (three faces of a plain cube show three colours even when it is solved).
+    if (photos.filter((p) => p.colors.ok).length >= 3 && colourKinds(photos.map((p) => p.colors)) <= 2) return 'mirror';
+    label.textContent = t('Parçalar yerleştiriliyor');
+    await drawn();
+    return await cubeFromColors(photos, null, quiet, n);
+  } catch (err) {
+    note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return false;
+  } finally {
+    wait.remove();
+    busy = false;
+    $('send').disabled = false;
+  }
+}
+
+// photos: six { face: the face it was marked as, or '', colors: what faceColors gave for it }.
+// given: six lists of colour letters the user set right by hand, in place of the reading.
+// n: the size of the cube the photos show.
+async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(given[0].length))) {
+  const marks = photos.map((p) => p.face || null);
+  const marked = marks.every(Boolean) && new Set(marks).size === 6;
+  const { how, again, name } = photoWords(photos, marked);
+  colorSet = marked && !quiet ? photos : null;
+  const fail = (text) => note(quiet ? t('Fotoğrafları ölçerek okuyamadım; yapay zekâya soruyorum.') : text);
+  const lost = photos.map((p, i) => (p.colors.ok && p.colors.n === n ? -1 : i)).filter((i) => i >= 0);
+  if (lost.length) {
+    fail(cap(t('{photos}: küpün yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
+    return false;
+  }
+  const read = given ? { ok: true, faces: given, doubts: [] } : nameColors(photos.map((p) => p.colors.cells), photos.map((p) => p.colors.burnt));
+  if (!read.ok) {
+    fail(cap(t('{a} ile {b}: orta kareler aynı renkte görünüyor. Aynı yüz iki kez çekilmiş olabilir.', { a: name(read.photos[0]), b: name(read.photos[1]) })) + again(1));
+    return false;
+  }
+  // In U R F D L B order when the user said which photo is which face; else as they came.
+  const at = marked ? FACES.map((f) => marks.indexOf(f)) : [0, 1, 2, 3, 4, 5];
+  const spot = ([photo, cell]) => [at.indexOf(photo), cell];
+  const r = await rcs.fit({ n, faces: at.map((i) => read.faces[i]), placed: marked, doubts: read.doubts.map((d) => [spot(d.a), spot(d.b)]) });
+  if (!r.ok) {
+    const off = Object.entries(r.counts || {}).filter(([, v]) => v !== n * n).map(([c, v]) => (COLOR_NAME[c] ? t(COLOR_NAME[c]) : c) + ' ' + v).join(', ');
+    // On a big cube the corners may fit while other pieces do not: their squares are shown.
+    const doubt = r.near ? r.near.bad.map(([list, cell]) => at[list] + ',' + cell) : [];
+    const el = fail((r.problem === 'counts' ? t('Her renkten {want} kare olmalı; şimdi: {off}.', { want: n * n, off })
+      : t('Renkleri okudum ama parçalar gerçek bir küp vermiyor: birkaç kare yanlış okunmuş olmalı.'))
+      + ' ' + t('Aşağıda her fotoğraftan okuduğum renkler duruyor. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
+      + (doubt.length ? ' ' + t('Çerçeveli kareler birbirine uymayan parçalarda: önce onlara bak.') : ''));
+    if (!quiet) el.append(...readGrid(photos, read.faces, n, doubt));
+    return false;
+  }
+  const shown = puzzle;
+  // The cubes the photos fit, the one built first. way: one of them, put on screen.
+  const fitting = [r, ...(r.others || [])];
+  const put = (way) => {
+    setPuzzle(n + 'x' + n);
+    cube.setFacelets(way.colors);
+    view.sync();
+    view.resetCamera();
+    // From here on every photo has a face, the one it has on the cube built.
+    way.order.forEach((k, f) => { photos[at[k]].face = FACES[f]; });
+    colorSet = photos;
+  };
+  put(r);
+  const nth = (f) => t('{n}. fotoğraf', { n: photos.findIndex((p) => p.face === f) + 1 });
+  const hold = () => t('Küpünü 3D modeldeki gibi tut: {u} üstte, {f} sana bakacak (sağda {r}, arkada {b}, solda {l}, altta {d}).',
+    { u: nth('U'), f: nth('F'), r: nth('R'), b: nth('B'), l: nth('L'), d: nth('D') });
+  const lines = [
+    t(r.ways === 1 ? 'Küp fotoğraflardan ölçülerek kuruldu ✔'
+      : r.usual === 1 ? 'Küp fotoğraflardan ölçülerek kuruldu ✔ Fotoğraflar {n} küpe uyuyor; renkleri alışılmış dizilişte olan tek küp bu.'
+        : 'Küpü kurdum ama emin değilim ⚠: fotoğraflar birden çok küpe uyuyor.', { n: r.ways }),
+    hold(),
+  ];
+  if (shown !== puzzle) lines.push(t('Fotoğraflarda {name} küp gördüm; ona geçtim.', { name: puzzle }));
+  if (r.swap !== null) {
+    const where = ([photo, cell]) => name(photo) + ', ' + (n === 3 ? t(SPOT[Math.floor(cell / 3)][cell % 3])
+      : t('{r}. satır, {c}. sütun', { r: Math.floor(cell / n) + 1, c: cell % n + 1 }));
+    lines.push(t('Birbirine çok yakın iki rengin yerini değiştirdim ({a} ↔ {b}); ancak öyle gerçek bir küp oldu.',
+      { a: where(read.doubts[r.swap].a), b: where(read.doubts[r.swap].b) }));
+  }
+  if (marked && r.free) lines.push(t('İşaretlediğin yüzler parçalara uymadı; yüzlerin yerini parçalardan buldum.'));
+  else if (!marked) lines.push(t(marks.some(Boolean)
+    ? 'Altı yüzün altısı da işaretli olmadığı için işaretleri kullanmadım; yüzlerin yerini parçalardan buldum.'
+    : 'Yüzler işaretli olmadığı için yerlerini parçalardan buldum.'));
+  lines.push(t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.') + ' ' + goOn('ready'));
+  if (fitting.length > 1) lines.push(t('3D model küpüne benzemiyorsa «Öbür küp»e bas.'));
+  // The other cubes the photos fit come one after another, each with a note of its own.
+  let now = 0;
+  const other = (el) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = t('Öbür küp ({i}/{n})', { i: now + 1, n: fitting.length });
+    button.addEventListener('click', () => {
+      if (busy || colorSet !== photos) return;
+      now = (now + 1) % fitting.length;
+      put(fitting[now]);
+      other(note(t('Fotoğraflara uyan {n} küpten {i}. küp duruyor.', { i: now + 1, n: fitting.length }) + '\n' + hold()));
+    });
+    el.append(button);
+  };
+  const said = note(lines.join('\n'));
+  if (fitting.length > 1) other(said);
+  return true;
+}
+
+// The colours read, photo by photo and as the photos show them. A square clicked takes the next
+// colour; the button builds the cube again from what stands there. n: squares along a side;
+// doubt: the squares to frame, as 'photo,cell'.
+function readGrid(photos, faces, n, doubt = []) {
+  const now = faces.map((face) => face.slice());
+  const box = document.createElement('div');
+  box.className = 'reads';
+  now.forEach((face, p) => {
+    const figure = document.createElement('figure'), title = document.createElement('figcaption'), grid = document.createElement('div');
+    title.textContent = t('{n}. fotoğraf', { n: p + 1 });
+    grid.className = 'face';
+    grid.style.setProperty('--n', n);
+    grid.style.setProperty('--cell', Math.max(11, Math.min(18, Math.floor(150 / n))) + 'px');
+    face.forEach((_letter, i) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      const show = () => {
+        cell.style.background = '#' + COLOR_HEX[face[i]].toString(16).padStart(6, '0');
+        cell.title = t(COLOR_NAME[face[i]]);
+        cell.setAttribute('aria-label', cell.title);
+      };
+      if (doubt.includes(p + ',' + i)) cell.classList.add('doubt');
+      cell.addEventListener('click', () => {
+        face[i] = PAINT[(PAINT.indexOf(face[i]) + 1) % PAINT.length];
+        cell.classList.remove('doubt');
+        show();
+      });
+      show();
+      grid.append(cell);
+    });
+    figure.append(title, grid);
+    box.append(figure);
+  });
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = t('Yeniden kur');
+  again.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    try { await cubeFromColors(photos, now.map((face) => face.slice())); } finally { busy = false; }
+  });
+  return [box, again];
+}
+
+// The few commands that need no AI are answered at once, written in any of the app's languages.
+const SOLVE_WORDS = [
+  /^((bunu|şunu|küpü|onu)\s+)?((?<layers>katman katman|katmanlı|başlangıç yöntemiyle)\s+|(?<short>kısa yoldan|en kısa yoldan)\s+)?(çöz|coz)$/,
+  /^solve(\s+(it|this|the cube))?(\s+(?<layers>layer by layer)|\s+(?<short>the shortest way|the short way))?$/,
+  /^(rozwiąż|rozwiaz|ułóż|uloz)(\s+(to|ją|kostkę))?(\s+(?<layers>warstwa po warstwie)|\s+(?<short>najkrócej|najkrótszą drogą))?$/,
+];
+const PATTERN_WORDS = {
+  checker: 'dama|dama tahtası|checkerboard|szachownica|szachownicę',
+  spots: 'altı nokta|six spots|sześć kropek',
+  incube: 'küp içinde küp|cube in a cube|kostka w kostce|kostkę w kostce',
+  superflip: 'süper çevirme|superflip',
+};
+const IT = '(\\s+(it|the cube|to|kostkę))?$';
+const SCRAMBLE_WORDS = new RegExp('^((bunu|küpü)\\s+)?(karıştır|karistir|scramble|shuffle|pomieszaj|wymieszaj)' + IT);
+const RESET_WORDS = new RegExp('^((bunu|küpü)\\s+)?(sıfırla|sifirla|reset|resetuj|zresetuj)' + IT);
+function commandOf(said) {
+  for (const words of SOLVE_WORDS) {
+    const way = words.exec(said);
+    if (way) return () => solve(way.groups.layers ? 'layers' : way.groups.short ? 'short' : undefined);
+  }
+  for (const [key, words] of Object.entries(PATTERN_WORDS))
+    if (new RegExp('^((make|do|zrób|zrob)\\s+)?((a|the|wzór|wzor)\\s+)?(' + words + ')(\\s+(desen|deseni|desenini|pattern))?(\\s+yap)?$').test(said))
+      return () => solve('pattern:' + key);
+  if (SCRAMBLE_WORDS.test(said)) return doScramble;
+  if (RESET_WORDS.test(said)) return doReset;
+  return null;
+}
+// Small letters are made the Turkish way and the plain way: I is ı in the one and i in the other.
+function localCommand(text) {
+  const bare = text.replace(/[.!?]+$/, '').trim();
+  return commandOf(bare.toLocaleLowerCase('tr')) || commandOf(bare.toLowerCase());
+}
+
+async function send() {
+  if (busy) return;
+  await Promise.all(pending.map((p) => p.ready)); // a photo being turned is sent as it ends up
+  if (busy) return;
+  const text = $('composer').hidden ? '' : $('input').value.trim(); // no AI, no text box: photos alone are sent
+  if (!text && !pending.length) return;
+  const sent = pending.slice();
+  let photos = sent;
+  // Photos taken again take the place of the ones marked as the same faces: the mirror cube's
+  // among the six last measured, a plain cube's among the six last read.
+  const set = cube.kind === 'mirror' ? mirrorSet : cube.kind === 'nxn' ? colorSet : null;
+  if (set && photos.length > 0 && photos.length < 6
+    && photos.every((p) => p.face) && new Set(photos.map((p) => p.face)).size === photos.length) {
+    const fresh = photos;
+    photos = set.map((old) => fresh.find((p) => p.face === old.face) || old);
+  }
+  // With no AI only six photos together can be read: others stay in the tray to be made six.
+  if (photos.length && photos.length !== 6 && !(await hasAi())) {
+    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.', { n: photos.length })
+      + '\n' + t(photos.length > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+    return;
+  }
+  pending.splice(0, sent.length);
+  renderTray();
+  $('input').value = '';
+  growInput();
+  addMessage('user', text, sent.map((p) => p.url));
+  if (photos.length) lastPhotos = photos;
+
+  const plain = photos.length === 6 && cube.kind === 'mirror' && await plainPhotos(photos);
+  if (plain) note(t('Bu fotoğraflardaki küp renkli, ayna küp değil: düz küp olarak kuruyorum.'));
+  if (photos.length === 6 && cube.kind === 'mirror' && !plain) {
+    if (!(await mirrorFromPhotos(photos)) || !text) return;
+    photos = [];
+  } else if (photos.length === 6 && (cube.kind === 'nxn' || plain || !(await hasAi()))) {
+    // Six photos of a plain cube are read by the app first. What it cannot read goes to the AI, if there is one.
+    const ai = await hasAi();
+    const got = await cubeFromPhotos(photos, ai);
+    if (got === 'mirror') {
+      setPuzzle('mirror');
+      note(t('Bu fotoğraflardaki küp tek renkli: ayna küp olarak kuruyorum.'));
+      if (!(await mirrorFromPhotos(photos)) || !text) return;
+      photos = [];
+    } else if (got) {
+      if (!text) return;
+      photos = [];
+    } else if (!ai) return;
+  }
+  const local = photos.length ? null : localCommand(text);
+  if (local) { await local(); return; }
+  if (!(await hasAi())) {
+    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.', { n: photos.length }));
+    return;
+  }
+
+  busy = true;
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  label.textContent = t(photos.length ? 'Fotoğraflara bakıyor' : 'Düşünüyor');
+  const stop = document.createElement('button');
+  stop.textContent = t('Durdur');
+  stop.addEventListener('click', () => rcs.cancelChat());
+  wait.append(label, stop);
+
+  let reply;
+  try {
+    const images = await Promise.all(photos.map(async (p) => ({ data: new Uint8Array(await p.blob.arrayBuffer()) })));
+    reply = await rcs.chat({ text, images, state: appState(), marks: photos.map((p) => p.face || null) });
+  } catch (err) {
+    reply = { error: String(err.message || err) };
+  }
+  wait.remove();
+  busy = false;
+  $('send').disabled = false;
+  lastNote = '';
+
+  if (reply.error) {
+    const tool = reply.tool || t('Araç');
+    const known = {
+      'not-found': t('Bu bilgisayarda çağrılabilecek bir yapay zekâ aracı bulunamadı. Birini kurduysan Ayarlar’da «Yeniden ara»ya bas.'),
+      'no-vision': t('Seçili model fotoğraf göremiyor. Ayarlar’dan başka bir model ya da başka bir araç seç.'),
+      stopped: t('Durduruldu.'),
+      timeout: t('{tool} zamanında yanıt vermedi. Tekrar dene.', { tool }),
+      busy: t('Önceki mesaj hâlâ işleniyor.'),
+    };
+    addMessage('app', known[reply.error] || t('{tool} hata verdi: {error}', { tool, error: reply.error }));
+    if (reply.error === 'not-found') rcs.getSettings().then(showChoice);
+    return;
+  }
+  if (reply.say) addMessage('ai', reply.say);
+  for (const action of reply.actions) {
+    try { await runAction(action); } catch (err) { note(t('İşlem yapılamadı ({type}): {error}', { type: action.type, error: err.message })); }
+  }
+}
+
+async function runAction(a) {
+  switch (a.type) {
+    case 'select':
+      if (!PUZZLES.includes(a.puzzle)) throw new Error(t('bilinmeyen küp {name}', { name: a.puzzle }));
+      setPuzzle(a.puzzle);
+      break;
+    case 'set_cube': await loadFromFaces(a.puzzle, a.faces); break;
+    case 'read_mirror':
+      if (lastPhotos.length !== 6) throw new Error(t('ayna küp için altı yüzün altı fotoğrafı tek mesajda gerekli'));
+      await mirrorFromPhotos(lastPhotos);
+      break;
+    case 'solve': await solve(a.pattern ? 'pattern:' + a.pattern : a.method || undefined); break;
+    case 'scramble': await doScramble(); break;
+    case 'reset': await doReset(); break;
+    case 'moves': {
+      const moves = parseMoves(String(a.moves || ''));
+      for (const m of moves) cube.twisty ? cube.parse(m) : parseMove(m, cube.n); // refuse the whole list if one move is bad
+      closeSolution();
+      for (const m of moves) turn(m);
+      await queue;
+      break;
+    }
+    default: throw new Error(t('bilinmeyen işlem'));
+  }
+}
+
+async function loadFromFaces(name, faces) {
+  const n = parseInt(name, 10);
+  if (!(n >= 2 && n <= 7) || !faces) throw new Error(t('küp tanımı eksik'));
+  const lists = FACES.map((f) => {
+    const rows = faces[f];
+    if (!Array.isArray(rows) || rows.length !== n) throw new Error(t('{face} yüzü {n} satır değil', { face: f, n }));
+    return rows.flatMap((row) => {
+      const cells = [...String(row).toUpperCase().replace(/[^A-Z]/g, '')];
+      if (cells.length !== n || cells.some((c) => !COLOR_NAME[c])) throw new Error(t('{face} yüzünde hatalı satır: {row}', { face: f, row }));
+      return cells;
+    });
+  });
+  const r = await rcs.repair({ n, faces: lists });
+  setPuzzle(n + 'x' + n);
+  cube.setFacelets(r.colors);
+  view.sync();
+  const check = ' ' + t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.');
+  if (r.ok && r.change === 'none') {
+    note(t('Küp fotoğraflardan kuruldu ve geçerli ✔') + check + ' ' + goOn('ready'));
+  } else if (r.ok) {
+    note(t(r.change === 'moved'
+      ? 'Küp kuruldu. Okunan hâli gerçek bir küp olmuyordu; bazı yüzlerin yerini ve yönünü düzelterek geçerli hâle getirdim.'
+      : 'Küp kuruldu. Okunan hâli gerçek bir küp olmuyordu; bazı yüzlerin yönünü düzelterek geçerli hâle getirdim.')
+      + (r.alternatives ? ' ' + t('Birden çok olası düzeltme vardı, bu yüzden karşılaştırman önemli.') : '')
+      + check + ' ' + goOn('right'));
+  } else if (r.problem === 'counts') {
+    const want = n * n;
+    const off = Object.entries(r.counts).filter(([, v]) => v !== want)
+      .map(([c, v]) => (COLOR_NAME[c] ? t(COLOR_NAME[c]) : c) + ' ' + v).join(', ');
+    note(t('Renk sayıları tutmuyor (her renkten {want} olmalı): {off}. Küpü yine de yükledim; yanlış kareleri boyayarak düzelt ya da daha net fotoğraf gönder.', { want, off }));
+  } else {
+    note(t('Renk sayıları doğru ama bu dizilim gerçek bir küpte oluşamaz; bir iki kare yanlış okunmuş.') + check);
+  }
+}
+
+function growInput() {
+  const el = $('input');
+  el.style.height = 'auto';
+  el.style.height = Math.min(120, el.scrollHeight + 2) + 'px';
+}
+
+// ---------- wiring ----------
+
+for (const name of PUZZLES) {
+  const b = document.createElement('button');
+  b.textContent = maybe(PUZZLE_LABEL[name] || name);
+  b.dataset.puzzle = name;
+  b.setAttribute('role', 'tab');
+  b.addEventListener('click', () => setPuzzle(name));
+  $('puzzles').appendChild(b);
+}
+
+{
+  const label = document.createElement('span');
+  label.className = 'label';
+  $('palette').appendChild(label);
+  for (const c of Object.keys(COLOR_NAME)) {
+    const b = document.createElement('button');
+    b.dataset.color = c;
+    b.style.background = '#' + COLOR_HEX[c].toString(16).padStart(6, '0');
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => {
+      paint = paint === c ? null : c;
+      for (const o of $('palette').querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b && paint === c));
+    });
+    $('palette').appendChild(b);
+  }
+}
+function namePalette() {
+  $('palette').querySelector('.label').textContent = t('Boya');
+  for (const b of $('palette').querySelectorAll('button')) {
+    const colour = t(COLOR_NAME[b.dataset.color]);
+    b.title = t('{colour} — seç, sonra bir kareye tıkla', { colour });
+    b.setAttribute('aria-label', colour);
+  }
+}
+namePalette();
+view.onStickerClick = (ci, si) => {
+  if (!paint || cube.kind !== 'nxn') return;
+  closeSolution();
+  cube.cubies[ci].stickers[si].color = paint;
+  view.sync();
+};
+// A layer pulled round with the mouse is a turn like any other: the shown solution no longer fits.
+view.canTurn = () => !playing;
+view.onDragTurn = () => closeSolution();
+for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'wheel'])
+  window.addEventListener(type, (e) => { if (testing && e.isTrusted) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, passive: false });
+
+$('scramble').addEventListener('click', doScramble);
+$('reset').addEventListener('click', doReset);
+$('solve').addEventListener('click', solve);
+$('next').addEventListener('click', () => { playing = false; stepForward(pace()); });
+$('prev').addEventListener('click', () => { playing = false; stepBack(pace()); });
+$('first').addEventListener('click', () => jumpTo(0));
+$('last').addEventListener('click', () => solution && jumpTo(solution.moves.length));
+$('play').addEventListener('click', togglePlay);
+$('close-solution').addEventListener('click', closeSolution);
+
+$('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
+$('input').addEventListener('input', growInput);
+$('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$('attach').addEventListener('click', () => $('files').click());
+// With no AI the chat is worked by its menu: add photos, say their faces in the tray, build, then a
+// way of solving (the buttons buildMethods makes), scramble or reset.
+$('off-add').addEventListener('click', () => $('files').click());
+$('off-build').addEventListener('click', send);
+$('off-scramble').addEventListener('click', () => { if (!busy) doScramble(); });
+$('off-reset').addEventListener('click', () => { if (!busy) doReset(); });
+$('files').addEventListener('change', () => { addFiles([...$('files').files]); $('files').value = ''; });
+window.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').hidden = false; });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop').hidden = true;
+  addFiles([...(e.dataTransfer?.files || [])]);
+});
+for (const b of $('views').children) b.addEventListener('click', () => setView(b.dataset.view));
+$('new-chat').addEventListener('click', async () => {
+  if (busy) return;
+  await rcs.newChat();
+  $('messages').replaceChildren();
+  welcome();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, textarea, select, dialog') || e.ctrlKey || e.altKey || e.metaKey) return;
+  const face = e.key.toUpperCase();
+  if (cube.twisty) {
+    // Only the turns this puzzle has; a half-turn-only one takes the letter as that half turn.
+    const move = [face + (e.shiftKey ? "'" : ''), face + '2'].find((m) => cube.moves().includes(m));
+    if (e.key.length === 1 && move) { closeSolution(); turn(move); return; }
+  } else if (e.key.length === 1 && FACES.includes(face)) { userTurn(face, e.shiftKey ? "'" : ''); return; }
+  if (!solution) return;
+  if (e.key === 'ArrowRight') { playing = false; stepForward(pace()); }
+  else if (e.key === 'ArrowLeft') { playing = false; stepBack(pace()); }
+  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+// The tool, the model and the thinking chosen stand beside the chat's name.
+const EFFORT_NAME = { off: 'Kapalı', none: 'Yok', minimal: 'En az', low: 'Az (hızlı yanıt)', medium: 'Orta', high: 'Çok', xhigh: 'Daha çok', max: 'En çok (yavaş)', ultra: 'Ultra (en yavaş)' };
+const bare = (label) => label.split(' (')[0];
+// A model's name as the tool's list gives it; the remarks the app adds to it are in its language.
+const modelName = (label) => maybe(label).replace('(fotoğraf göremez)', t('(fotoğraf göremez)'));
+const effortName = (e) => (EFFORT_NAME[e] ? t(EFFORT_NAME[e]) : e);
+let settings = null; // as main last gave them: { cli, model, effort, choices, clis }
+const toolOf = (id) => settings.clis.find((c) => c.id === id);
+const effortsOf = (tool, modelId) => (tool.models.find((m) => m.id === modelId) || {}).efforts || tool.efforts || [];
+// Whether there is an AI tool to ask. Without one the chat still does what the app can do itself.
+const hasAi = async () => { await ready; return !!toolOf(settings.cli); };
+function showChoice(s) {
+  settings = s;
+  const tool = toolOf(s.cli);
+  $('offline').hidden = !!tool;
+  $('composer').hidden = !tool;
+  if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
+  if (!tool) {
+    $('cli-name').textContent = t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı') + ' · ' + t('çevrimdışı');
+    return;
+  }
+  const model = tool.models.find((m) => m.id === s.model);
+  $('cli-name').textContent = [tool.name, model && bare(modelName(model.label)),
+    s.effort && t('düşünme: {level}', { level: bare(effortName(s.effort)).toLocaleLowerCase(getLang()) })]
+    .filter(Boolean).join(' · ');
+}
+
+const options = (select, list, value) => {
+  select.replaceChildren(...list.map(([id, label]) => new Option(label, id)));
+  if (list.some(([id]) => id === value)) select.value = value;
+};
+// The dialog's lists follow the tool chosen in it: its models, then what the model chosen can think.
+function fillEfforts(want) {
+  const list = effortsOf(toolOf($('set-cli').value), $('set-model').value);
+  options($('set-effort'), list.map((e) => [e, effortName(e)]), list.includes(want) ? want : list.includes('medium') ? 'medium' : list[0]);
+  $('effort-label').hidden = !list.length;
+}
+function fillModels() {
+  const off = $('set-offline').checked;
+  const tool = off ? null : toolOf($('set-cli').value), want = (tool && settings.choices[tool.id]) || {};
+  for (const id of ['set-model', 'set-effort']) $(id).disabled = !tool;
+  $('cli-label').hidden = off && settings.clis.length > 0; // with no tool found its row stays, for «Yeniden ara»
+  $('model-label').hidden = !tool;
+  if (!tool) {
+    $('effort-label').hidden = true;
+    $('set-model').replaceChildren();
+    $('set-effort').replaceChildren();
+    $('set-where').textContent = (settings.clis.length ? '' : t('Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.') + ' ')
+      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde seçilecek bir menü durur: küpü kur, çözme yolları, desenler, karıştır, sıfırla.');
+    return;
+  }
+  options($('set-model'), tool.models.length ? tool.models.map((m) => [m.id, modelName(m.label)]) : [['', t('Aracın kendi modeli (liste alınamadı)')]], want.model);
+  $('set-where').textContent = tool.file + (tool.version ? ' · ' + t('sürüm {v}', { v: tool.version }) : '');
+  fillEfforts(want.effort);
+}
+// Offline mode is ticked when no AI is asked; it stays ticked when no tool was found.
+function fillSettings() {
+  $('set-offline').checked = !toolOf(settings.cli);
+  $('set-offline').disabled = !settings.clis.length;
+  options($('set-cli'), settings.clis.map((c) => [c.id, c.name]), settings.cli);
+  $('set-cli').disabled = !settings.clis.length;
+  fillModels();
+}
+const fillLang = () => {
+  options($('set-lang'), Object.entries(LANGS), getLang());
+  $('set-theme').value = document.documentElement.dataset.theme;
+};
+$('set-cli').addEventListener('change', fillModels);
+$('set-offline').addEventListener('change', fillModels);
+$('set-model').addEventListener('change', () => fillEfforts($('set-effort').value));
+$('find-clis').addEventListener('click', async () => {
+  $('find-clis').disabled = true;
+  $('find-clis').textContent = t('Aranıyor…');
+  try { showChoice(await rcs.findClis()); } finally {
+    $('find-clis').disabled = false;
+    $('find-clis').textContent = t('Yeniden ara');
+  }
+  fillSettings();
+});
+$('show-guide').addEventListener('click', async () => {
+  $('guide-text').textContent = await rcs.getGuide();
+  $('guide').showModal();
+});
+
+$('open-settings').addEventListener('click', async () => {
+  showChoice(await rcs.getSettings());
+  fillLang();
+  fillSettings();
+  $('settings').returnValue = ''; // Esc leaves it as it is: a save made before must not be made again
+  $('settings').showModal();
+});
+$('settings').addEventListener('close', async () => {
+  if ($('settings').returnValue !== 'save') return;
+  if ($('set-lang').value !== getLang()) {
+    localStorage.setItem('lang', setLang($('set-lang').value));
+    relabel();
+  }
+  setTheme($('set-theme').value);
+  localStorage.setItem('theme', document.documentElement.dataset.theme);
+  if (!settings.clis.length) return;
+  const off = $('set-offline').checked, before = settings.cli + ' ' + settings.model;
+  showChoice(await rcs.setSettings(off ? { cli: 'none', model: '', effort: '' }
+    : { cli: $('set-cli').value, model: $('set-model').value, effort: $('set-effort').value }));
+  if (off && before.trim() && $('messages').children.length > 1)
+    addMessage('app', t('Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir, yapılacak iş alttaki menüden seçilir.'));
+  if (toolOf(settings.cli) && settings.cli + ' ' + settings.model !== before && $('messages').children.length > 1)
+    addMessage('app', t('Araç ya da model değişti: yeni seçim önceki konuşmayı bilmiyor, ekrandaki küpü ise her mesajda görür.'));
+});
+
+let greeting = null; // the chat's first message: written again when the language changes
+const welcomeText = () => (settings && !toolOf(settings.cli) ? [
+  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan kendim ölçerim.',
+  ['1 · «Fotoğraf ekle»ye bas (sürüklemek ve Ctrl+V de olur): altı yüzün her biri için tam karşıdan bir fotoğraf, küpten farklı renkte düz bir zeminde.',
+    'İstersen her fotoğrafın altındaki listeden yüzünü seç: 3D küp o duruşta kurulur. Seçmezsen yüzlerin yerini parçalardan bulurum.',
+    '2 · «Küpü kur»a bas.',
+    '3 · Küp ekrana gelince alttaki menüden bir çözme yolu seç; adımlar solda tek tek oynar.'],
+  'Burada yazı yazılmaz: yapılacak işi alttaki menüden seçersin. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.',
+] : [
+  'Küpünün fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle.',
+  'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
+  'Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
+]).map((part) => [part].flat().map((line) => t(line)).join('\n')).join('\n\n');
+function welcome() {
+  greeting = addMessage('app', welcomeText());
+}
+
+// The language was changed: all that is written on the page is written again. What was said in the
+// chat stays as it was said, but for the greeting.
+function relabel() {
+  translatePage(document);
+  for (const b of $('puzzles').children) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
+  namePalette();
+  buildTurnButtons();
+  buildMethods(true);
+  drawNet();
+  if (solution) {
+    $('hold').textContent = holdText();
+    $('chips').replaceChildren();
+    renderSolution();
+  }
+  renderTray();
+  if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
+  if (settings) showChoice(settings);
+  else $('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
+}
+
+$('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
+const ready = rcs.getSettings().then(showChoice);
+setPuzzle('3x3');
+welcome();
+growInput();
+
+// ---------- built-in check (main runs it with --selftest) ----------
+
+window.selftest = async (options = {}) => {
+  testing = true;
+  const chosen = shown;
+  setView('3d');
+  const report = { sizes: {}, solved: {} };
+  if (options.chat) {
+    $('input').value = '5x5 küpü aç';
+    await send();
+    report.chat = { puzzle, said: $('messages').lastElementChild.textContent };
+  }
+  for (const p of PUZZLES) {
+    setPuzzle(p);
+    for (const m of randomMoves(20)) turn(m, 0);
+    await queue;
+    report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
+  }
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12']) {
+    setPuzzle(p);
+    const mixed = randomMoves(25);
+    if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
+    for (const m of mixed) turn(m, 0);
+    await queue;
+    const found = await solve();
+    const count = solution ? solution.moves.length : -1;
+    const answer = solution ? solution.moves.join(' ') : '';
+    if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+    report.solved[p] = { found, moves: count, solved: cube.isSolved() };
+    // Enough to do it again by hand, and what the app said about it.
+    if (!cube.isSolved()) Object.assign(report.solved[p], { mixed: mixed.join(' '), answer, note: lastNote });
+  }
+  report.ways = {};
+  for (const way of ['layers', 'cross', 'first', 'f2l', 'pattern:checker', 'pattern:spots', 'pattern:incube', 'pattern:superflip']) {
+    setPuzzle('3x3');
+    for (const m of scramble(3, 25)) turn(m, 0);
+    await queue;
+    const found = await solve(way);
+    const stages = solution ? solution.stages.map((st) => st.label) : [];
+    if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+    const f = cube.facelets();
+    const side = (from) => [1, 2, 4, 5].every((x) => f.slice(x * 9 + from, x * 9 + 9).every((v) => v === f[x * 9 + 4]));
+    const bottom = f.slice(27, 36).every((v) => v === f[31]);
+    const good = way === 'layers' ? cube.isSolved()
+      : way === 'cross' ? [28, 30, 32, 34].every((i) => f[i] === f[31]) && [1, 2, 4, 5].every((x) => f[x * 9 + 7] === f[x * 9 + 4])
+      : way === 'first' ? bottom && side(6)
+      : way === 'f2l' ? bottom && side(3)
+      : way === 'pattern:checker' ? f.join('') === new Cube(3).apply('M2 E2 S2').facelets().join('')
+      : way === 'pattern:superflip' ? [1, 3, 5, 7].every((i) => f[i] !== f[4]) && [0, 2, 6, 8].every((i) => f[i] === f[4])
+      : !cube.isSolved() && solution.stages.some((st) => st.label.startsWith('Desen'));
+    report.ways[way] = { found, good, stages: stages.length };
+  }
+  setPuzzle('5x5');
+  for (const m of scramble(5, 30)) turn(m, 0);
+  await queue;
+  const drawn = await solve('pattern:checker');
+  if (drawn) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  report.ways['5x5 checker'] = { found: drawn, good: cube.facelets().join('') === new Cube(5).apply('2R2 2L2 2U2 2D2 2F2 2B2').facelets().join('') };
+  setPuzzle('fisher');
+  for (const m of [...scramble(3, 25), 'M', 'S', ...scramble(3, 5)]) turn(m, 0);
+  await queue;
+  const shaped = await solve('layers');
+  if (shaped) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  report.ways['fisher layers'] = { found: shaped, good: cube.isSolved() };
+  setPuzzle('4x4');
+  report.ways['4x4 no layers'] = { found: true, good: (await solve('layers')) === false };
+
+  setPuzzle('3x3');
+  await turn('R', 150);
+  await turn("U'", 150);
+  report.animated = cube.facelets().join('') === new Cube(3).apply("R U'").facelets().join('');
+
+  // Mouse: on the front face, right along the top row is U', up along the right column is R,
+  // and on a 4x4 the pull takes the inner layer under the pointer alone.
+  const pull = async (size, from, by, expected) => {
+    setPuzzle(size);
+    await new Promise((r) => setTimeout(r, 120));
+    const el = $('stage').querySelector('canvas');
+    const a = view.toClient(new Vector3(...from));
+    const b = view.toClient(new Vector3(...from).add(new Vector3(...by)));
+    const fire = (type, k) => el.dispatchEvent(new PointerEvent(type, {
+      clientX: a.x + (b.x - a.x) * k, clientY: a.y + (b.y - a.y) * k,
+      button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    }));
+    fire('pointerdown', 0);
+    for (let i = 1; i <= 10; i++) fire('pointermove', i / 10);
+    fire('pointerup', 1);
+    await view.dragDone;
+    const fresh = cube.twisty ? new Twisty(cube.kind) : new Cube(cube.n);
+    return cube.facelets().join(' ') === fresh.apply(expected).facelets().join(' ');
+  };
+  // The right button pulled down the view twice takes the camera over the top of the cube: it
+  // ends upside down, which a camera held to a level horizon never does.
+  const overTheTop = async () => {
+    setPuzzle('mirror');
+    await new Promise((r) => setTimeout(r, 120));
+    const el = $('stage').querySelector('canvas'), box = el.getBoundingClientRect();
+    const fire = (type, y, buttons) => el.dispatchEvent(new PointerEvent(type, {
+      clientX: box.left + 24, clientY: box.top + y, button: 2, buttons, pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    }));
+    for (let n = 0; n < 2; n++) {
+      fire('pointerdown', 20, 2);
+      for (let i = 1; i <= 10; i++) {
+        fire('pointermove', 20 + i * 25, 2);
+        await new Promise(requestAnimationFrame); // the controls take one move a frame
+      }
+      fire('pointerup', 270, 0);
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    const up = view.camera.up.y;
+    view.resetCamera();
+    return up < -0.5;
+  };
+  report.overTheTop = await overTheTop();
+  report.net = await netSelfTest();
+  report.dragged = {
+    topRowRight: await pull('3x3', [0, 1, 1.5], [1.2, 0, 0], "U'"),
+    rightColumnUp: await pull('3x3', [1, 0, 1.5], [0, 1.2, 0], 'R'),
+    innerLayer: await pull('4x4', [0.5, 0.5, 2], [0, 1.6, 0], '2R'),
+    shortPullStays: await pull('3x3', [1, 0, 1.5], [0, 0.2, 0], ''),
+    // Fisher: the top face is flat; its front strip pulled to the right is F, as on a cube.
+    shapeTop: await pull('fisher', [0, 1.5, 1.1], [1, 0, 0], 'F'),
+    // Octahedron: on the slanted face up-front-right, near the top, a pull to the right turns the top layer.
+    shapeSlant: await pull('octa', [0.25, 1.8, 0.25], [0.55, 0, -0.55], "U'"),
+    // Pyraminx, front face: the piece under the top tip pulled to the right turns the top two layers.
+    pyraminxTop: await pull('pyraminx', [0, 1.2, 0.5834], [0.6, 0, 0], "U'"),
+    // Skewb, top face near the front right corner, pulled towards the front left: the half round the
+    // corner below carries it there.
+    skewbHalf: await pull('skewb', [1, 1.5, 1], [-0.9, 0, 0.9], "DFR'"),
+    // 2x2x3, front face, right column pulled up: only a half turn can be made there.
+    towerHalf: await pull('tower', [0.5, 0, 1], [0, 1.6, 0], 'R2'),
+  };
+
+  const photo = new Cube(3).apply(scramble(3, 25).join(' '));
+  const read = FACES.map((_, i) => photo.facelets().slice(i * 9, i * 9 + 9));
+  const turned = [read[0], read[1], read[2], read[3], read[4].slice().reverse(), read[5]];
+  const fixed = await rcs.repair({ n: 3, faces: turned });
+  report.repair = fixed.ok && fixed.colors.join('') === photo.facelets().join('');
+
+  // The settings dialog lists every tool found, and each tool its own models and levels of thinking.
+  await ready;
+  report.header = $('cli-name').textContent;
+  fillSettings();
+  report.tools = settings.clis.map((c) => {
+    $('set-cli').value = c.id;
+    fillModels();
+    return { id: c.id, version: c.version, models: $('set-model').options.length, model: $('set-model').value, efforts: $('effort-label').hidden ? 0 : $('set-effort').options.length, effort: $('set-effort').value };
+  });
+  fillSettings();
+  const speed = $('speed').value;
+  report.pace = [120, 900].map((v) => { $('speed').value = v; return pace(); });
+  $('speed').value = speed;
+  report.mirrorPhotos = await mirrorSelfTest();
+  report.colorPhotos = await colorSelfTest();
+  if (options.photos) report.dropped = await droppedTest(options.photos);
+
+  report.ok = Object.values(report.sizes).every((s) => s.cubies === s.groups && s.scrambled)
+    && Object.values(report.solved).every((s) => s.found && s.solved)
+    && Object.values(report.ways).every((w) => w.found && w.good)
+    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
+  // Every puzzle's buttons and lists once in the other two languages; main asks afterwards for the
+  // texts that were found without their words.
+  for (const lang of ['en', 'pl']) {
+    setLang(lang);
+    relabel();
+    for (const p of PUZZLES) setPuzzle(p);
+  }
+  setLang('tr');
+  relabel();
+  const moves = scramble(3, 25).join(' ');
+  report.photoCube = new Cube(3).apply(moves).facelets().join('');
+  setView(chosen);
+  report.shots = [
+    { name: 'app-settings', puzzle: '3x3', moves, dialog: 'settings' },
+    { name: 'app-guide', puzzle: '3x3', moves, dialog: 'guide' },
+    { name: 'app-net', puzzle: '3x3', moves, view: 'both' },
+    { name: 'app-net-mirror', puzzle: 'mirror', moves: "R U F' L2 D B'", view: 'both' },
+    { name: 'app-net-only', puzzle: '5x5', moves: "R U 2F' D2 2R B'", view: 'net' },
+    ...(report.dropped ? [{ name: 'app-dropped', keep: true }] : []),
+    { name: 'photo-front', puzzle: '3x3', moves, canvasOnly: true },
+    { name: 'photo-back', puzzle: '3x3', moves, canvasOnly: true, back: true },
+    { name: 'app-solution', puzzle: '3x3', moves, solve: 'layers', steps: 30 },
+    { name: 'app-void', puzzle: 'void', moves: "R U F' L2 D B'" },
+    { name: 'app-pyraminx', puzzle: 'pyraminx', moves: '' },
+    { name: 'app-skewb', puzzle: 'skewb', moves: '' },
+    { name: 'app-diamond', puzzle: 'diamond', moves: '' },
+    { name: 'app-dino', puzzle: 'dino', moves: '' },
+    { name: 'app-tower', puzzle: 'tower', moves: '' },
+    { name: 'app-floppy', puzzle: 'floppy', moves: '' },
+    { name: 'app-pyraminx-mixed', puzzle: 'pyraminx', moves: "U R' l B u", solve: 'short', steps: 2 },
+    { name: 'app-skewb-mixed', puzzle: 'skewb', moves: "UFR DFR' UFL" },
+    { name: 'app-dino-mixed', puzzle: 'dino', moves: "UFR DBL'" },
+    { name: 'app-tower-mixed', puzzle: 'tower', moves: 'U R2 D F2' },
+    { name: 'app-super', puzzle: 'super', moves: "M E M' U M E' M' U'" },
+    { name: 'app-fisher', puzzle: 'fisher', moves: '' },
+    { name: 'app-axis', puzzle: 'axis', moves: '' },
+    { name: 'app-morphix', puzzle: 'morphix', moves: '' },
+    { name: 'app-octa', puzzle: 'octa', moves: '' },
+    { name: 'app-barrel', puzzle: 'barrel', moves: '' },
+    { name: 'app-pyramorphix', puzzle: 'pyramorphix', moves: '' },
+    { name: 'app-mirror2', puzzle: 'mirror2', moves: '' },
+    { name: 'app-fisher-mixed', puzzle: 'fisher', moves: "R U F' L2 D B' M", solve: 'short', steps: 4 },
+    { name: 'app-axis-mixed', puzzle: 'axis', moves: "R U F'" },
+    { name: 'app-morphix-mixed', puzzle: 'morphix', moves: "R U F'" },
+    { name: 'app-octa-mixed', puzzle: 'octa', moves: "R U' F" },
+    { name: 'app-4x4', puzzle: '4x4', moves: "R U 2F' D2 2R B'", solve: 'short', steps: 40 },
+    { name: 'app-10x10', puzzle: '10x10', moves: "R U 3F' 5D2 2R B'" },
+    { name: 'app-mirror', puzzle: 'mirror', moves: "R U F' L2 D B'" },
+    { name: 'app-7x7', puzzle: '7x7', moves: "R U 2F' 3Lw D2 B'" },
+    { name: 'app-floppy-mixed', puzzle: 'floppy', moves: 'R2 F2' },
+    { name: 'app-offline', puzzle: '3x3', moves, offline: true },
+    { name: 'app-settings-offline', puzzle: '3x3', moves, dialog: 'settings', offline: true },
+    { name: 'app-offline-pl', puzzle: '3x3', moves, offline: true, lang: 'pl' },
+    { name: 'app-light', puzzle: '3x3', moves, theme: 'light' },
+    { name: 'app-settings-light', puzzle: '3x3', moves, dialog: 'settings', theme: 'light' },
+    { name: 'app-en', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'en' },
+    { name: 'app-pl', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'pl' },
+    { name: 'app-settings-en', puzzle: '3x3', moves, dialog: 'settings', lang: 'en' },
+    { name: 'app-settings-pl', puzzle: '3x3', moves, dialog: 'settings', lang: 'pl' },
+    { name: 'app-pl-skewb', puzzle: 'skewb', moves: "UFR DFR' UFL", solve: 'short', steps: 2, lang: 'pl' },
+    { name: 'app-en-5x5', puzzle: '5x5', moves: "R U 2F' D2 2R B'", solve: 'short', steps: 5, lang: 'en' },
+  ];
+  return report;
+};
+
+// The cube laid flat: it shows what the 3D cube shows, a square painted on it is painted on the
+// cube, two pieces of the mirror cube change places on it, and a puzzle without one stays in 3D.
+async function netSelfTest() {
+  const out = {};
+  const square = (i) => $('net-svg').querySelector('rect[data-i="' + i + '"]');
+  const click = (i) => square(i).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const fill = (c) => '#' + COLOR_HEX[c].toString(16).padStart(6, '0');
+  setPuzzle('3x3');
+  setView('both');
+  for (const m of ['R', 'U', "F'", 'L2', 'D', "B'"]) turn(m, 0);
+  await queue;
+  const colors = cube.facelets();
+  out.squares = $('net-svg').querySelectorAll('rect[data-i]').length === 54 && colors.every((c, i) => square(i).getAttribute('fill') === fill(c));
+  // Every square is the sticker the 3D cube has there.
+  const where = stickerAt(cube);
+  out.stickers = where.every((at, i) => at && cube.cubies[at.ci].stickers[at.si].color === colors[i]);
+  const was = paint;
+  paint = colors[20] === 'R' ? 'O' : 'R';
+  click(20);
+  const after = cube.facelets();
+  out.painted = after[20] === paint && after.filter((c, i) => c !== colors[i]).length === 1 && square(20).getAttribute('fill') === fill(paint);
+  paint = was;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const half = $('view3d').getBoundingClientRect(), all = $('stage').getBoundingClientRect();
+  out.split = Math.abs(half.width - all.width / 2) < 2 && Math.abs($('stage').querySelector('canvas').getBoundingClientRect().width - half.width) < 2;
+
+  setPuzzle('mirror');
+  const home = cube.facelets('face'), same = () => cube.facelets('face').join('') === home.join('');
+  const changed = () => cube.facelets('face').filter((l, i) => l !== home[i]).length;
+  click(7);
+  out.ringed = $('net-svg').querySelectorAll('.ring').length === 2;
+  click(5);
+  await queue;
+  // The top sides were clicked, so top stays top and the two front sides change places.
+  out.edges = changed() === 2 && cube.facelets('face')[19] === home[10] && cube.facelets('face')[10] === home[19];
+  click(5); click(7);
+  await queue;
+  out.edgesBack = same();
+  click(7); click(7);
+  await queue;
+  out.flipped = changed() === 2;
+  click(7); click(7);
+  await queue;
+  click(0); click(0);
+  await queue;
+  out.cornerTurned = changed() === 3;
+  for (let k = 0; k < 2; k++) { click(0); click(0); await queue; }
+  out.cornerRound = same();
+  // Corners of both hands: across a face, along an edge, and through the cube.
+  for (const [a, b] of [[0, 8], [0, 2], [0, 29]]) {
+    const from = slotFacelets(slotOf(a), a), to = slotFacelets(slotOf(b), b);
+    click(a); click(b);
+    await queue;
+    const now = cube.facelets('face');
+    out['corners' + a + '-' + b] = !same() && from.every((x, k) => now[to[k]] === home[x] && now[x] === home[to[k]])
+      && now.every((l, i) => l === home[i] || from.includes(i) || to.includes(i));
+    click(b); click(a);
+    await queue;
+    out['back' + a + '-' + b] = same();
+  }
+  click(0); click(1);
+  out.edgeAfterCorner = $('net-svg').querySelectorAll('.ring').length === 2 && same();
+
+  setView('net');
+  out.alone = getComputedStyle($('view3d')).visibility === 'hidden' && $('net').getBoundingClientRect().width > all.width - 2;
+  setPuzzle('pyraminx');
+  out.none = $('net').hidden && $('stage').dataset.view === '3d' && $('views').children[1].disabled && !$('views').children[0].disabled;
+  setPuzzle('void');
+  out.void = !$('net').hidden && $('net-svg').querySelectorAll('rect[data-i]').length === 48;
+  setView('3d');
+  out.closed = $('net').hidden && getComputedStyle($('view3d')).visibility === 'visible';
+  return out;
+}
+
+// Six drawn pictures of a scrambled mirror cube go the way dropped photos go; the cube built from
+// them must be the scrambled one (but for the middle pieces, which a flat drawing says nothing of).
+async function mirrorSelfTest() {
+  const truth = new Cube(3, 'mirror').apply(scramble(3, 25).join(' '));
+  const thick = (cubie, axis) => {
+    const h = [0, 1, 2].find((b) => cubie.m[axis * 3 + b] !== 0);
+    return truth.layers[h][cubie.home[h] / 2 + 1];
+  };
+  const photos = [];
+  for (const face of FACES) {
+    const axis = (a, b) => [0, 1, 2].find((x) => a[x] !== b[x]);
+    const col = axis(faceCell(face, 1, 0, 3), faceCell(face, 1, 2, 3)), row = axis(faceCell(face, 0, 1, 3), faceCell(face, 2, 1, 3));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 800;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgb(228, 206, 176)';
+    ctx.fillRect(0, 0, 800, 800);
+    const px = 7, inset = 1.2;
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 3; c++) {
+        const pos = faceCell(face, r, c, 3).join(',');
+        const cubie = truth.cubies.find((x) => truth.position(x).join(',') === pos);
+        const w = thick(cubie, col), h = thick(cubie, row);
+        const x = c === 0 ? -9.5 - w : c === 1 ? -9.5 : 9.5, y = r === 0 ? -9.5 - h : r === 1 ? -9.5 : 9.5;
+        ctx.fillStyle = 'rgb(34, 30, 28)';
+        ctx.fillRect(400 + x * px, 400 + y * px, w * px, h * px);
+        ctx.fillStyle = 'rgb(150, 62, 36)';
+        ctx.fillRect(400 + (x + inset) * px, 400 + (y + inset) * px, (w - 2 * inset) * px, (h - 2 * inset) * px);
+      }
+    photos.push({ blob: await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')), face });
+  }
+  setPuzzle('mirror');
+  const built = await mirrorFromPhotos(photos);
+  const mine = cube.facelets('face');
+  const same = built && truth.facelets('face').every((l, i) => i % 9 === 4 || l === mine[i]);
+  const found = built && await solve();
+  if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  return { built, same, solved: !!found && cube.isSolved() };
+}
+
+// Six drawn pictures of a scrambled 3x3, each turned as it happened to be held and lit a little
+// differently, go the way dropped photos go, with no AI at hand. The cube built must be the
+// scrambled one; unmarked and in another order it must still be a cube that solves; writing gets
+// the list of what can be written; and a reading with two squares wrong must be set right by
+// clicking them. Then a 4x4 and a 2x2 the same way: the size is seen in the pictures, and the 4x4,
+// known by its colours alone, is solved.
+let shotBefore = null, shotPhotos = [];
+async function colorSelfTest() {
+  const truth = new Cube(3).apply(scramble(3, 25).join(' ')).facelets();
+  const shown = (f, turns, colors = truth) => rotateFace(colors.slice(f * colors.length / 6, (f + 1) * colors.length / 6), Math.sqrt(colors.length / 6), turns);
+  const add = async (f, turns, light, face, colors = truth) => {
+    const n = Math.sqrt(colors.length / 6), pitch = 420 / n, side = Math.round(pitch * 128 / 140);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgb(228, 206, 176)';
+    ctx.fillRect(0, 0, 600, 600);
+    ctx.fillStyle = 'rgb(34, 30, 28)';
+    ctx.fillRect(84, 84, 432, 432);
+    shown(f, turns, colors).forEach((letter, i) => {
+      const hex = COLOR_HEX[letter];
+      ctx.fillStyle = 'rgb(' + [hex >> 16, (hex >> 8) & 255, hex & 255].map((v) => Math.round(v * light)).join(', ') + ')';
+      ctx.fillRect(96 + Math.round(pitch * (i % n)), 96 + Math.round(pitch * Math.floor(i / n)), side, side);
+    });
+    // Light as a room gives it, different in every photo: the edge of a shadow running across
+    // the face, and a pale glare lying on it.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(0, 150 + 60 * f);
+    ctx.lineTo(600, 40 + 60 * f);
+    ctx.lineTo(600, 600);
+    ctx.lineTo(0, 600);
+    ctx.fill();
+    const glare = ctx.createRadialGradient(180 + 50 * f, 420 - 40 * f, 0, 180 + 50 * f, 420 - 40 * f, 170);
+    glare.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+    glare.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glare;
+    ctx.fillRect(0, 0, 600, 600);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    pending.push({ blob, url: URL.createObjectURL(blob), face });
+  };
+  const real = settings;
+  showChoice({ ...settings, cli: '' });
+  const out = { bar: !$('offline').hidden && $('off-build').disabled };
+  setPuzzle('2x2');
+  for (let f = 0; f < 6; f++) await add(f, (f * 3 + 1) % 4, 0.78 + 0.04 * f, FACES[f]);
+  renderTray();
+  out.counted = !$('off-build').disabled && $('off-note').textContent.includes('6/6');
+  shotPhotos = pending.map((p) => p.blob);
+  await send();
+  out.marked = puzzle === '3x3' && cube.facelets().join('') === truth.join('');
+  const photos = colorSet;
+
+  for (const f of [3, 5, 0, 4, 2, 1]) await add(f, (f + 2) % 4, 0.98 - 0.03 * f, '');
+  await send();
+  out.unmarked = !cube.isSolved() && isValid(cube.facelets(), 3);
+  const found = await solve();
+  if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  out.solved = !!found && cube.isSolved();
+
+  // With no AI there is no text box: what stands in it is not sent, and the menu does the work.
+  let said = $('messages').children.length;
+  $('input').value = 'merhaba';
+  await send();
+  $('input').value = '';
+  out.noWriting = $('composer').hidden && $('messages').children.length === said;
+  const ways = $('off-ways').children.length;
+  $('off-scramble').click();
+  await queue;
+  const mixed = !cube.isSolved();
+  $('off-reset').click();
+  await queue;
+  out.menu = ways > 1 && ways === $('method').options.length && mixed && cube.isSolved();
+
+  const wrong = FACES.map((_face, f) => shown(f, (f * 3 + 1) % 4));
+  const from = wrong[0][0];
+  const p = wrong.findIndex((face, f) => f > 0 && face.some((l, i) => i !== 4 && l !== from));
+  const i = wrong[p].findIndex((l, k) => k !== 4 && l !== from), to = wrong[p][i];
+  wrong[0][0] = to;
+  wrong[p][i] = from;
+  const built = !!photos && await cubeFromColors(photos, wrong);
+  const grids = $('messages').lastElementChild.querySelectorAll('.reads .face');
+  const click = (cell, want) => { for (let k = 0; k < 6 && cell.title !== t(COLOR_NAME[want]); k++) cell.click(); };
+  if (grids.length === 6) {
+    click(grids[0].children[0], from);
+    click(grids[p].children[i], to);
+    said = $('messages').children.length;
+    $('messages').lastElementChild.querySelector(':scope > button').click();
+    for (let k = 0; k < 100 && $('messages').children.length === said; k++) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  out.fixed = built === false && grids.length === 6 && cube.facelets().join('') === truth.join('');
+
+  const big = new Cube(4).apply(scramble(4).join(' ')).facelets();
+  for (let f = 0; f < 6; f++) await add(f, (f * 3 + 1) % 4, 0.78 + 0.04 * f, FACES[f], big);
+  await send();
+  out.four = puzzle === '4x4' && cube.facelets().join('') === big.join('');
+  const way = out.four && await solve();
+  if (way) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  out.fourSolved = !!way && cube.isSolved();
+  const small = new Cube(2).apply(scramble(2).join(' ')).facelets();
+  for (const f of [0, 4, 2, 5, 1, 3]) await add(f, (f + 1) % 4, 0.98 - 0.03 * f, '', small);
+  await send();
+  out.two = puzzle === '2x2' && !cube.isSolved() && isValid(cube.facelets(), 2);
+  // A 2x2 whose six faces fit two cubes: the one that was not built first is a press away.
+  const twin = new Cube(2).apply("R' B2 F2 D' U2 L' B F R' F' D2").facelets();
+  for (const f of [0, 4, 2, 5, 1, 3]) await add(f, f ? (f + 1) % 4 : 0, 0.98 - 0.03 * f, '', twin);
+  await send();
+  const first = cube.facelets().join(''), other = $('messages').lastElementChild.querySelector(':scope > button');
+  if (other) other.click();
+  out.twoOther = !!other && first !== twin.join('') && isValid(first.split(''), 2) && cube.facelets().join('') === twin.join('');
+  // The choice made in Settings: saved as no tool and read back so, the tools found still listed,
+  // then the tool chosen before is saved again.
+  if (real.cli) {
+    fillSettings();
+    const offered = $('set-offline').checked && $('set-cli').options.length === real.clis.length && $('set-model').disabled
+      && $('model-label').hidden && $('cli-label').hidden;
+    const off = await rcs.setSettings({ cli: 'none', model: '', effort: '' });
+    const kept = await rcs.getSettings();
+    const back = await rcs.setSettings({ cli: real.cli, model: real.model, effort: real.effort });
+    out.switched = offered && off.cli === '' && kept.cli === '' && kept.clis.length === real.clis.length
+      && back.cli === real.cli && back.model === real.model && back.effort === real.effort;
+  }
+  showChoice(real);
+  return out;
+}
+
+// Pictures handed to the check from a folder are dropped into the chat and sent as a user would,
+// the mirror cube open. They are then put into the tray once more, marked, for the screenshot.
+async function droppedTest(list) {
+  setPuzzle('mirror');
+  const files = list.map((p) => new File([Uint8Array.from(atob(p.data), (ch) => ch.charCodeAt(0))], p.name, { type: p.type }));
+  await addFiles(files);
+  const waiting = pending.length;
+  await send();
+  const out = { waiting, said: $('messages').lastElementChild.textContent, kind: cube.kind, layers: cube.layers, letters: cube.facelets('face').join('') };
+  out.built = !cube.isSolved();
+  // One photo taken again and marked goes in the place of the one that has its face: the same
+  // picture once more must give the same cube.
+  if (mirrorSet) {
+    const face = mirrorSet[2].face, said = $('messages').children.length;
+    await addFiles([files[2]]);
+    pending[0].face = face;
+    await send();
+    out.again = $('messages').children.length === said + 2 && mirrorSet[2].face === face && !!mirrorSet[2].found
+      && lastPhotos.length === 6 && cube.facelets('face').join('') === out.letters;
+  }
+  out.moves = out.built && await solve() ? solution.moves.length : 0;
+  await addFiles(files);
+  pending.forEach((p, i) => { p.face = FACES[i % 6]; });
+  renderTray();
+  return out;
+}
+
+window.selftestShot = async (step) => {
+  if (step.keep) { await new Promise((r) => setTimeout(r, 400)); return true; }
+  for (const open of document.querySelectorAll('dialog[open]')) open.close();
+  // A shot of the chat as it is with no AI tool, photos waiting in the tray; the next one undoes it.
+  if (shotBefore) { showChoice(shotBefore); shotBefore = null; pending.length = 0; renderTray(); }
+  if (step.offline) {
+    shotBefore = settings;
+    showChoice({ ...settings, cli: '' });
+    pending.push(...shotPhotos.map((blob, i) => ({ blob, url: URL.createObjectURL(blob), face: i < 4 ? FACES[i] : '' })));
+    renderTray();
+  }
+  if ((step.lang || 'tr') !== getLang()) { setLang(step.lang); relabel(); }
+  setTheme(step.theme); // a shot is dark unless it asks for light; nothing is saved
+  setPuzzle(step.puzzle);
+  for (const m of parseMoves(step.moves || '')) turn(m, 0);
+  await queue;
+  if (step.solve) {
+    await solve(step.solve);
+    for (let i = 0; i < (step.steps || 0); i++) stepForward(0);
+    await queue;
+  }
+  setView(step.view || '3d');
+  view.resetCamera(!!step.back);
+  $('tip').hidden = !!step.canvasOnly;
+  $('views').hidden = !!step.canvasOnly;
+  if (step.dialog === 'settings') { fillLang(); fillSettings(); $('settings').showModal(); }
+  if (step.dialog === 'guide') { $('guide-text').textContent = await rcs.getGuide(); $('guide').showModal(); }
+  await new Promise((r) => setTimeout(r, 400));
+  return true;
+};
+window.selftestMissing = () => [...missing];

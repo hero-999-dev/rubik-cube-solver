@@ -1,0 +1,65 @@
+# Rubik Cube Solver
+
+A 3D solver for 27 twisty puzzles that can read your cube from six photos and walks you through
+the solution one turn at a time.
+
+- **27 puzzles:** 2x2 to 12x12, mirror cube, Void, Super 3x3, Fisher, Axis, Mastermorphix,
+  Octahedron, Barrel, Pyramorphix, Mirror 2x2, Pyraminx, Skewb, Skewb Diamond, Dino, 2x2x3 and Floppy.
+- **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
+  itself. Plain cubes are read by colour, the mirror cube by the size of its pieces.
+- **Solutions:** shortest way, layer by layer, part solves (cross, first layer, F2L) and patterns.
+  Each step is played on the 3D cube, or you can follow it on the flat net.
+- **Works offline:** reading, building and solving all run in code on your computer, with nothing
+  sent anywhere.
+- **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,
+  Codex, Gemini CLI and others), the app finds it and lets you talk about the cube.
+  The tool can only read; it cannot write files or run commands.
+- Turkish, English and Polish; dark and light theme.
+
+## Download
+
+Get the files from [Releases](https://github.com/hero-999-dev/rubik-cube-solver/releases/latest):
+
+| System | File |
+| --- | --- |
+| Windows 10/11 | `RubikCubeSolver-…-win-x64.exe` — portable, no install |
+| macOS, Apple Silicon (M1 and later) | `…-mac-arm64.dmg` (or `.zip`) |
+| macOS, Intel | `…-mac-x64.dmg` (or `.zip`) |
+| Linux, any distribution | `…-linux-x86_64.AppImage` |
+| Ubuntu, Debian, Mint | `…-linux-amd64.deb` |
+| Arch, Manjaro | `…-linux-x64.pacman` |
+| Fedora, openSUSE | `…-linux-x86_64.rpm` |
+
+The builds are not signed:
+
+- **Windows:** SmartScreen may warn: choose *More info → Run anyway*.
+- **macOS:** right-click the app and choose *Open* the first time. If macOS says the app is
+  damaged, run `xattr -cr "/Applications/Rubik Cube Solver.app"`.
+- **AppImage:** run `chmod +x` on the file first.
+
+## Browser version
+
+The same app also runs in the browser, in offline mode only, because a web page cannot start AI
+tools. Photos are read inside the browser and never uploaded.
+`node tools/web.js` builds it into `web/`; `vercel.json` makes Vercel run that build.
+
+## From source
+
+Node 24 or later:
+
+```sh
+npm install
+npm start            # run the desktop app
+npm test             # unit tests
+npm run web          # browser build into web/
+npm run dist:win     # or dist:mac / dist:linux: packages into dist/
+```
+
+Pushing a tag like `v0.7.0` builds every system on GitHub Actions and attaches the files to a
+release (`.github/workflows/release.yml`).
+
+## Credits
+
+[three.js](https://threejs.org) (MIT) draws the cube.
+[cubejs](https://github.com/ldez/cubejs) (MIT) supplies Kociemba's two-phase solver for the 3x3
+and the mirror cube. Their licences are copied into `src/vendor` by `tools/vendor.js`.

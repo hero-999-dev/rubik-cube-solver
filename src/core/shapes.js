@@ -1,0 +1,126 @@
+// Puzzles that are a 2x2 or a 3x3 inside another solid: the layers turn exactly as in a cube, only
+// the outside is cut to a different shape. A shape is the solid (planes n·p ≤ d, each with a colour)
+// and how far from the middle the cuts between the layers lie on each axis. One cubie is one unit.
+// The proportions are drawn here by eye, not measured from the toys.
+
+const H = Math.SQRT1_2, T = 1 / Math.sqrt(3);
+const plane = (n, d, color) => ({ n, d, color });
+// Its point, not a face, is turned to where the camera stands.
+const tetra = (d, colors) => [[-1, -1, -1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]]
+  .map((v, i) => plane(v.map((x) => x * T), d * T, colors[i]));
+const octa = (d, colors) => [[1, 1, 1], [1, 1, -1], [1, -1, 1], [1, -1, -1], [-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1]]
+  .map((v, i) => plane(v.map((x) => x * T), d * T, colors[i]));
+// Box from lo to hi on each axis.
+const box = (lo, hi, colors) => [0, 1, 2].flatMap((a) => {
+  const e = [0, 0, 0];
+  e[a] = 1;
+  return [plane(e, hi[a], colors[a * 2]), plane(e.map((v) => -v), -lo[a], colors[a * 2 + 1])];
+});
+// A cube stood on its corner: turned 60° about the diagonal (1, 1, 1).
+const TILT = [[2 / 3, 2 / 3, -1 / 3], [-1 / 3, 2 / 3, 2 / 3], [2 / 3, -1 / 3, 2 / 3]];
+
+export const SHAPES = {
+  fisher: {
+    label: 'Fisher', n: 3, cuts: [0.72, 0.5, 0.72], size: 3.1,
+    planes: [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
+      plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')],
+  },
+  axis: {
+    label: 'Axis', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.1,
+    planes: TILT.flatMap((v, i) => [plane(v, 1.5, 'RWG'[i]), plane(v.map((x) => -x), 1.5, 'OYB'[i])]),
+  },
+  morphix: { label: 'Mastermorphix', n: 3, cuts: [0.5, 0.5, 0.5], size: 4.5, planes: tetra(2.3, 'RGBY') },
+  octa: { label: 'Oktahedron', n: 3, cuts: [0.5, 0.5, 0.5], size: 2.9, planes: octa(2.3, 'WRGOBYPK') },
+  barrel: {
+    label: 'Fıçı', n: 3, cuts: [0.5, 0.5, 0.5], size: 3,
+    planes: [...box([-1.5, -1.5, -1.5], [1.5, 1.5, 1.5], 'ROWYGB'),
+      plane([H, 0, H], Math.SQRT2, 'P'), plane([H, 0, -H], Math.SQRT2, 'K'),
+      plane([-H, 0, -H], Math.SQRT2, 'C'), plane([-H, 0, H], Math.SQRT2, 'L')],
+  },
+  pyramorphix: { label: 'Pyramorphix', n: 2, cuts: [0, 0, 0], size: 3, planes: tetra(1.5, 'RGBY') },
+  mirror2: {
+    label: 'Mirror 2x2', n: 2, cuts: [0, 0, 0], size: 2.7, metal: true, offset: [-0.25, 0.3, -0.1],
+    planes: box([-0.75, -1.3, -0.9], [1.25, 0.7, 1.1], 'MMMMMM'),
+  },
+};
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => scale(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+
+// The one point three planes share, or null when two of them are parallel.
+function corner(p, q, r) {
+  const qr = cross(q.n, r.n);
+  const det = dot(p.n, qr);
+  if (Math.abs(det) < 1e-9) return null;
+  return scale(add(add(scale(qr, p.d), scale(cross(r.n, p.n), q.d)), scale(cross(p.n, q.n), r.d)), 1 / det);
+}
+
+// Flat faces of the piece whose home is `home` (cubie coordinates as in Cube):
+// [{ normal, color, points }] — color is null on a cut between layers, points run anticlockwise seen
+// from outside. Empty when the solid leaves nothing of that piece.
+export function pieceFaces(shape, home) {
+  const planes = shape.planes.map((p) => ({ n: p.n, d: p.d, color: p.color }));
+  for (let a = 0; a < 3; a++) {
+    const e = [0, 0, 0];
+    e[a] = 1;
+    const back = e.map((v) => -v);
+    const side = Math.sign(home[a]);
+    if (shape.n === 2) planes.push({ n: side < 0 ? e : back, d: 0, color: null });
+    else if (side < 0) planes.push({ n: e, d: -shape.cuts[a], color: null });
+    else if (side > 0) planes.push({ n: back, d: -shape.cuts[a], color: null });
+    else planes.push({ n: e, d: shape.cuts[a], color: null }, { n: back, d: shape.cuts[a], color: null });
+  }
+  return cell(planes);
+}
+
+// The solid that lies inside every one of the planes ({ n, d, color }: n·p ≤ d), as its flat faces.
+// Empty when the planes leave nothing with a volume.
+export function cell(planes) {
+  const points = [];
+  for (let i = 0; i < planes.length; i++)
+    for (let j = i + 1; j < planes.length; j++)
+      for (let k = j + 1; k < planes.length; k++) {
+        const p = corner(planes[i], planes[j], planes[k]);
+        if (!p || planes.some((pl) => dot(pl.n, p) > pl.d + 1e-7)) continue;
+        if (!points.some((q) => Math.hypot(...sub(p, q)) < 1e-6)) points.push(p);
+      }
+  const faces = [];
+  for (const pl of planes) {
+    const on = points.filter((p) => Math.abs(dot(pl.n, p) - pl.d) < 1e-6);
+    if (on.length < 3) continue;
+    const middle = scale(on.reduce(add), 1 / on.length);
+    const u = unit(cross(pl.n, Math.abs(pl.n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    const v = cross(pl.n, u);
+    const angle = (p) => Math.atan2(dot(sub(p, middle), v), dot(sub(p, middle), u));
+    on.sort((p, q) => angle(p) - angle(q));
+    let area = 0;
+    for (let i = 1; i < on.length - 1; i++) area += dot(cross(sub(on[i], on[0]), sub(on[i + 1], on[0])), pl.n) / 2;
+    if (area < 1e-4) continue;
+    faces.push({ normal: pl.n, color: pl.color, points: on });
+  }
+  return faces.length >= 4 ? faces : [];
+}
+
+// The same polygon drawn `margin` inside its own edges (a sticker on a face); null when the face is
+// too small to hold one.
+export function inset(points, normal, margin) {
+  const k = points.length;
+  for (let m = margin; m > margin / 5; m *= 0.6) {
+    const lines = points.map((p, i) => {
+      const dir = unit(sub(points[(i + 1) % k], p));
+      return { point: add(p, scale(cross(normal, dir), m)), dir };
+    });
+    const out = lines.map((line, i) => {
+      const prev = lines[(i + k - 1) % k];
+      const den = dot(cross(prev.dir, line.dir), normal);
+      if (Math.abs(den) < 1e-9) return line.point;
+      return add(prev.point, scale(prev.dir, dot(cross(sub(line.point, prev.point), line.dir), normal) / den));
+    });
+    if (out.every((p, i) => dot(sub(out[(i + 1) % k], p), lines[i].dir) > 0.03)) return out;
+  }
+  return null;
+}

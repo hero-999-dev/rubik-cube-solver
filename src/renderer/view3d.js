@@ -1,0 +1,492 @@
+// three.js view of a Cube model. Each cubie is a group at the origin, turned by the cubie's matrix.
+import * as THREE from 'three';
+import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
+
+export const COLOR_HEX = {
+  W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
+  // Only on shapes with more than six faces.
+  P: 0x8e44ad, K: 0xff8fc7, C: 0x35c8e0, L: 0x9bd13a,
+};
+
+const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+
+function roundedSquare(size, radius) {
+  const h = size / 2, s = new THREE.Shape();
+  s.moveTo(-h + radius, -h);
+  s.lineTo(h - radius, -h);
+  s.quadraticCurveTo(h, -h, h, -h + radius);
+  s.lineTo(h, h - radius);
+  s.quadraticCurveTo(h, h, h - radius, h);
+  s.lineTo(-h + radius, h);
+  s.quadraticCurveTo(-h, h, -h, h - radius);
+  s.lineTo(-h, -h + radius);
+  s.quadraticCurveTo(-h, -h, -h + radius, -h);
+  return new THREE.ShapeGeometry(s, 4);
+}
+
+export class CubeView {
+  constructor(container) {
+    this.container = container;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+    // The light rides on the camera, so whichever side is turned to the viewer is lit.
+    const lamp = new THREE.DirectionalLight(0xffffff, 1.25);
+    lamp.position.set(-2, 4, 6);
+    this.camera.add(lamp);
+    this.camera.add(lamp.target);
+    this.scene.add(this.camera);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    // A trackball: the camera goes round the cube any way, over the top and under the bottom too
+    // (orbit controls stop at both and keep the horizon level).
+    this.controls = new TrackballControls(this.camera, this.renderer.domElement);
+    this.controls.noPan = true;
+    this.controls.rotateSpeed = 3;
+    this.controls.zoomSpeed = 5;
+    this.controls.staticMoving = true; // the view stops where the hand stops, no swing after it
+    this.controls.keys = []; // no letter keys: they are typed into the chat
+
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+    this.groups = [];
+    this.stickerMeshes = [];
+    this.materials = {};
+    this.body = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.1 });
+    this.mirror = new THREE.MeshStandardMaterial({ color: 0xd9b24a, roughness: 0.16, metalness: 1 });
+    this.mirrorEdge = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.6 });
+    this.onStickerClick = null;
+    this.onDragTurn = null;
+    this.canTurn = null;
+
+    this.watchPointer();
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+    const loop = () => {
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      requestAnimationFrame(loop);
+    };
+    loop();
+  }
+
+  material(color) {
+    if (!this.materials[color])
+      this.materials[color] = new THREE.MeshStandardMaterial({
+        color: COLOR_HEX[color] ?? COLOR_HEX.X, roughness: 0.7, metalness: 0, envMapIntensity: 0.25,
+      });
+    return this.materials[color];
+  }
+
+  resize() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.controls.handleResize();
+  }
+
+  // Default view: U on top, F toward the viewer, R on the right. back = the three hidden faces.
+  resetCamera(back = false) {
+    const shape = this.cube && (SHAPES[this.cube.kind] || this.cube.def);
+    const size = shape ? shape.size : this.cube ? (this.cube.kind === 'mirror' ? 4 : this.cube.n) : 3;
+    const d = size * 3.1 + 1.5;
+    const dir = new THREE.Vector3(0.62, 0.58, 0.92).normalize();
+    if (back) dir.set(-0.62, -0.58, -0.92).normalize();
+    this.camera.position.copy(dir.multiplyScalar(d));
+    this.camera.up.set(0, 1, 0);
+    this.controls.target.set(0, 0, 0);
+    this.controls.minDistance = d * 0.5;
+    this.controls.maxDistance = d * 2.5;
+    this.controls.update();
+  }
+
+  setCube(cube) {
+    this.cube = cube;
+    for (const g of this.groups) this.root.remove(g);
+    for (const geo of this.owned || []) geo.dispose();
+    this.owned = [];
+    this.groups = [];
+    this.stickerMeshes = [];
+    // The mirror cube's layers are uneven, so its middle is not at the turning centre.
+    this.root.position.set(0, 0, 0);
+    if (cube.kind === 'mirror') {
+      this.root.position.set(...cube.layers.map(([lo, mid, hi]) => (lo - hi) / 2 / mid));
+      this.buildMirror(cube);
+    }
+    else if (SHAPES[cube.kind]) {
+      this.root.position.set(...(SHAPES[cube.kind].offset || [0, 0, 0]));
+      this.buildShape(cube, SHAPES[cube.kind]);
+    }
+    else if (cube.twisty) this.buildShape(cube, cube.def);
+    else this.buildColored(cube);
+    this.sync();
+    this.resetCamera();
+  }
+
+  // A 2x2 or 3x3 cut out of another solid, or a puzzle of core/twisty.js, whose pieces bring their
+  // faces with them: every piece is drawn from its own flat faces, dark all
+  // over, with a coloured sticker a little inside each face that lies on the outside of the solid.
+  buildShape(cube, shape) {
+    const flat = (polygons) => {
+      const position = [], normal = [];
+      for (const { points, n } of polygons)
+        for (let i = 1; i < points.length - 1; i++)
+          for (const p of [points[0], points[i], points[i + 1]]) { position.push(...p); normal.push(...n); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+      this.owned.push(geo);
+      return geo;
+    };
+    cube.cubies.forEach((cubie) => {
+      const g = new THREE.Group();
+      this.root.add(g);
+      this.groups.push(g);
+      const faces = cubie.faces || pieceFaces(shape, cubie.home);
+      if (!faces.length) return;
+      const body = new THREE.Mesh(flat(faces.map((f) => ({ points: f.points, n: f.normal }))), shape.metal ? this.mirror : this.body);
+      g.add(body);
+      if (shape.metal) {
+        // One colour all over: a gap round every piece is what tells them apart.
+        const all = faces.flatMap((f) => f.points);
+        const middle = all.reduce((sum, p) => sum.add(new THREE.Vector3(...p)), new THREE.Vector3()).divideScalar(all.length);
+        body.scale.setScalar(0.96);
+        body.position.copy(middle).multiplyScalar(0.04);
+        return;
+      }
+      for (const f of faces) {
+        if (!f.color) continue;
+        const points = inset(f.points, f.normal, 0.055);
+        if (!points) continue;
+        const lifted = points.map((p) => p.map((v, i) => v + f.normal[i] * 0.004));
+        g.add(new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color)));
+      }
+    });
+  }
+
+  buildColored(cube) {
+    const bodyGeo = new RoundedBoxGeometry(1, 1, 1, 3, 0.09);
+    const stickerGeo = roundedSquare(0.86, 0.12);
+    this.owned.push(bodyGeo, stickerGeo);
+    const front = new THREE.Vector3(0, 0, 1);
+    // A super cube's centres carry an arrow, so a centre left turned round shows.
+    let arrow = null;
+    if (cube.kind === 'super') {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0.3);
+      s.lineTo(-0.22, -0.2);
+      s.lineTo(0.22, -0.2);
+      s.closePath();
+      arrow = new THREE.ShapeGeometry(s);
+      this.owned.push(arrow);
+    }
+    cube.cubies.forEach((cubie, ci) => {
+      const g = new THREE.Group();
+      this.root.add(g);
+      this.groups.push(g);
+      // A void cube has holes where the centre pieces would be.
+      if (cube.kind === 'void' && cubie.stickers.length <= 1) return;
+      const at = new THREE.Vector3(...cubie.home).multiplyScalar(0.5);
+      const body = new THREE.Mesh(bodyGeo, this.body);
+      body.position.copy(at);
+      g.add(body);
+      cubie.stickers.forEach((s, si) => {
+        const n = new THREE.Vector3(...s.normal);
+        const mesh = new THREE.Mesh(stickerGeo, this.material(s.color));
+        mesh.position.copy(at).addScaledVector(n, 0.502);
+        mesh.quaternion.setFromUnitVectors(front, n);
+        mesh.userData = { ci, si };
+        g.add(mesh);
+        this.stickerMeshes.push(mesh);
+        if (arrow && cubie.stickers.length === 1) {
+          const mark = new THREE.Mesh(arrow, this.body);
+          mark.position.copy(at).addScaledVector(n, 0.506);
+          mark.quaternion.copy(mesh.quaternion);
+          g.add(mark);
+        }
+      });
+    });
+  }
+
+  buildMirror(cube) {
+    const gap = 0.035;
+    cube.cubies.forEach((cubie) => {
+      const g = new THREE.Group();
+      const size = [], center = [];
+      for (let a = 0; a < 3; a++) {
+        const [lo, mid, hi] = cube.layers[a].map((v) => v / cube.layers[a][1]);
+        const i = cubie.home[a] / 2;
+        const from = i < 0 ? -mid / 2 - lo : i === 0 ? -mid / 2 : mid / 2;
+        const len = i < 0 ? lo : i === 0 ? mid : hi;
+        size.push(len - gap);
+        center.push(from + len / 2);
+      }
+      const geo = new RoundedBoxGeometry(size[0], size[1], size[2], 3, 0.04);
+      this.owned.push(geo);
+      const mesh = new THREE.Mesh(geo, this.mirror);
+      mesh.position.set(...center);
+      g.add(mesh);
+      this.root.add(g);
+      this.groups.push(g);
+    });
+  }
+
+  // Brings meshes in line with the model: orientation of every cubie and colour of every sticker.
+  sync() {
+    const m4 = new THREE.Matrix4();
+    this.cube.cubies.forEach((c, i) => {
+      const m = c.m;
+      m4.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
+      this.groups[i].quaternion.setFromRotationMatrix(m4);
+    });
+    for (const mesh of this.stickerMeshes) {
+      const { ci, si } = mesh.userData;
+      mesh.material = this.material(this.cube.cubies[ci].stickers[si].color);
+    }
+  }
+
+  // Turns the layer on screen, then applies the move to the model. ms = 0 skips the animation.
+  animate(move, ms) {
+    if (this.dragging) return this.dragDone.then(() => this.animate(move, ms));
+    const cube = this.cube;
+    if (!ms) {
+      cube.applyParsed(move);
+      this.sync();
+      return Promise.resolve();
+    }
+    const groups = cube.affected(move).map((c) => this.groups[cube.cubies.indexOf(c)]);
+    const base = groups.map((g) => g.quaternion.clone());
+    // A cube's move names a layer and quarter turns; a twisty puzzle's brings its axis and angle.
+    const total = move.dir ? move.angle : (move.turns === 3 ? -1 : move.turns) * (Math.PI / 2);
+    const axis = move.dir ? new THREE.Vector3(...move.dir) : AXES[move.axis];
+    const q = new THREE.Quaternion();
+    const start = performance.now();
+    this.turning++;
+    return new Promise((resolve) => {
+      const step = (now) => {
+        if (this.cube !== cube) { resolve(); return; }
+        const t = Math.min(1, (now - start) / ms);
+        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        q.setFromAxisAngle(axis, total * eased);
+        groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, base[i]));
+        if (t < 1) { requestAnimationFrame(step); return; }
+        cube.applyParsed(move);
+        this.sync();
+        resolve();
+      };
+      requestAnimationFrame(step);
+    }).finally(() => { this.turning--; });
+  }
+
+  // Where a point in space lands in the window, in client pixels.
+  toClient(point) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = point.clone().project(this.camera);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  // Left button on the cube: a drag turns the layer under the pointer, a press and release on the
+  // same spot is a click on a sticker. Left button beside the cube, or the right button anywhere,
+  // turns the camera round the cube.
+  watchPointer() {
+    const el = this.renderer.domElement;
+    const ray = new THREE.Raycaster();
+    this.controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+    this.dragging = false;
+    this.turning = 0;
+    this.dragDone = Promise.resolve();
+    // Bodies are tested too, so a sticker hidden behind the cube is never picked through it.
+    const pick = (e) => {
+      const r = el.getBoundingClientRect();
+      ray.setFromCamera(
+        new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1),
+        this.camera);
+      return ray.intersectObjects(this.root.children, true)[0] || null;
+    };
+    let down = null;
+    // Capture phase: this has to switch the camera controls off before they see the same press.
+    el.addEventListener('pointerdown', (e) => {
+      this.controls.handleResize(); // the view may have moved on the page since the last resize
+      down = { x: e.clientX, y: e.clientY, button: e.button, hit: null, grab: false, drag: null };
+      if (e.button !== 0) return;
+      down.hit = pick(e);
+      if (!down.hit || this.dragging || this.turning || (this.canTurn && !this.canTurn())) return;
+      down.grab = true;
+      this.controls.enabled = false;
+      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    }, true);
+    el.addEventListener('pointermove', (e) => {
+      if (!down || !down.grab) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!down.drag) {
+        if (Math.hypot(dx, dy) < 8) return;
+        down.drag = this.cube.twisty ? this.beginTwistyDrag(down.hit, dx, dy)
+          : SHAPES[this.cube.kind] ? this.beginShapeDrag(down.hit, dx, dy) : this.beginDrag(down.hit, dx, dy);
+        if (!down.drag) { down.grab = false; return; }
+      }
+      this.moveDrag(down.drag, dx, dy);
+    });
+    const release = (e) => {
+      const d = down;
+      down = null;
+      this.controls.enabled = true;
+      if (!d) return;
+      if (d.drag) { this.endDrag(d.drag); return; }
+      if (d.button !== 0 || !d.hit || !this.onStickerClick) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+      const data = d.hit.object.userData;
+      if (data.ci !== undefined) this.onStickerClick(data.ci, data.si);
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+  }
+
+  // Decides which layer a drag turns. The pointer sits on a face (normal n); of the two directions
+  // lying in that face, the one the drag follows on screen is t, and the layer turns about the
+  // third axis a.
+  beginDrag(hit, dx, dy) {
+    const cube = this.cube;
+    const cubie = cube.cubies[this.groups.indexOf(hit.object.parent)];
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    let n = 0;
+    for (let i = 1; i < 3; i++) if (Math.abs(normal.getComponent(i)) > Math.abs(normal.getComponent(n))) n = i;
+    const from = this.toClient(hit.point);
+    let best = null;
+    for (let t = 0; t < 3; t++) {
+      if (t === n) continue;
+      const to = this.toClient(hit.point.clone().add(AXES[t]));
+      const sx = to.x - from.x, sy = to.y - from.y, len = Math.hypot(sx, sy) || 1;
+      const score = Math.abs(dx * sx + dy * sy) / len;
+      if (!best || score > best.score) best = { t, score, ux: sx / len, uy: sy / len, len };
+    }
+    const a = 3 - n - best.t;
+    // A turn of θ about a carries the grabbed point by θ·arm along t, with the sign of ε(t, a, n).
+    const arm = hit.point.getComponent(n) - this.root.position.getComponent(n);
+    const sense = (a - best.t + 3) % 3 === 1 ? 1 : -1;
+    const move = { axis: a, layers: [cube.position(cubie)[a]], turns: 0 };
+    const groups = cube.affected(move).map((c) => this.groups[cube.cubies.indexOf(c)]);
+    this.dragging = true;
+    this.dragDone = new Promise((resolve) => { this.releaseDrag = resolve; });
+    return {
+      cube, move, groups, angle: 0,
+      base: groups.map((g) => g.quaternion.clone()),
+      ux: best.ux, uy: best.uy, perPixel: sense / (best.len * arm),
+    };
+  }
+
+  // The same choice on a shape, whose faces may lie any way: a turn about axis a carries the grabbed
+  // point along a × (point − centre); the axis whose path on screen the drag follows best wins.
+  // Turning about the face's own normal is left out, as on a cube. Null when nothing fits.
+  // Close to the axis a small pull would spin the layer round: the arm is counted as 0.75 at least.
+  beginShapeDrag(hit, dx, dy) {
+    const cube = this.cube;
+    const cubie = cube.cubies[this.groups.indexOf(hit.object.parent)];
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const arm = hit.point.clone().sub(this.root.position);
+    const from = this.toClient(hit.point);
+    let best = null;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(normal.getComponent(a)) > 0.92) continue;
+      const path = new THREE.Vector3().crossVectors(AXES[a], arm);
+      const reach = path.length();
+      if (reach < 0.2) continue;
+      const to = this.toClient(hit.point.clone().addScaledVector(path, 1 / reach));
+      const sx = to.x - from.x, sy = to.y - from.y, len = Math.hypot(sx, sy);
+      if (len < 4) continue;
+      const score = Math.abs(dx * sx + dy * sy) / len;
+      if (!best || score > best.score) best = { a, score, ux: sx / len, uy: sy / len, perPixel: 1 / (len * Math.max(reach, 0.75)) };
+    }
+    if (!best) return null;
+    const move = { axis: best.a, layers: [cube.position(cubie)[best.a]], turns: 0 };
+    const groups = cube.affected(move).map((c) => this.groups[cube.cubies.indexOf(c)]);
+    this.dragging = true;
+    this.dragDone = new Promise((resolve) => { this.releaseDrag = resolve; });
+    return {
+      cube, move, groups, angle: 0,
+      base: groups.map((g) => g.quaternion.clone()),
+      ux: best.ux, uy: best.uy, perPixel: best.perPixel,
+    };
+  }
+
+  // On a twisty puzzle the piece under the pointer says which turns there are (its grips); again the
+  // one whose path on screen the drag follows best wins, and turning about the face's own normal is
+  // left out. Two turns about one axis (a Pyraminx tip and the layers under it) tie: the smaller
+  // comes first in the list and stays. Two turns that carry the point the same way tie as well:
+  // there the one with the longer arm is meant.
+  beginTwistyDrag(hit, dx, dy) {
+    const cube = this.cube;
+    const cubie = cube.cubies[this.groups.indexOf(hit.object.parent)];
+    if (!cubie) return null;
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const arm = hit.point.clone().sub(this.root.position);
+    const from = this.toClient(hit.point);
+    let best = null;
+    for (const grip of cube.grips(cubie)) {
+      const axis = new THREE.Vector3(...grip.dir);
+      if (Math.abs(normal.dot(axis)) > 0.92) continue;
+      const path = new THREE.Vector3().crossVectors(axis, arm);
+      const reach = path.length();
+      if (reach < 0.15) continue;
+      const to = this.toClient(hit.point.clone().addScaledVector(path, 1 / reach));
+      const sx = to.x - from.x, sy = to.y - from.y, len = Math.hypot(sx, sy);
+      if (len < 4) continue;
+      const score = Math.abs(dx * sx + dy * sy) / len;
+      const tied = best && Math.abs(score - best.score) < 0.02 * Math.hypot(dx, dy);
+      if (!best || (tied ? reach > best.reach + 0.05 : score > best.score))
+        best = { grip, axis, score, reach, ux: sx / len, uy: sy / len, perPixel: 1 / (len * Math.max(reach, 0.75)) };
+    }
+    if (!best) return null;
+    const groups = cube.affected({ turn: best.grip.turn }).map((c) => this.groups[cube.cubies.indexOf(c)]);
+    this.dragging = true;
+    this.dragDone = new Promise((resolve) => { this.releaseDrag = resolve; });
+    return {
+      cube, groups, angle: 0, axis: best.axis, unit: best.grip.unit,
+      base: groups.map((g) => g.quaternion.clone()),
+      ux: best.ux, uy: best.uy, perPixel: best.perPixel,
+      finish: (k) => cube.gripMove(best.grip, k),
+    };
+  }
+
+  setDragAngle(drag, angle) {
+    const q = new THREE.Quaternion().setFromAxisAngle(drag.axis || AXES[drag.move.axis], angle);
+    drag.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, drag.base[i]));
+    drag.angle = angle;
+  }
+
+  moveDrag(drag, dx, dy) {
+    this.setDragAngle(drag, (dx * drag.ux + dy * drag.uy) * drag.perPixel);
+  }
+
+  // Lets go: the layer settles on the nearest turn it can make — a quarter on a cube, drag.unit on
+  // a twisty puzzle (a clear pull of 17° or more counts as one) — and only then the model learns
+  // about the move.
+  endDrag(drag) {
+    const quarter = drag.unit || Math.PI / 2;
+    let turns = Math.round(drag.angle / quarter);
+    if (turns === 0 && Math.abs(drag.angle) > 0.3) turns = Math.sign(drag.angle);
+    const positive = ((turns % 4) + 4) % 4;
+    const move = drag.finish ? drag.finish(turns) : positive ? { ...drag.move, turns: positive } : null;
+    const from = drag.angle, start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / 130);
+      this.setDragAngle(drag, from + (turns * quarter - from) * t);
+      if (t < 1) { requestAnimationFrame(step); return; }
+      if (this.cube === drag.cube) {
+        if (move) drag.cube.applyParsed(move);
+        this.sync();
+      }
+      this.dragging = false;
+      this.releaseDrag();
+      if (move && this.onDragTurn) this.onDragTurn();
+    };
+    requestAnimationFrame(step);
+  }
+}
