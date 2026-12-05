@@ -14,6 +14,9 @@
   --glass: rgba(28, 31, 38, .9);
   --veil: rgba(20, 22, 27, .82);
   color-scheme: dark;
+  /* Each system its own: Segoe UI on Windows, San Francisco on macOS, Ubuntu, Cantarell or Noto on Linux. */
+  --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", sans-serif;
+  --mono: Consolas, Menlo, "SF Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
 }
 :root[data-theme=light] {
   --bg: #eef0f4;
@@ -38,7 +41,7 @@ html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  font: 14px/1.45 var(--sans);
   overflow: hidden;
   user-select: none;
 }
@@ -96,7 +99,7 @@ select, input[type=text], textarea {
 #net-svg .cell.piece:hover { stroke: #fff; stroke-width: .9; }
 #net-svg .cell.ring { stroke: var(--accent); stroke-width: 1.6; }
 #net-svg .face-box { fill: rgba(255, 255, 255, .03); stroke: var(--line); stroke-width: .4; }
-#net-svg .face-name { fill: var(--muted); font-family: "Segoe UI", system-ui, sans-serif; }
+#net-svg .face-name { fill: var(--muted); font-family: var(--sans); }
 #views {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; padding: 3px; gap: 2px;
   background: var(--glass); border: 1px solid var(--line); border-radius: 10px;
@@ -112,10 +115,10 @@ select, input[type=text], textarea {
 #solution { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
 #step-line { display: flex; align-items: baseline; gap: 10px; min-height: 28px; }
 #step-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-#step-move { font-size: 20px; color: var(--ok); min-width: 34px; }
+#step-move { flex: none; font-size: 20px; color: var(--ok); min-width: 34px; }
 #chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; max-height: 84px; overflow-y: auto; }
 #chips button {
-  padding: 2px 0; width: 38px; border-radius: 6px; font-family: Consolas, monospace; font-size: 13px;
+  padding: 2px 0; width: 38px; border-radius: 6px; font-family: var(--mono); font-size: 13px;
 }
 #chips button.done { opacity: .5; }
 #chips button.now { background: var(--ok); color: #06281a; border-color: var(--ok); opacity: 1; font-weight: 700; }
@@ -125,9 +128,9 @@ select, input[type=text], textarea {
 
 #controls { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); }
 /* One column per turn; the columns fill the row up to the controls on the right, and each fills its height. */
-#turns { flex: 1 1 380px; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+#turns { flex: 1 1 260px; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 #turns > div { display: grid; grid-auto-rows: minmax(26px, 1fr); gap: 4px; }
-#turns button { min-width: 0; padding: 4px 0; font-family: Consolas, monospace; }
+#turns button { min-width: 0; padding: 4px 0; font-family: var(--mono); }
 #side { display: flex; flex-direction: column; gap: 8px; margin-left: auto; align-items: flex-end; }
 #paint-row { display: flex; gap: 14px; align-items: center; min-height: 26px; }
 #layer-row { display: flex; gap: 12px; }
@@ -210,7 +213,7 @@ dialog label.check input { flex: none; margin: 0; }
 #guide { width: min(760px, 92vw); }
 #guide-text {
   margin: 0 0 12px; padding: 10px 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap; user-select: text;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 Consolas, monospace;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--mono);
 }
 
 #drop {
@@ -221,3 +224,19 @@ dialog label.check input { flex: none; margin: 0; }
 #drop[hidden], #solution[hidden], #layer-row[hidden], #tray[hidden], #hold[hidden], #net[hidden], #views[hidden] { display: none; }
 /* The browser build (tools/web.js) has no AI tools: its settings are the language and the theme. */
 .web #settings label.check, .web #cli-label, .web #set-where, .web #model-label, .web #effort-label, .web #set-tools, .web #show-guide { display: none; }
+
+/* A small window: the chat gives up some width and every strip some height, so the cube keeps room
+   and nothing is pushed out of the window. */
+@media (max-width: 1180px) {
+  #chat { width: 320px; }
+  #puzzles { gap: 4px; }
+  #puzzles button { padding: 4px 8px; font-size: 13px; }
+  #method { max-width: 170px; }
+  #speed { width: 90px; }
+}
+@media (max-height: 720px) {
+  #bar, #controls, #solution { padding-top: 6px; padding-bottom: 6px; }
+  #chips { max-height: 58px; margin: 4px 0; }
+  #turns > div { grid-auto-rows: minmax(24px, 1fr); }
+  #side { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; }
+}

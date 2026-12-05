@@ -1110,7 +1110,8 @@ async function loadFromFaces(name, faces) {
 function growInput() {
   const el = $('input');
   el.style.height = 'auto';
-  el.style.height = Math.min(120, el.scrollHeight + 2) + 'px';
+  // Out of sight (the composer hidden while the tools are searched for) it has no height to take.
+  if (el.scrollHeight) el.style.height = Math.min(120, el.scrollHeight + 2) + 'px';
 }
 
 // ---------- wiring ----------
@@ -1236,6 +1237,7 @@ function showChoice(s) {
   const tool = toolOf(s.cli);
   $('offline').hidden = !!tool;
   $('composer').hidden = !tool;
+  growInput();
   if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
   if (!tool) {
     $('cli-name').textContent = t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı') + ' · ' + t('çevrimdışı');
@@ -1895,3 +1897,84 @@ window.selftestShot = async (step) => {
   return true;
 };
 window.selftestMissing = () => [...missing];
+
+// What the eye checks on another system's fonts: text cut off or spilling out, controls off the
+// window, controls too narrow for their words, buttons whose words wrap, controls on top of each other.
+window.selftestLayout = () => {
+  const found = [];
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') +
+    (el.classList.length ? '.' + [...el.classList].join('.') : '') +
+    (el.textContent.trim() ? ' "' + el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) + '"' : '');
+  // The part of an element left in sight once every box that clips it has had its say.
+  const shown = (el) => {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height || !el.getClientRects().length) return null;
+    const r = { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height };
+    for (let p = el; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return null;
+      if (p !== el && s.overflow !== 'visible') {
+        const c = p.getBoundingClientRect();
+        r.left = Math.max(r.left, c.left); r.top = Math.max(r.top, c.top);
+        r.right = Math.min(r.right, c.right); r.bottom = Math.min(r.bottom, c.bottom);
+        if (r.right - r.left < 1 || r.bottom - r.top < 1) return null;
+      }
+    }
+    return r;
+  };
+  const lines = (el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size;
+  };
+  // Inside a box that scrolls, lying past the window is the box's business.
+  const scrolls = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (/auto|scroll/.test(s.overflowX + s.overflowY)) return true;
+    }
+    return false;
+  };
+  const top = document.querySelector('dialog[open]') || document.body;
+  const controls = [];
+  for (const el of top.querySelectorAll('*')) {
+    if (el.closest('svg') || el.tagName === 'CANVAS' || el.tagName === 'OPTION') continue;
+    const r = shown(el);
+    if (!r) continue;
+    const s = getComputedStyle(el);
+    const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const control = /^(BUTTON|SELECT|INPUT|TEXTAREA|LABEL)$/.test(el.tagName);
+    if ((text || control) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth && !/auto|scroll/.test(s.overflowX)) {
+      found.push({ kind: s.textOverflow === 'ellipsis' ? 'ellipsis' : 'spills', el: name(el), need: el.scrollWidth, has: el.clientWidth });
+    }
+    if ((text || control) && !scrolls(el) && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || r.left < -1 || r.top < -1)) {
+      found.push({ kind: 'off-window', el: name(el), rect: [r.left, r.top, r.right, r.bottom].map(Math.round) });
+    }
+    if (control) {
+      // A badge laid over another control on purpose (a photo's × ) is not two controls colliding.
+      if (s.position !== 'absolute') controls.push({ el, r });
+      if (el.tagName === 'BUTTON' && el.textContent.trim().length > 2 && lines(el) > 1) {
+        found.push({ kind: 'wraps', el: name(el), width: Math.round(r.width), height: Math.round(r.height) });
+      }
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' && el.type !== 'range' && el.clientHeight < parseFloat(s.fontSize)) {
+        found.push({ kind: 'squashed', el: name(el), height: el.clientHeight });
+      }
+      if (el.tagName !== 'INPUT' && el.textContent.trim().length > 1 && r.width < 22) {
+        found.push({ kind: 'narrow', el: name(el), width: Math.round(r.width) });
+      }
+    }
+  }
+  // The cube itself must keep room to be seen and turned.
+  const stage = shown($('stage'));
+  if (top === document.body && stage && stage.height < 170) found.push({ kind: 'cramped', el: 'div#stage', height: Math.round(stage.height) });
+  for (let i = 0; i < controls.length; i++) {
+    for (let j = i + 1; j < controls.length; j++) {
+      const a = controls[i], b = controls[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (w > 2 && h > 2) found.push({ kind: 'overlap', el: name(a.el), with: name(b.el), by: [Math.round(w), Math.round(h)] });
+    }
+  }
+  return found;
+};

@@ -1,0 +1,54 @@
+# Starts the app on macOS and Linux with --selftest: screenshots of every screen, at the normal and the
+# smallest window size, and result.json with what the layout check found (text cut off or spilling
+# out, controls off the window, words wrapping in buttons, controls on top of each other).
+name: UI check
+on:
+  workflow_dispatch:
+  push:
+    branches: [ui-check]
+
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macos }
+          # Ubuntu's own font, as on an Ubuntu desktop.
+          - { os: ubuntu-latest, name: linux-ubuntu-font, fonts: fonts-ubuntu }
+          # DejaVu only, the fallback of a bare Debian or Arch: the widest of the common fonts.
+          - { os: ubuntu-latest, name: linux-dejavu, fonts: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Linux display, fonts and Electron's sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ${{ matrix.fonts }}
+          if [ -n "${{ matrix.fonts }}" ]; then
+            # Make Ubuntu the desktop's own UI font, as GNOME on Ubuntu has it.
+            mkdir -p ~/.config/fontconfig
+            printf '<?xml version="1.0"?>\n<fontconfig><alias><family>system-ui</family><prefer><family>Ubuntu</family></prefer></alias><alias><family>sans-serif</family><prefer><family>Ubuntu</family></prefer></alias></fontconfig>\n' > ~/.config/fontconfig/fonts.conf
+            fc-cache -f
+          fi
+          fc-match system-ui; fc-match sans-serif
+          sudo chown root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      - name: Self-test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" node tools/smoke.js > smoke.txt; tail -c 3000 smoke.txt
+      - name: Self-test (macOS)
+        if: runner.os == 'macOS'
+        run: node tools/smoke.js > smoke.txt; tail -c 3000 smoke.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-${{ matrix.name }}
+          path: |
+            out/selftest/*.png
+            out/selftest/result.json
+            out/selftest/console.log

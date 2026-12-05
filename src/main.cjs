@@ -181,13 +181,23 @@ async function selftest() {
     })) : null;
     const result = await win.webContents.executeJavaScript(
       'window.selftest(' + JSON.stringify({ chat: process.argv.includes('--selftest-chat'), photos }) + ')');
-    for (const step of result.shots || []) {
+    // Every window shot is taken again at the smallest size the window allows.
+    const layout = {};
+    const steps = (result.shots || []).flatMap((s) => s.canvasOnly || s.keep ? [s] : [s, { ...s, name: s.name + '-small', small: true }]);
+    const [w0, h0] = win.getContentSize();
+    for (const step of steps) {
+      if (step.small) win.setContentSize(900, 660); else win.setContentSize(w0, h0);
       await win.webContents.executeJavaScript('window.selftestShot(' + JSON.stringify(step) + ')');
       const image = await win.webContents.capturePage(step.canvasOnly ? await canvasRect() : undefined);
       fs.writeFileSync(path.join(selftestDir, step.name + '.png'), image.toPNG());
       shots.push(step.name);
+      if (!step.canvasOnly) {
+        const found = await win.webContents.executeJavaScript('window.selftestLayout()');
+        if (found.length) layout[step.name] = found;
+      }
     }
-    Object.assign(out, result, { shots });
+    win.setContentSize(w0, h0);
+    Object.assign(out, result, { shots, layout, platform: process.platform });
     // Texts shown in English or Polish that the app has no words for.
     out.untranslated = await win.webContents.executeJavaScript('window.selftestMissing()');
     out.ok = out.ok && !out.untranslated.length;
@@ -208,7 +218,7 @@ function createWindow() {
     width: 1280,
     height: 820,
     minWidth: 900,
-    minHeight: 600,
+    minHeight: 660,
     backgroundColor: '#14161b',
     title: 'Rubik Cube Solver',
     ...(fs.existsSync(ICON) ? { icon: ICON } : {}),
