@@ -17,6 +17,9 @@ if (selftestDir) {
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 }
+// A computer whose graphics Chromium will not use (a virtual machine, a blocked Linux driver) still
+// gets the 3D cube, drawn in software. The page is the app's own, never a web site.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 const ICON = path.join(__dirname, 'icon.png');
 let win = null;
