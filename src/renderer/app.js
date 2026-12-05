@@ -1241,12 +1241,14 @@ function showChoice(s) {
   if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
   if (!tool) {
     $('cli-name').textContent = t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı') + ' · ' + t('çevrimdışı');
+    $('cli-name').title = $('cli-name').textContent; // cut short in a narrow window
     return;
   }
   const model = tool.models.find((m) => m.id === s.model);
   $('cli-name').textContent = [tool.name, model && bare(modelName(model.label)),
     s.effort && t('düşünme: {level}', { level: bare(effortName(s.effort)).toLocaleLowerCase(getLang()) })]
     .filter(Boolean).join(' · ');
+  $('cli-name').title = $('cli-name').textContent;
 }
 
 const options = (select, list, value) => {

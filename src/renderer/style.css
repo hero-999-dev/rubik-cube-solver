@@ -232,7 +232,8 @@ dialog label.check input { flex: none; margin: 0; }
   #puzzles { gap: 4px; }
   #puzzles button { padding: 4px 8px; font-size: 13px; }
   #method { max-width: 170px; }
-  #speed { width: 90px; }
+  #speed { width: 72px; }
+  #player .inline { margin-left: 4px; }
 }
 @media (max-height: 720px) {
   #bar, #controls, #solution { padding-top: 6px; padding-bottom: 6px; }
