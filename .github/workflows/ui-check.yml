@@ -36,10 +36,9 @@ jobs:
             fc-cache -f
           fi
           fc-match system-ui; fc-match sans-serif
-          sudo chown root node_modules/electron/dist/chrome-sandbox
-          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
       - name: Self-test (Linux)
         if: runner.os == 'Linux'
+        env: { ELECTRON_DISABLE_SANDBOX: '1' } # the runner cannot give chrome-sandbox its setuid bit
         run: xvfb-run -a -s "-screen 0 1920x1080x24" node tools/smoke.js > smoke.txt; tail -c 3000 smoke.txt
       - name: Self-test (macOS)
         if: runner.os == 'macOS'

@@ -1474,16 +1474,18 @@ window.selftest = async (options = {}) => {
     const fire = (type, y, buttons) => el.dispatchEvent(new PointerEvent(type, {
       clientX: box.left + 24, clientY: box.top + y, button: 2, buttons, pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true,
     }));
-    for (let n = 0; n < 2; n++) {
+    // How far a pull turns the view depends on the screen, so it pulls until upside down or six times.
+    let up = 1;
+    for (let n = 0; n < 6 && up >= -0.5; n++) {
       fire('pointerdown', 20, 2);
       for (let i = 1; i <= 10; i++) {
         fire('pointermove', 20 + i * 25, 2);
         await new Promise(requestAnimationFrame); // the controls take one move a frame
       }
       fire('pointerup', 270, 0);
+      await new Promise((r) => setTimeout(r, 300));
+      up = view.camera.up.y;
     }
-    await new Promise((r) => setTimeout(r, 300));
-    const up = view.camera.up.y;
     view.resetCamera();
     return up < -0.5;
   };
