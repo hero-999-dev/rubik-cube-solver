@@ -538,21 +538,76 @@ function lines(values, step) {
   return { of, count: line + 1 };
 }
 
-// The stickers of one face of a cube of any size (2x2 to 12x12): what was found is sorted into the
-// rows and columns it stands in, a step apart. How many of them there are is how large the cube
-// looks in this photo; a row or column of something else beside the cube counts too, so the caller
-// compares the six photos before it believes the number.
-// image: { data (RGBA bytes), width, height }.
-// Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned, rows,
-// cols, cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its box in pixels
-// of the picture; all NaN where nothing was found } }.
-export function findFace(image) {
-  const seen = boxesOf(image, 3, true);
-  if (!seen) return { ok: false };
-  const { angle, cos, sin, f } = seen;
-  const all = offStickers(seen.boxes);
-  let step = stepOf(all);
-  if (!(step > 0)) return { ok: false };
+// The face itself among what was found: its stickers stand side by side, a step or two apart in
+// line with each other, while what lies round the cube (the holes of a frame, a pattern on the
+// table, things on a shelf) mostly stands elsewhere or out of line. The finds are joined to those
+// that stand so beside them, and the group that covers most area is the face.
+const squarish = (b) => Math.abs(Math.log(b.w / b.h)) < 0.4;
+
+function face(boxes, step) {
+  if (boxes.length < 3) return boxes;
+  const group = boxes.map((_b, i) => i);
+  const root = (i) => (group[i] === i ? i : (group[i] = root(group[i])));
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      // Stickers are squares of one size; a bar of the frame lying in line with them is not one.
+      if (!squarish(a) || !squarish(b) || Math.abs(Math.log((a.w * a.h) / (b.w * b.h))) > 0.8) continue;
+      const du = Math.abs(a.u - b.u), dv = Math.abs(a.v - b.v), far = Math.max(du, dv), off = Math.min(du, dv);
+      if (off > 0.3 * step || far < 0.7 * step || far > 2.3 * step) continue;
+      if (Math.abs(far / step - Math.round(far / step)) > 0.3) continue;
+      group[root(i)] = root(j);
+    }
+  const area = new Map();
+  boxes.forEach((b, i) => area.set(root(i), (area.get(root(i)) || 0) + b.w * b.h));
+  let best = -1, most = -1;
+  for (const [g, sum] of area) if (sum > most) { most = sum; best = g; }
+  return boxes.filter((_b, i) => root(i) === best && (squarish(boxes[i]) || area.get(best) === boxes[i].w * boxes[i].h));
+}
+
+const FULL = 0.8; // the share of an n by n window that must hold finds for it to be taken as the face
+
+// The face in the rows and columns found: the largest square of them at least FULL filled. What
+// stands in line beside the cube (a part of the frame, the edge of the table) adds a row or column
+// that is mostly empty, or one that makes the found rectangle longer than wide; either way the
+// square of the face is what is left. Null when no square of two or more is so filled.
+function square(cells) {
+  const rows = cells.length, cols = cells[0].length;
+  for (let n = Math.min(rows, cols, MOST); n >= 2; n--) {
+    let best = null, most = -1, bestArea = 0;
+    for (let r = 0; r + n <= rows; r++)
+      for (let c = 0; c + n <= cols; c++) {
+        let count = 0, area = 0;
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < n; j++) {
+            const b = cells[r + i][c + j];
+            if (b) { count++; area += b.w * b.h; }
+          }
+        // Of two windows as full, the one with the larger finds: stickers rather than frame.
+        if (count > most || (count === most && area > bestArea)) { most = count; best = [r, c]; bestArea = area; }
+      }
+    if (most >= FULL * n * n) return cells.slice(best[0], best[0] + n).map((line) => line.slice(best[1], best[1] + n));
+  }
+  return null;
+}
+
+// The steps worth trying: that of all finds, and that of the finds of each size (finds within a
+// quarter of each other's size, three of them at least).
+function stepsOf(boxes) {
+  const out = [stepOf(boxes)];
+  const size = (b) => Math.sqrt(b.w * b.h);
+  const sorted = boxes.slice().sort((a, b) => size(a) - size(b));
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j < sorted.length && size(sorted[j]) < size(sorted[i]) * 1.25) j++;
+    if (j - i >= 3) out.push(stepOf(sorted.slice(i, j)));
+    i = j;
+  }
+  return out.filter((s, k) => s > 0 && out.findIndex((t) => Math.abs(t / s - 1) < 0.05) === k);
+}
+
+// The face's square of finds when the step from sticker to sticker is about `step`, or null.
+function faceAt(all, step) {
   const whole = (b) => b.w > WHOLE * step && b.h > WHOLE * step && b.w < LARGE * step && b.h < LARGE * step;
   // Glints and logos stand a step apart too, but not exactly: the stickers seen whole say it best.
   const sure = all.filter(whole);
@@ -560,21 +615,49 @@ export function findFace(image) {
     const better = stepOf(sure);
     if (better > 0) step = better;
   }
-  const boxes = all.filter((b) => b.w > SPECK * step && b.h > SPECK * step && b.w < LARGE * step && b.h < LARGE * step);
-  if (boxes.length < 3) return { ok: false };
+  const boxes = face(all.filter((b) => b.w > SPECK * step && b.h > SPECK * step && b.w < LARGE * step && b.h < LARGE * step), step);
+  if (boxes.length < 3) return null;
   const col = lines(boxes.map((b) => b.u), step), row = lines(boxes.map((b) => b.v), step);
-  if (col.count < 2 || row.count < 2 || col.count > 2 * MOST || row.count > 2 * MOST) return { ok: false };
-  const cells = Array.from({ length: row.count }, () => new Array(col.count).fill(null));
+  if (col.count < 2 || row.count < 2 || col.count > 2 * MOST || row.count > 2 * MOST) return null;
+  const found = Array.from({ length: row.count }, () => new Array(col.count).fill(null));
   boxes.forEach((b, i) => {
-    const now = cells[row.of[i]][col.of[i]];
+    const now = found[row.of[i]][col.of[i]];
     // Two finds in one place: the whole sticker rather than a spot on it, then the surer one.
-    if (!now || (whole(b) !== whole(now) ? whole(b) : weight(b) > weight(now))) cells[row.of[i]][col.of[i]] = b;
+    if (!now || (whole(b) !== whole(now) ? whole(b) : weight(b) > weight(now))) found[row.of[i]][col.of[i]] = b;
   });
+  return square(found);
+}
+
+// The stickers of one face of a cube of any size (2x2 to 12x12): what was found is sorted into the
+// rows and columns it stands in, a step apart, and the largest square of them that is nearly full
+// is the face. How large it is is how large the cube looks in this photo; the caller compares the
+// six photos before it believes the number.
+// image: { data (RGBA bytes), width, height }.
+// Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned, rows,
+// cols (rows = cols), cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its
+// box in pixels of the picture; all NaN where nothing was found } }.
+export function findFace(image) {
+  const seen = boxesOf(image, 3, true);
+  if (!seen) return { ok: false };
+  const { angle, cos, sin, f } = seen;
+  const all = offStickers(seen.boxes);
+  // The step is asked of all finds, and of the finds of each size on their own: a small cube's few
+  // large stickers are outnumbered by what lies round it, and the step of those is not theirs.
+  // The try whose square face covers most area wins.
+  let best = null;
+  for (const first of stepsOf(all)) {
+    const cells = faceAt(all, first);
+    if (!cells) continue;
+    const area = cells.flat().reduce((sum, c) => sum + (c ? c.w * c.h : 0), 0);
+    if (!best || area > best.area) best = { cells, area };
+  }
+  if (!best) return { ok: false };
+  const { cells } = best;
   return {
     ok: true,
     angle,
-    rows: row.count,
-    cols: col.count,
+    rows: cells.length,
+    cols: cells.length,
     cells: cells.map((line) => line.map((c) => (c
       ? { x: (c.u * cos - c.v * sin) * f, y: (c.u * sin + c.v * cos) * f, bw: c.w * f, bh: c.h * f }
       : { x: NaN, y: NaN, bw: NaN, bh: NaN }))),

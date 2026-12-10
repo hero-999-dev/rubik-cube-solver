@@ -836,7 +836,9 @@ async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(giv
     { u: nth('U'), f: nth('F'), r: nth('R'), b: nth('B'), l: nth('L'), d: nth('D') });
   const lines = [
     t(r.ways === 1 ? 'Küp fotoğraflardan ölçülerek kuruldu ✔'
-      : r.usual === 1 ? 'Küp fotoğraflardan ölçülerek kuruldu ✔ Fotoğraflar {n} küpe uyuyor; renkleri alışılmış dizilişte olan tek küp bu.'
+      : !r.moved && fitting.filter((way) => !way.moved).length === 1
+        ? 'Küp fotoğraflardan ölçülerek kuruldu ✔ İşaretlediğin yüzlere uyan tek küp bu; bir yüz yanlış işaretlendiyse «Öbür küp» başka bir küp gösterir.'
+      : r.usual === 1 ?'Küp fotoğraflardan ölçülerek kuruldu ✔ Fotoğraflar {n} küpe uyuyor; renkleri alışılmış dizilişte olan tek küp bu.'
         : 'Küpü kurdum ama emin değilim ⚠: fotoğraflar birden çok küpe uyuyor.', { n: r.ways }),
     hold(),
   ];
@@ -863,7 +865,8 @@ async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(giv
       if (busy || colorSet !== photos) return;
       now = (now + 1) % fitting.length;
       put(fitting[now]);
-      other(note(t('Fotoğraflara uyan {n} küpten {i}. küp duruyor.', { i: now + 1, n: fitting.length }) + '\n' + hold()));
+      other(note(t('Fotoğraflara uyan {n} küpten {i}. küp duruyor.', { i: now + 1, n: fitting.length }) + '\n'
+        + (fitting[now].moved ? t('Bu küpte bazı fotoğraflar işaretlediğin yüzde değil: bir yüz yanlış işaretlendiyse doğru küp bu olabilir.') + '\n' : '') + hold()));
     });
     el.append(button);
   };

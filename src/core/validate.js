@@ -353,14 +353,34 @@ export function layouts(faces, n, placed, most = 3, whole = true) {
 
 // The reading of six photos made into a cube. doubts: pairs of stickers [[list, cell], [list, cell]]
 // whose colours may have been taken for each other, likeliest first: when the reading as it is
-// gives no cube, each pair is changed over in turn. Faces said to be placed are first left where
-// they were said to be, and tried in other places only when that gives nothing.
+// gives no cube, each pair is changed over in turn. Faces said to be placed are tried where they
+// were said to be and in other places as well, as a face may have been named wrong: the cubes
+// that keep what was said come before the others painted alike.
 // Result: { ok, colors, order, turns, ways: how many different cubes fitted, usual: how many of
 // them are painted as cubes usually are (those come first), others: the cubes that fitted besides
-// the one given, each { colors, order, turns }, free: the places were sought as well, swap: which
-// pair was changed over, or null } or { ok: false, problem, counts, near }. near (sizes 4 and up): the small cube inside fitted in one way only and other pieces did
+// the one given, each { colors, order, turns, moved }, moved: faces were said and this cube puts
+// some photos on other faces, free: the places were not said, or the cube given is moved, swap:
+// which pair was changed over, or null } or { ok: false, problem, counts, near }. near (sizes 4 and up): the small cube inside fitted in one way only and other pieces did
 // not; bad: the stickers of those pieces as [list, cell], for showing where to look.
 const MOST = 12; // no more cubes than this are sought for six photos
+
+// How the six faces go round when the whole cube is held another way: for each of the 24 ways,
+// the face each face then lies on, as indices into FACES.
+let holds = null;
+function faceHolds() {
+  if (holds) return holds;
+  const key = (v) => v.join(',');
+  const at = new Map(FACES.map((f, i) => [key(NORMALS[f]), i]));
+  return (holds = frame(3).turns.map((m) => FACES.map((f) => at.get(key(rot(m, NORMALS[f]))))));
+}
+// order: which list stands at each face of a cube found, the lists being the faces as the user
+// said (list k said to be FACES[k]). How many of the six stay where they were said to be, the
+// cube found held the way that keeps the most: one face or two named wrong leave the others.
+function marksKept(order) {
+  let most = 0;
+  for (const hold of faceHolds()) most = Math.max(most, order.filter((k, f) => hold[f] === k).length);
+  return most;
+}
 export function fitFaces(faces, n, { placed = false, doubts = [] } = {}) {
   const counts = colorCounts(faces.flat());
   const kinds = Object.keys(counts);
@@ -371,15 +391,27 @@ export function fitFaces(faces, n, { placed = false, doubts = [] } = {}) {
     [list[fa][ia], list[fb][ib]] = [list[fb][ib], list[fa][ia]];
     return list;
   })];
-  const passes = placed ? [[false, 0, 1], [true, 0, 1], [false, 1, tries.length], [true, 1, tries.length]] : [[true, 0, tries.length]];
-  for (const [free, from, to] of passes)
-    for (let k = from; k < to; k++) {
-      const found = layouts(tries[k], n, !free, MOST);
-      if (!found.length) continue;
-      const usual = found.filter((way) => usualColors(way.colors, n));
-      const list = [...usual, ...found.filter((way) => !usual.includes(way))];
-      return { ok: true, ...list[0], ways: list.length, usual: usual.length, others: list.slice(1), free, swap: k ? k - 1 : null };
-    }
+  for (let k = 0; k < tries.length; k++) {
+    // Faces said: the cubes that keep them, and those where some photos lie on other faces than
+    // said (a face named wrong), the second held whichever way keeps the most of what was said.
+    // A cube of the second kind that keeps all six is one of the first, held another way.
+    const kept = placed ? layouts(tries[k], n, true, MOST) : [];
+    const moved = layouts(tries[k], n, false, MOST).map((way) => ({ ...way, moved: placed, keeps: placed ? marksKept(way.order) : 0 }))
+      .filter((way) => way.keeps < 6).sort((a, b) => b.keeps - a.keeps);
+    if (!kept.length && !moved.length) continue;
+    // Painted the usual way first, a cube that keeps what was said before one that does not:
+    // a face named wrong mirrors the corners, and a mirrored cube is seldom painted the usual way.
+    // One that does neither only when there is nothing else.
+    const usual = (way) => usualColors(way.colors, n);
+    // Beside cubes that keep all that was said, only those with one pair of faces named the
+    // other way round, four kept.
+    const sure = kept.some(usual);
+    let list = [...kept.filter(usual), ...moved.filter((w) => usual(w) && (!sure || w.keeps >= 4)), ...kept.filter((w) => !usual(w))];
+    if (!list.length) list = moved;
+    list = list.slice(0, MOST);
+    const first = list[0];
+    return { ok: true, ...first, ways: list.length, usual: list.filter(usual).length, others: list.slice(1), free: !placed || !!first.moved, swap: k ? k - 1 : null };
+  }
   let near = null;
   if (n > 3) {
     const loose = layouts(faces, n, placed, 2, false);

@@ -259,6 +259,65 @@ function* orders(items) {
     for (const rest of orders([...items.slice(0, i), ...items.slice(i + 1)])) yield [items[i], ...rest];
 }
 
+// True when two photos show one face: turned the way they agree best, most of their stickers are
+// of one tone.
+function same(x, y) {
+  const n = Math.round(Math.sqrt(x.length));
+  let most = 0;
+  for (let turn = 0; turn < 4; turn++) {
+    let alike = 0;
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) {
+        let rr = r, cc = c;
+        for (let k = 0; k < turn; k++) [rr, cc] = [cc, n - 1 - rr];
+        if (Math.sqrt(apart(tone(x[r * n + c]), tone(y[rr * n + cc]))) < SAME * 2) alike++;
+      }
+    most = Math.max(most, alike);
+  }
+  return most >= 0.8 * x.length;
+}
+
+// What share of a colour is red, green and blue, however bright it is.
+const share3 = ([r, g, b]) => { const sum = r + g + b + 36; return [r / sum, g / sum, b / sum]; };
+
+// Two kinds of one tone (pair: the photos whose middles they are) told apart. sorted: the stickers
+// shared out among six kinds as sort gave them; between the two kinds that sharing is blind, but
+// what both got together is right. Their stickers lie, by their shares of red, green and blue,
+// along a line (the way they differ most); in every ring the half further along it is one kind,
+// the other half the other, and each middle goes with the half on its side. sorted.kind is set
+// so. Returns { kinds: the pair, mean: where along the line each lies, along(rgb): where a colour
+// lies on it, doubts: [k, l] pairs of one ring, one of each kind, nearest on the line first }.
+function paleSplit(faces, items, rings, sorted, pair, mid) {
+  const [a, b] = pair, kind = sorted.kind;
+  const members = items.flatMap((_item, k) => (kind[k] === a || kind[k] === b ? [k] : []));
+  const points = [...members.map((k) => share3(faces[items[k][0]][items[k][1]])), share3(faces[a][mid]), share3(faces[b][mid])];
+  const centre = [0, 1, 2].map((d) => points.reduce((s, p) => s + p[d], 0) / points.length);
+  const cov = [0, 1, 2].map((i) => [0, 1, 2].map((j) => points.reduce((s, p) => s + (p[i] - centre[i]) * (p[j] - centre[j]), 0)));
+  let axis = [1, 1, -2];
+  for (let round = 0; round < 50; round++) {
+    const next = cov.map((row) => row[0] * axis[0] + row[1] * axis[1] + row[2] * axis[2]);
+    const len = Math.hypot(...next);
+    if (!len) break;
+    axis = next.map((v) => v / len);
+  }
+  const along = (rgb) => { const p = share3(rgb); return (p[0] - centre[0]) * axis[0] + (p[1] - centre[1]) * axis[1] + (p[2] - centre[2]) * axis[2]; };
+  const [lo, hi] = along(faces[a][mid]) <= along(faces[b][mid]) ? [a, b] : [b, a];
+  const at = new Map(members.map((k) => [k, along(faces[items[k][0]][items[k][1]])]));
+  const doubts = [];
+  for (const ring of rings.values()) {
+    const own = ring.filter((k) => at.has(k)).sort((x, y) => at.get(x) - at.get(y));
+    own.forEach((k, j) => { kind[k] = j < own.length / 2 ? lo : hi; });
+    for (const k of own) for (const l of own) if (kind[k] === lo && kind[l] === hi) doubts.push([k, l, at.get(l) - at.get(k)]);
+  }
+  doubts.sort((x, y) => x[2] - y[2]);
+  const mean = {};
+  for (const g of pair) {
+    const list = members.filter((k) => kind[k] === g).map((k) => at.get(k));
+    mean[g] = list.reduce((s, v) => s + v, 0) / list.length;
+  }
+  return { kinds: [a, b], mean, along, doubts: doubts.slice(0, 12).map(([k, l]) => [k, l]) };
+}
+
 // faces: six lists of n² [r, g, b], one per photo, as faceColors gave them; burnt: its six lists
 // of burnt-out colours, when there are any. Of a sticker with red, green or blue burnt out the
 // picture shows the least there was of that colour: such a sticker counts as near to a kind as
@@ -321,17 +380,21 @@ export function nameColors(faces, burnt = null) {
     return { means, kind, total: items.reduce((s, item, k) => s + near(item, means[kind[k]]).d, 0) };
   };
 
-  let sorted;
+  let sorted, pale = null;
   if (mid >= 0) {
     const centres = tones.map((face) => face[mid]);
-    let closest = null;
+    const pairs = [];
     for (let a = 0; a < 6; a++)
-      for (let b = a + 1; b < 6; b++) {
-        const d = Math.sqrt(apart(centres[a], centres[b]));
-        if (!closest || d < closest.d) closest = { d, photos: [a, b] };
-      }
-    if (closest.d < SAME) return { ok: false, problem: 'centres', photos: closest.photos };
+      for (let b = a + 1; b < 6; b++) pairs.push({ d: Math.sqrt(apart(centres[a], centres[b])), photos: [a, b] });
+    pairs.sort((x, y) => x.d - y.d);
+    // Two middles of one tone: mostly white and a yellow the light has washed out, which differ
+    // in how bright they are and in a little blue more or less, not in tone. Of two such kinds
+    // the stickers are told apart after the others, by that small difference (paleSplit).
+    // Two pairs of them, or a pair as near as this to the same tone, are two photos of one face.
+    if (pairs[0].d < SAME && (pairs[1].d < SAME || same(faces[pairs[0].photos[0]], faces[pairs[0].photos[1]])))
+      return { ok: false, problem: 'centres', photos: pairs[0].photos };
     sorted = sort(centres);
+    if (pairs[0].d < SAME) pale = paleSplit(faces, items, rings, sorted, pairs[0].photos, mid);
   } else {
     // No sticker of an even size says which colours there are. Two starts: the usual colours, and
     // six stickers each as far from the ones before as can be.
@@ -357,9 +420,16 @@ export function nameColors(faces, burnt = null) {
     for (let g = 0; g < 6; g++) sum += apart(means[g], order[g][1]);
     if (sum < least) { least = sum; letters = order.map(([letter]) => letter); }
   }
+  if (pale) {
+    // The two kinds told apart by paleness are named by it too: of the two names they got, the
+    // one whose usual colour lies further along the line goes to the kind further along it.
+    const [a, b] = pale.kinds, at = (letter) => pale.along(USUAL[letter]);
+    if ((at(letters[a]) > at(letters[b])) !== (pale.mean[a] > pale.mean[b])) [letters[a], letters[b]] = [letters[b], letters[a]];
+  }
 
   const out = faces.map((_f, f) => new Array(size).fill(letters[f]));
   items.forEach(([f, i], k) => { out[f][i] = letters[kind[k]]; });
+  if (pale) return { ok: true, faces: out, doubts: pale.doubts.map(([k, l]) => ({ a: items[k], b: items[l], extra: 0 })), pale: [letters[pale.kinds[0]], letters[pale.kinds[1]]] };
   const far = items.map((item) => means.map((m) => near(item, m).d));
   const doubts = [];
   for (let k = 0; k < items.length; k++)

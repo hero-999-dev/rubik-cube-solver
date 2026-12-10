@@ -397,6 +397,12 @@ export const WORDS = {
   'İşaretlediğin yüzler parçalara uymadı; yüzlerin yerini parçalardan buldum.': [
     'The faces you marked did not fit the pieces; I found where the faces go from the pieces.',
     'Oznaczone przez ciebie ściany nie pasowały do elementów; położenie ścian ustaliłem z elementów.'],
+  'Küp fotoğraflardan ölçülerek kuruldu ✔ İşaretlediğin yüzlere uyan tek küp bu; bir yüz yanlış işaretlendiyse «Öbür küp» başka bir küp gösterir.': [
+    'The cube was built by measuring the photos ✔ It is the only cube that fits the faces you marked; if a face was marked wrong, «Other cube» shows another one.',
+    'Kostka została zbudowana z pomiarów zdjęć ✔ To jedyna kostka pasująca do oznaczonych przez ciebie ścian; jeśli ściana została oznaczona błędnie, «Inna kostka» pokaże inną.'],
+  'Bu küpte bazı fotoğraflar işaretlediğin yüzde değil: bir yüz yanlış işaretlendiyse doğru küp bu olabilir.': [
+    'In this cube some photos are not on the face you marked: if a face was marked wrong, this may be the right cube.',
+    'W tej kostce niektóre zdjęcia nie leżą na oznaczonej przez ciebie ścianie: jeśli ściana została oznaczona błędnie, to może być właściwa kostka.'],
   'Altı yüzün altısı da işaretli olmadığı için işaretleri kullanmadım; yüzlerin yerini parçalardan buldum.': [
     'Not all six faces were marked, so I did not use the marks; I found where the faces go from the pieces.',
     'Nie wszystkie sześć ścian było oznaczonych, więc nie użyłem oznaczeń; położenie ścian ustaliłem z elementów.'],

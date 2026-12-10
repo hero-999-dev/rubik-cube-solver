@@ -23,12 +23,12 @@ function seeded(seed) {
 // What a camera makes of the six colours, not the round numbers the reader holds as usual.
 const SEEN = { W: [212, 214, 206], Y: [214, 190, 52], R: [172, 34, 38], O: [226, 104, 36], G: [38, 142, 78], B: [30, 72, 162] };
 // A face drawn head-on: table, dark body, its stickers. light: how bright the photo is;
-// cast: what the lamp does to red, green and blue; noise: grain; glint: a white spot on each sticker.
+// paint: the colours as the camera sees them; cast: what the lamp does to red, green and blue; noise: grain; glint: a white spot on each sticker.
 // What the light does across one photo: slope { by, angle }: it falls off from one side to the
 // other; shadow { angle, at, soft, dark }: a band of shade over a part of the face, its border
 // `soft` pixels wide; glare { x, y, r, by }: a pale patch of reflected light; contrast: values
 // pulled toward middle grey (below 1) or away from it; gamma: the camera's exposure curve bent.
-function picture(face, { light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1 } = {}) {
+function picture(face, { paint = SEEN, light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1 } = {}) {
   const width = 600, height = 600, data = new Uint8ClampedArray(width * height * 4);
   const n = Math.round(Math.sqrt(face.length)), pitch = 420 / n, side = Math.round(pitch * 128 / 140);
   const part = (v) => Math.round(v * side / 128);
@@ -45,7 +45,7 @@ function picture(face, { light = 1, cast = [1, 1, 1], noise = 0, glint = false, 
   fill(84, 84, 516, 516, [34, 30, 28]);
   face.forEach((letter, i) => {
     const x = 96 + Math.round(pitch * (i % n)), y = 96 + Math.round(pitch * Math.floor(i / n));
-    fill(x, y, x + side, y + side, SEEN[letter]);
+    fill(x, y, x + side, y + side, paint[letter]);
     if (glint) fill(x + part(70), y + part(20), x + part(96), y + part(44), [250, 250, 250], false);
   });
   for (let y = 0; y < height; y++)
@@ -189,6 +189,36 @@ test('the same face photographed twice is named, not guessed at', () => {
   const named = nameColors(seen.map((s) => s.cells));
   assert.deepEqual([named.ok, named.problem], [false, 'centres']);
   assert.deepEqual(named.photos, [1, 5]);
+});
+
+// A light so strong that yellow comes out nearly white: only a little less blue tells it.
+const WASHED = { ...SEEN, W: [236, 240, 240], Y: [238, 241, 226] };
+
+test('a yellow the light washed out to white is told from white by the pieces of a 3x3', () => {
+  const colors = truth();
+  const faces = photosOf(colors);
+  const seen = faces.map((face, f) => {
+    const image = picture(face, { paint: WASHED, noise: 3, random: seeded(60 + f) });
+    return faceColors(image, findStickers(image));
+  });
+  const named = nameColors(seen.map((s) => s.cells));
+  assert.equal(named.ok, true);
+  assert.deepEqual(named.pale.slice().sort(), ['W', 'Y']);
+  const r = fitFaces(named.faces, 3, { placed: true, doubts: named.doubts.map((d) => [d.a, d.b]) });
+  assert.deepEqual(r.colors, colors);
+});
+
+test('a face named wrong on a 2x2 that fits as named is offered as well, and comes first when the named one is mirrored', () => {
+  // Photographed with front and back marked the other way round; as marked, the faces still fit
+  // a cube, but its corners are mirrored, which no cube painted the usual way has.
+  const colors = new Cube(2).apply(scramble(2, 0, seeded(30)).join(' ')).facelets();
+  const faces = [0, 1, 2, 3, 4, 5].map((f) => colors.slice(f * 4, f * 4 + 4));
+  const marked = [faces[0], faces[1], faces[5], faces[3], faces[4], faces[2]];
+  assert.equal(layouts(marked, 2, true).length, 1);
+  const r = fitFaces(marked, 2, { placed: true });
+  assert.deepEqual([r.ok, r.moved, r.free], [true, true, true]);
+  assert.deepEqual(r.colors, colors);
+  assert.ok(r.others.some((way) => !way.moved && !usualColors(way.colors, 2)));
 });
 
 // ---- other sizes ----
