@@ -1449,6 +1449,23 @@ $('off-build').addEventListener('click', send);
 $('files').addEventListener('change', () => { addFiles([...$('files').files]); $('files').value = ''; });
 // On a phone: the back camera opens at once, one photo a press.
 for (const id of ['camera', 'off-camera']) $(id).addEventListener('click', () => $('shot').click());
+$('off-gallery').addEventListener('click', () => $('files').click());
+
+// A phone shows one panel under the cube: the turn keys or the photos and chat (style.css). A tab
+// pressed again folds its panel; a message that comes while the chat is folded marks its tab.
+function showTab(tab) {
+  document.documentElement.dataset.tab = tab;
+  for (const b of document.querySelectorAll('#tabs button')) {
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    if (b.dataset.tab === tab) b.classList.remove('news');
+  }
+}
+showTab('chat');
+for (const b of document.querySelectorAll('#tabs button'))
+  b.addEventListener('click', () => showTab(document.documentElement.dataset.tab === b.dataset.tab ? 'none' : b.dataset.tab));
+new MutationObserver(() => {
+  if (document.documentElement.dataset.tab !== 'chat') document.querySelector('#tabs [data-tab=chat]').classList.add('news');
+}).observe($('messages'), { childList: true });
 $('shot').addEventListener('change', () => { addFiles([...$('shot').files]); $('shot').value = ''; });
 window.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])];
@@ -2277,7 +2294,8 @@ window.selftestLayout = () => {
     if (control) {
       // A badge laid over another control on purpose (a photo's × ) is not two controls colliding.
       if (s.position !== 'absolute') controls.push({ el, r });
-      if (el.tagName === 'BUTTON' && el.textContent.trim().length > 2 && lines(el) > 1) {
+      // A phone's tab shows its icon over its name on purpose.
+      if (el.tagName === 'BUTTON' && !el.closest('#tabs') && el.textContent.trim().length > 2 && lines(el) > 1) {
         found.push({ kind: 'wraps', el: name(el), width: Math.round(r.width), height: Math.round(r.height) });
       }
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' && el.type !== 'range' && el.clientHeight < parseFloat(s.fontSize)) {

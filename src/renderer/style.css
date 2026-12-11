@@ -234,7 +234,7 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 /* The camera button is for a touch screen (a phone or tablet), where it opens the camera itself. */
 .camera { display: none; }
 #tip .touch { display: none; }
-@media (pointer: coarse) { #composer .camera { display: inline-flex; } #offline .camera { display: inline-block; } #tip .touch { display: inline; } #tip .mouse { display: none; } }
+@media (pointer: coarse) { #composer .camera { display: inline-flex; } #offline .camera { display: inline-block; } #off-add { display: none; } #tip .touch { display: inline; } #tip .mouse { display: none; } }
 #input { flex: 1; resize: none; max-height: 120px; user-select: text; scrollbar-width: none; }
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; width: 440px; padding: 18px; }
@@ -284,39 +284,60 @@ dialog label.check input { flex: none; margin: 0; }
   #layer-help { flex-basis: 100%; margin-top: 0; order: 1; }
 }
 
-/* A phone held upright: the cube on top, its buttons under it, the chat last, and the page scrolls.
-   Rows of buttons that do not fit slide sideways instead of growing the page. */
+/* A phone held upright gets a layout of its own, like an app: the puzzles in a strip at the top, the
+   cube filling the middle, and under it one panel at a time, chosen in a tab bar at the bottom:
+   the turn keys, or the photos and the chat. A tab pressed again folds its panel, and the cube has
+   the whole screen. Rows that do not fit slide sideways. */
+#tabs { display: none; }
 @media (max-width: 760px) {
-  body { overflow-x: hidden; overflow-y: auto; }
-  html, body { height: auto; }
-  #app { flex-direction: column; height: auto; min-height: 100dvh; }
-  #left { flex: none; }
-  #bar { padding: 8px 10px; }
-  #puzzles { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  html, body { height: 100%; }
+  #app { flex-direction: column; height: 100dvh; }
+  #left { flex: 1; min-height: 0; }
+  #bar { padding: 6px 8px; }
+  #puzzles { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #puzzles button { flex: none; padding: 6px 10px; }
-  #stage { flex: none; height: min(62dvh, 100vw + 40px); }
-  #tip { font-size: 11px; }
-  #net { padding: 6px 8px 50px; }
+  #stage { flex: 1; min-height: 140px; }
+  #tip { font-size: 11px; left: 10px; right: 10px; top: 4px; }
+  #views { bottom: 6px; }
+  #net { padding: 6px 8px 48px; }
   #stage[data-view=both] { flex-direction: column; }
   #stage[data-view=both] #net { width: auto; height: 45%; border-left: 0; border-top: 1px solid var(--line); }
-  #solution { padding: 8px 10px; }
-  #player { gap: 4px; }
-  #player button { padding: 6px 10px; }
-  #speed { width: 80px; }
-  #controls { flex-direction: column; gap: 10px; padding: 10px; }
+  #solution { padding: 6px 10px; }
+  #chips { max-height: 30px; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0; }
+  #chips button { flex: none; }
+  #player { gap: 4px; flex-wrap: nowrap; }
+  #player button { padding: 6px 9px; }
+  #player .inline span { display: none; }
+  #speed { width: 64px; min-width: 0; }
+  #controls { flex: none; flex-direction: column; flex-wrap: nowrap; gap: 10px; padding: 10px; max-height: 46dvh; overflow-y: auto; }
   #controls > * { min-width: 0; max-width: 100%; }
   #turns { flex: none; width: 100%; overflow-x: auto; grid-auto-columns: minmax(40px, 1fr); padding-bottom: 2px; }
-  #turns > div { grid-auto-rows: 34px; }
+  #turns > div { grid-auto-rows: 36px; }
   #side { margin-left: 0; align-items: stretch; }
   #paint-row { flex-wrap: wrap; gap: 8px 14px; }
   #palette { flex-wrap: wrap; }
-  #palette button { width: 32px; height: 32px; }
+  #palette button { width: 34px; height: 34px; }
   #layer-help { text-align: left; max-width: none; }
-  #actions, #solve-row { flex-wrap: wrap; }
-  #actions button:not(.icon), #solve { flex: 1; padding: 8px 12px; }
+  #actions button:not(.icon), #solve { flex: 1; padding: 9px 12px; }
   #method { flex: 1; max-width: none; min-width: 0; }
-  #chat { width: auto; min-height: 60dvh; border-left: 0; border-top: 1px solid var(--line); }
-  #messages { flex: 1 0 auto; max-height: 70dvh; }
+  #chat { width: auto; height: 46dvh; border-left: 0; border-top: 1px solid var(--line); }
+  #chat header { padding: 6px 8px 6px 12px; }
+  #get-app { display: none; }
+  #messages { padding: 10px; }
+  #offline { max-height: none; }
+  #offline .off-row button { flex: 1; padding: 10px 12px; font-size: 14px; }
   #input { font-size: 16px; } /* 16px keeps a phone from zooming in when the box is tapped */
+  #tray img, .msg .thumbs img { width: 56px; height: 56px; }
+  #tray .item button.turn { top: 38px; }
+  #tray .item select { width: 56px; }
   dialog { width: 94vw; }
+  /* One panel at a time. */
+  html:not([data-tab=keys]) #controls, html:not([data-tab=chat]) #chat { display: none; }
+  #tabs { display: flex; flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
+  #tabs button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 8px;
+    border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12px; position: relative;
+  }
+  #tabs button[aria-selected=true] { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+  #tabs button.news::after { content: ""; position: absolute; top: 6px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 }

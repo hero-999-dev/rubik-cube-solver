@@ -101,7 +101,8 @@
       <span id="off-note"></span>
       <div class="off-row">
         <button type="button" id="off-add" data-i18n="text">1 · Fotoğraf ekle</button>
-        <button type="button" id="off-camera" class="camera" data-i18n="text">Fotoğraf çek</button>
+        <button type="button" id="off-camera" class="camera" data-i18n="text">Kamera</button>
+        <button type="button" id="off-gallery" class="camera" data-i18n="text">Galeri</button>
         <button type="button" id="off-build" disabled data-i18n="text">2 · Küpü kur</button>
       </div>
     </div>
@@ -114,6 +115,10 @@
       <button id="send" class="primary" type="submit" data-i18n="text">Gönder</button>
     </form>
   </aside>
+  <nav id="tabs" role="tablist" aria-label="Paneller" data-i18n="aria">
+    <button type="button" role="tab" data-tab="keys" aria-selected="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg><span data-i18n="text">Tuşlar</span></button>
+    <button type="button" role="tab" data-tab="chat" aria-selected="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.3" r="3.6"/></svg><span data-i18n="text">Fotoğraflar</span></button>
+  </nav>
 </div>
 
 <dialog id="settings">

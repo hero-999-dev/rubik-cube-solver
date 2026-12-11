@@ -89,6 +89,10 @@ export class CubeView {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    // A view taller than wide (a phone held upright) keeps the side-to-side angle a square view has,
+    // so the puzzle still fits across instead of growing out of the sides.
+    this.baseFov ??= this.camera.fov;
+    this.camera.fov = w < h ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov) / 2) * h / w)) : this.baseFov;
     this.camera.updateProjectionMatrix();
     this.controls.handleResize();
   }
