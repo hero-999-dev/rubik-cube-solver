@@ -61,7 +61,6 @@ export class CubeView {
     this.materials = {};
     this.body = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.1 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xd9b24a, roughness: 0.16, metalness: 1 });
-    this.mirrorEdge = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.6 });
     this.onStickerClick = null;
     this.onDragTurn = null;
     this.beforeDragTurn = null;
@@ -153,14 +152,23 @@ export class CubeView {
       this.groups.push(g);
       const faces = cubie.faces || pieceFaces(shape, cubie.home);
       if (!faces.length) return;
-      const body = new THREE.Mesh(flat(faces.map((f) => ({ points: f.points, n: f.normal }))), shape.metal ? this.mirror : this.body);
+      const body = new THREE.Mesh(flat(faces.map((f) => ({ points: f.points, n: f.normal }))), this.body);
       g.add(body);
       if (shape.metal) {
-        // One colour all over: a gap round every piece is what tells them apart.
+        // One metal colour on every outer side of a dark piece: the gap round every piece and the dark
+        // inside shown while a layer turns are what tell the pieces apart.
+        const outer = faces.filter((f) => f.color).map((f) => {
+          const points = inset(f.points, f.normal, 0.03);
+          return points && { points: points.map((q) => q.map((v, i) => v + f.normal[i] * 0.004)), n: f.normal };
+        }).filter(Boolean);
+        const plates = new THREE.Mesh(flat(outer), this.mirror);
+        g.add(plates);
         const all = faces.flatMap((f) => f.points);
-        const middle = all.reduce((sum, p) => sum.add(new THREE.Vector3(...p)), new THREE.Vector3()).divideScalar(all.length);
-        body.scale.setScalar(0.96);
-        body.position.copy(middle).multiplyScalar(0.04);
+        const middle = all.reduce((sum, q) => sum.add(new THREE.Vector3(...q)), new THREE.Vector3()).divideScalar(all.length);
+        for (const m of [body, plates]) {
+          m.scale.setScalar(0.96);
+          m.position.copy(middle).multiplyScalar(0.04);
+        }
         return;
       }
       for (const f of faces) {
@@ -230,11 +238,23 @@ export class CubeView {
         size.push(len - gap);
         center.push(from + len / 2);
       }
+      // Like a real mirror cube: a dark plastic piece with a gold plate on each outer side, so the
+      // inside shown while a layer turns, and the seams between pieces, stay dark and pieces read apart.
       const geo = new RoundedBoxGeometry(size[0], size[1], size[2], 3, 0.04);
       this.owned.push(geo);
-      const mesh = new THREE.Mesh(geo, this.mirror);
+      const mesh = new THREE.Mesh(geo, this.body);
       mesh.position.set(...center);
       g.add(mesh);
+      for (let a = 0; a < 3; a++) {
+        if (!cubie.home[a]) continue;
+        const dims = size.map((v, k) => (k === a ? 0.02 : v - 0.07));
+        const plate = new RoundedBoxGeometry(dims[0], dims[1], dims[2], 2, 0.008);
+        this.owned.push(plate);
+        const face = new THREE.Mesh(plate, this.mirror);
+        face.position.set(...center);
+        face.position.setComponent(a, center[a] + Math.sign(cubie.home[a]) * (size[a] / 2 + 0.006));
+        g.add(face);
+      }
       this.root.add(g);
       this.groups.push(g);
     });
