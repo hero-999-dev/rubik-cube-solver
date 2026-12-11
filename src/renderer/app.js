@@ -1447,6 +1447,9 @@ $('attach').addEventListener('click', () => $('files').click());
 $('off-add').addEventListener('click', () => $('files').click());
 $('off-build').addEventListener('click', send);
 $('files').addEventListener('change', () => { addFiles([...$('files').files]); $('files').value = ''; });
+// On a phone: the back camera opens at once, one photo a press.
+for (const id of ['camera', 'off-camera']) $(id).addEventListener('click', () => $('shot').click());
+$('shot').addEventListener('change', () => { addFiles([...$('shot').files]); $('shot').value = ''; });
 window.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])];
   if (files.length) { e.preventDefault(); addFiles(files); }

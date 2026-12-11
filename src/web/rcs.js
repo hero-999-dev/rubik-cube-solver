@@ -26,6 +26,10 @@
   const settings = async () => ({ cli: '', model: '', effort: '', choices: {}, clis: [], web: true });
 
   document.documentElement.classList.add('web');
+  // Every file kept on the device, so the app installed on a phone opens with no network.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register(new URL('../sw.js', document.baseURI), { scope: new URL('../', document.baseURI).pathname }).catch(() => {});
+  }
   window.rcs = {
     chat: async () => ({ error: 'not-found' }),
     cancelChat: async () => {},

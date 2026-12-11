@@ -61,6 +61,8 @@ export const WORDS = {
   'Sohbeti sıfırla': ['Start the chat anew', 'Zacznij czat od nowa'],
   'Ayarlar': ['Settings', 'Ustawienia'],
   'Fotoğraf ekle': ['Add a photo', 'Dodaj zdjęcie'],
+  'Küpün üstünde kaydır: katmanı çevir · Boşlukta kaydır: küpü döndür · İki parmak: yakınlaş': ['Swipe on the puzzle: turn a layer · Swipe beside it: turn the puzzle around · Two fingers: zoom', 'Przesuń po kostce: obróć warstwę · Przesuń obok: obróć kostkę · Dwa palce: przybliż'],
+  'Fotoğraf çek': ['Take a photo', 'Zrób zdjęcie'],
   'Fotoğraf at ya da yaz…': ['Drop a photo or write…', 'Upuść zdjęcie albo napisz…'],
   'Mesaj': ['Message', 'Wiadomość'],
   'Gönder': ['Send', 'Wyślij'],
