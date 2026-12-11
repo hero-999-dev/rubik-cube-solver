@@ -90,6 +90,7 @@ net.onPick = (i) => {
     const at = stickerAt(cube)[i];
     if (!at) return;
     closeSolution();
+    if (cube.cubies[at.ci].stickers[at.si].color !== paint) remember();
     cube.cubies[at.ci].stickers[at.si].color = paint;
     view.sync();
     return;
@@ -103,6 +104,7 @@ net.onPick = (i) => {
   picked = null;
   queue = queue.then(() => view.dragDone).then(() => {
     if (cube !== target) return;
+    remember();
     const before = cube.facelets('face'), letters = before.slice();
     if (inPlace) b.forEach((x, k) => { letters[x] = before[b[(k + b.length - 1) % b.length]]; });
     else a.forEach((x, k) => { letters[x] = before[b[k]]; letters[b[k]] = before[x]; });
@@ -114,9 +116,11 @@ net.onPick = (i) => {
 
 // ---------- cube ----------
 
-function setPuzzle(name) {
+// made: a cube kept by undo, put back as it is (and not kept again).
+function setPuzzle(name, made) {
+  if (cube && !made) remember();
   puzzle = name;
-  cube = TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  cube = made || (TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10)));
   queue = Promise.resolve();
   picked = null;
   view.setCube(cube);
@@ -129,6 +133,56 @@ function setPuzzle(name) {
   $('layer-row').hidden = half < 2;
   $('layer').replaceChildren(...Array.from({ length: half }, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('wide').checked = false;
+}
+
+// ---------- undo ----------
+// Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
+// another puzzle, a cube built from photos, the start of a solution) keeps how the cube stood before
+// it, so a slip can be taken back (Geri al) and put again (İleri al).
+const UNDO_MOST = 200;
+const undoLists = { back: [], ahead: [] };
+const keepOf = (c) => ({
+  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color).join('')).join('|'),
+  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color) })),
+});
+function showUndo() {
+  $('undo').disabled = !undoLists.back.length;
+  $('redo').disabled = !undoLists.ahead.length;
+}
+// Keeps the cube as it stands now; nothing is kept twice in a row, and a new change ends what could be put again.
+function remember() {
+  const k = keepOf(cube), top = undoLists.back.at(-1);
+  if (!top || top.cube !== k.cube || top.key !== k.key) {
+    undoLists.back.push(k);
+    if (undoLists.back.length > UNDO_MOST) undoLists.back.shift();
+  }
+  undoLists.ahead.length = 0;
+  showUndo();
+}
+// The same, once the turns already waiting are done: the change about to be queued starts from there.
+const rememberLater = () => { queue = queue.then(() => view.dragDone).then(remember); };
+function putBack(k) {
+  if (cube !== k.cube) setPuzzle(k.puzzle, k.cube);
+  if (cube.twisty) cube.setState(k.pieces.map((p) => p.r));
+  else cube.cubies.forEach((p, i) => {
+    p.m = k.pieces[i].m.slice();
+    p.stickers.forEach((st, j) => { st.color = k.pieces[i].colors[j]; });
+  });
+  picked = null;
+  view.sync();
+}
+// way 'back' undoes the last change, 'ahead' puts back the last one undone.
+function undo(way) {
+  queue = queue.then(() => view.dragDone).then(() => {
+    const from = undoLists[way], to = undoLists[way === 'back' ? 'ahead' : 'back'];
+    const k = from.pop();
+    if (!k) return;
+    to.push(keepOf(cube));
+    closeSolution();
+    putBack(k);
+    showUndo();
+  }).catch((err) => console.error(err));
+  return queue;
 }
 
 // How long one step of the answer takes, in ms: the slider is the speed, so further right is shorter.
@@ -148,6 +202,7 @@ function userTurn(face, suffix) {
   const depth = $('layer-row').hidden ? 1 : Number($('layer').value);
   const text = 'MES'.includes(face) ? face : depth === 1 ? face : depth + face + ($('wide').checked ? 'w' : '');
   closeSolution();
+  rememberLater();
   turn(text + suffix);
 }
 
@@ -156,12 +211,14 @@ const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : scramble(
 
 function doScramble() {
   closeSolution();
+  rememberLater();
   for (const m of randomMoves()) turn(m, 70);
   return queue;
 }
 
 function doReset() {
   closeSolution();
+  rememberLater();
   queue = queue.then(() => view.dragDone).then(() => { cube.reset(); view.sync(); view.resetCamera(); });
   return queue;
 }
@@ -218,14 +275,6 @@ function buildMethods(keep) {
   $('method').replaceChildren(...options.map(([value, text]) => new Option(t(text), value)),
     ...patterns.map(([key, p]) => new Option(t('Desen: {name}', { name: t(p.label) }), 'pattern:' + key)));
   if (keep) $('method').value = chosen;
-  // The same ways as a menu to click: it stands in place of the chat's text box when no AI is asked.
-  $('off-ways').replaceChildren(...[...$('method').options].map((o) => {
-    const way = document.createElement('button');
-    way.type = 'button';
-    way.textContent = o.text;
-    way.addEventListener('click', () => { if (!busy) solve(o.value); }); // not while photos are read
-    return way;
-  }));
 }
 
 function holdText() {
@@ -276,6 +325,7 @@ async function solve(choice) {
     return false;
   }
   if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
+  remember();
   solution = { moves: r.moves, stages: r.stages || [], at: 0 };
   view.resetCamera();
   $('hold').textContent = holdText();
@@ -574,9 +624,9 @@ async function pixels(blob) {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-// The last line of a note on a built cube: with the text box hidden (offline) it points at the menu.
+// The last line of a note on a built cube: with the text box hidden (offline) it points at the Çöz button.
 const goOn = (when) => ($('composer').hidden
-  ? { ready: t('Hazırsan alttaki menüden bir çözme yolu seç.'), same: t('3D küp elindekiyle aynı görünüyorsa alttaki menüden bir çözme yolu seç.'), right: t('Doğruysa alttaki menüden bir çözme yolu seç.') }
+  ? { ready: t('Hazırsan küpün altındaki «Çöz» düğmesine bas.'), same: t('3D küp elindekiyle aynı görünüyorsa küpün altındaki «Çöz» düğmesine bas.'), right: t('Doğruysa küpün altındaki «Çöz» düğmesine bas.') }
   : { ready: t('Hazırsan «çöz» yaz.'), same: t('3D küp elindekiyle aynı görünüyorsa «çöz» yaz.'), right: t('Doğruysa «çöz» yaz.') })[when];
 
 // What the notes about six photos say again and again. marked: each of the six has its own face.
@@ -717,6 +767,7 @@ function mirrorFromSizes(photos) {
     closeSolution();
     queue = queue.then(() => view.dragDone).then(() => {
       if (cube !== read.cube) { next.disabled = true; return; }
+      remember();
       read.at = (read.at + 1) % read.middles.length;
       cube.setHomes(withMiddles(read.letters, read.middles[read.at].letters));
       view.sync();
@@ -1067,6 +1118,7 @@ async function runAction(a) {
       const moves = parseMoves(String(a.moves || ''));
       for (const m of moves) cube.twisty ? cube.parse(m) : parseMove(m, cube.n); // refuse the whole list if one move is bad
       closeSolution();
+      rememberLater();
       for (const m of moves) turn(m);
       await queue;
       break;
@@ -1156,17 +1208,21 @@ namePalette();
 view.onStickerClick = (ci, si) => {
   if (!paint || cube.kind !== 'nxn') return;
   closeSolution();
+  if (cube.cubies[ci].stickers[si].color !== paint) remember();
   cube.cubies[ci].stickers[si].color = paint;
   view.sync();
 };
 // A layer pulled round with the mouse is a turn like any other: the shown solution no longer fits.
 view.canTurn = () => !playing;
+view.beforeDragTurn = () => remember();
 view.onDragTurn = () => closeSolution();
 for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'wheel'])
   window.addEventListener(type, (e) => { if (testing && e.isTrusted) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, passive: false });
 
 $('scramble').addEventListener('click', doScramble);
 $('reset').addEventListener('click', doReset);
+$('undo').addEventListener('click', () => undo('back'));
+$('redo').addEventListener('click', () => undo('ahead'));
 $('solve').addEventListener('click', solve);
 $('next').addEventListener('click', () => { playing = false; stepForward(pace()); });
 $('prev').addEventListener('click', () => { playing = false; stepBack(pace()); });
@@ -1181,12 +1237,10 @@ $('input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 $('attach').addEventListener('click', () => $('files').click());
-// With no AI the chat is worked by its menu: add photos, say their faces in the tray, build, then a
-// way of solving (the buttons buildMethods makes), scramble or reset.
+// With no AI the chat is worked by its menu: add photos, say their faces in the tray, build. Solving,
+// scrambling, resetting and undo are under the cube, as with an AI.
 $('off-add').addEventListener('click', () => $('files').click());
 $('off-build').addEventListener('click', send);
-$('off-scramble').addEventListener('click', () => { if (!busy) doScramble(); });
-$('off-reset').addEventListener('click', () => { if (!busy) doReset(); });
 $('files').addEventListener('change', () => { addFiles([...$('files').files]); $('files').value = ''; });
 window.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])];
@@ -1211,12 +1265,19 @@ $('new-chat').addEventListener('click', async () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest?.('input, textarea, select, dialog') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.closest?.('input, textarea, select, dialog')) return;
+  // Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z put back.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+    undo(e.key.toLowerCase() === 'y' || e.shiftKey ? 'ahead' : 'back');
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
   const face = e.key.toUpperCase();
   if (cube.twisty) {
     // Only the turns this puzzle has; a half-turn-only one takes the letter as that half turn.
     const move = [face + (e.shiftKey ? "'" : ''), face + '2'].find((m) => cube.moves().includes(m));
-    if (e.key.length === 1 && move) { closeSolution(); turn(move); return; }
+    if (e.key.length === 1 && move) { closeSolution(); rememberLater(); turn(move); return; }
   } else if (e.key.length === 1 && FACES.includes(face)) { userTurn(face, e.shiftKey ? "'" : ''); return; }
   if (!solution) return;
   if (e.key === 'ArrowRight') { playing = false; stepForward(pace()); }
@@ -1275,7 +1336,7 @@ function fillModels() {
     $('set-model').replaceChildren();
     $('set-effort').replaceChildren();
     $('set-where').textContent = (settings.clis.length ? '' : t('Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.') + ' ')
-      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde seçilecek bir menü durur: küpü kur, çözme yolları, desenler, karıştır, sıfırla.');
+      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.');
     return;
   }
   options($('set-model'), tool.models.length ? tool.models.map((m) => [m.id, modelName(m.label)]) : [['', t('Aracın kendi modeli (liste alınamadı)')]], want.model);
@@ -1331,7 +1392,7 @@ $('settings').addEventListener('close', async () => {
   showChoice(await rcs.setSettings(off ? { cli: 'none', model: '', effort: '' }
     : { cli: $('set-cli').value, model: $('set-model').value, effort: $('set-effort').value }));
   if (off && before.trim() && $('messages').children.length > 1)
-    addMessage('app', t('Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir, yapılacak iş alttaki menüden seçilir.'));
+    addMessage('app', t('Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir ve küp buradan kurulur; çözmek için küpün altındaki «Çöz» düğmesine bas.'));
   if (toolOf(settings.cli) && settings.cli + ' ' + settings.model !== before && $('messages').children.length > 1)
     addMessage('app', t('Araç ya da model değişti: yeni seçim önceki konuşmayı bilmiyor, ekrandaki küpü ise her mesajda görür.'));
 });
@@ -1342,8 +1403,8 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
   ['1 · «Fotoğraf ekle»ye bas (sürüklemek ve Ctrl+V de olur): altı yüzün her biri için tam karşıdan bir fotoğraf, küpten farklı renkte düz bir zeminde.',
     'İstersen her fotoğrafın altındaki listeden yüzünü seç: 3D küp o duruşta kurulur. Seçmezsen yüzlerin yerini parçalardan bulurum.',
     '2 · «Küpü kur»a bas.',
-    '3 · Küp ekrana gelince alttaki menüden bir çözme yolu seç; adımlar solda tek tek oynar.'],
-  'Burada yazı yazılmaz: yapılacak işi alttaki menüden seçersin. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.',
+    '3 · Küp ekrana gelince küpün altındaki «Çöz» düğmesine bas (yanındaki listeden çözme yolunu seçebilirsin); adımlar solda tek tek oynar.'],
+  'Burada yazı yazılmaz: fotoğrafları ekler, küpü kurarsın. Karıştır, Sıfırla, Geri al ve İleri al küpün altında. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.',
 ] : [
   'Küpünün fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle.',
   'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
@@ -1786,13 +1847,21 @@ async function colorSelfTest() {
   await send();
   $('input').value = '';
   out.noWriting = $('composer').hidden && $('messages').children.length === said;
-  const ways = $('off-ways').children.length;
-  $('off-scramble').click();
+  out.menu = !$('off-ways') && !$('off-scramble') && !$('off-reset');
+  $('reset').click();
   await queue;
-  const mixed = !cube.isSolved();
-  $('off-reset').click();
+  const reset = cube.isSolved();
+  $('scramble').click();
   await queue;
-  out.menu = ways > 1 && ways === $('method').options.length && mixed && cube.isSolved();
+  const mixed = stateKey();
+  await undo('back');
+  const back = cube.isSolved();
+  await undo('ahead');
+  const ahead = stateKey() === mixed;
+  const was = cube;
+  setPuzzle('4x4');
+  await undo('back');
+  out.undo = reset && back && ahead && cube === was && stateKey() === mixed && !$('redo').disabled;
 
   const wrong = FACES.map((_face, f) => shown(f, (f * 3 + 1) % 4));
   const from = wrong[0][0];

@@ -64,6 +64,7 @@ export class CubeView {
     this.mirrorEdge = new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.6 });
     this.onStickerClick = null;
     this.onDragTurn = null;
+    this.beforeDragTurn = null;
     this.canTurn = null;
 
     this.watchPointer();
@@ -480,6 +481,7 @@ export class CubeView {
       this.setDragAngle(drag, from + (turns * quarter - from) * t);
       if (t < 1) { requestAnimationFrame(step); return; }
       if (this.cube === drag.cube) {
+        if (move && this.beforeDragTurn) this.beforeDragTurn(); // the cube as it was, for undo
         if (move) drag.cube.applyParsed(move);
         this.sync();
       }

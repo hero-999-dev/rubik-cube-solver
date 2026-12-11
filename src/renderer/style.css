@@ -18,21 +18,22 @@
   --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", sans-serif;
   --mono: Consolas, Menlo, "SF Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
 }
+/* Light: warm, like paper in sunlight, so a long look does not tire the eyes. */
 :root[data-theme=light] {
-  --bg: #eef0f4;
-  --panel: #ffffff;
-  --panel-2: #f1f3f7;
-  --line: #d3d8e2;
-  --text: #1b1f29;
-  --muted: #5e6678;
-  --accent: #2f6ae0;
-  --accent-2: #4f8cff;
-  --ok: #1f9d68;
-  --hover: #e4e8f0;
-  --hover-line: #aab3c5;
-  --soft: #3a4152;
-  --glass: rgba(255, 255, 255, .9);
-  --veil: rgba(238, 240, 244, .85);
+  --bg: #f4ead0;
+  --panel: #fbf5e4;
+  --panel-2: #efe3c4;
+  --line: #ddcca0;
+  --text: #2e2617;
+  --muted: #6e6248;
+  --accent: #b5701a;
+  --accent-2: #9a5a12;
+  --ok: #2f8a4f;
+  --hover: #ebdcb6;
+  --hover-line: #c4aa6e;
+  --soft: #4b4029;
+  --glass: rgba(251, 245, 228, .92);
+  --veil: rgba(244, 234, 208, .85);
   color-scheme: light;
 }
 :root[data-theme=light] button.primary { color: #fff; }
@@ -190,7 +191,6 @@ select, input[type=text], textarea {
 #offline .off-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #offline .off-row b { color: var(--muted); font-size: 12px; font-weight: 600; }
 #offline button { padding: 5px 10px; font-size: 13px; }
-#off-ways { display: contents; }
 #off-note { color: var(--muted); font-size: 12px; }
 #off-note:empty { display: none; }
 #composer { display: flex; gap: 6px; padding: 10px 12px 12px; align-items: flex-end; }

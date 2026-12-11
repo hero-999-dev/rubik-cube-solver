@@ -36,6 +36,10 @@ export const WORDS = {
   'Boyama rengi': ['Paint colour', 'Kolor malowania'],
   'Karıştır': ['Scramble', 'Pomieszaj'],
   'Sıfırla': ['Reset', 'Resetuj'],
+  'Geri al': ['Undo', 'Cofnij'],
+  'İleri al': ['Redo', 'Ponów'],
+  'Son değişikliği geri al (Ctrl+Z)': ['Undo the last change (Ctrl+Z)', 'Cofnij ostatnią zmianę (Ctrl+Z)'],
+  'Geri alınanı yeniden yap (Ctrl+Y)': ['Redo what was undone (Ctrl+Y)', 'Ponów cofniętą zmianę (Ctrl+Y)'],
   'Çözüm yolu': ['Way of solving', 'Sposób rozwiązania'],
   'Çöz': ['Solve', 'Rozwiąż'],
   'Sohbet': ['Chat', 'Czat'],
@@ -353,7 +357,6 @@ export const WORDS = {
   // ---- with no AI: the app reads the photos itself ----
   '1 · Fotoğraf ekle': ['1 · Add photos', '1 · Dodaj zdjęcia'],
   '2 · Küpü kur': ['2 · Build the cube', '2 · Zbuduj kostkę'],
-  '3 · Çöz': ['3 · Solve', '3 · Rozwiąż'],
   'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.': [
     'The photos are waiting below: remove the extra ones with ×.',
     'Zdjęcia czekają poniżej: usuń nadmiarowe przyciskiem ×.'],
@@ -363,15 +366,15 @@ export const WORDS = {
   'Bu fotoğraflardaki küp renkli, ayna küp değil: düz küp olarak kuruyorum.': [
     'The cube in these photos is coloured, not a mirror cube: I am building it as a plain cube.',
     'Kostka na tych zdjęciach jest kolorowa, to nie kostka lustrzana: buduję ją jako zwykłą kostkę.'],
-  'Hazırsan alttaki menüden bir çözme yolu seç.': [
-    'When you are ready, pick a way to solve from the menu below.',
-    'Gdy będziesz gotów, wybierz sposób układania z menu poniżej.'],
-  '3D küp elindekiyle aynı görünüyorsa alttaki menüden bir çözme yolu seç.': [
-    'If the 3D cube looks like the one in your hand, pick a way to solve from the menu below.',
-    'Jeśli kostka 3D wygląda jak ta w twojej dłoni, wybierz sposób układania z menu poniżej.'],
-  'Doğruysa alttaki menüden bir çözme yolu seç.': [
-    'If it is right, pick a way to solve from the menu below.',
-    'Jeśli się zgadza, wybierz sposób układania z menu poniżej.'],
+  'Hazırsan küpün altındaki «Çöz» düğmesine bas.': [
+    'When you are ready, press «Solve» under the cube.',
+    'Gdy będziesz gotów, naciśnij «Rozwiąż» pod kostką.'],
+  '3D küp elindekiyle aynı görünüyorsa küpün altındaki «Çöz» düğmesine bas.': [
+    'If the 3D cube looks like the one in your hand, press «Solve» under the cube.',
+    'Jeśli kostka 3D wygląda jak ta w twojej dłoni, naciśnij «Rozwiąż» pod kostką.'],
+  'Doğruysa küpün altındaki «Çöz» düğmesine bas.': [
+    'If it is right, press «Solve» under the cube.',
+    'Jeśli się zgadza, naciśnij «Rozwiąż» pod kostką.'],
   'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.': [
     'The photos are waiting below: add the missing faces.',
     'Zdjęcia czekają poniżej: dodaj brakujące ściany.'],
@@ -439,12 +442,12 @@ export const WORDS = {
     'If you like, choose each photo’s face from the list under it: the 3D cube is then built held that way. If you do not, I find where the faces go from the pieces.',
     'Jeśli chcesz, wybierz ścianę każdego zdjęcia z listy pod nim: kostka 3D zostanie zbudowana w tym ułożeniu. Jeśli nie, położenie ścian ustalę z elementów.'],
   '2 · «Küpü kur»a bas.': ['2 · Press «Build the cube».', '2 · Naciśnij «Zbuduj kostkę».'],
-  '3 · Küp ekrana gelince alttaki menüden bir çözme yolu seç; adımlar solda tek tek oynar.': [
-    '3 · When the cube is on the screen, choose a way of solving from the menu below; the steps play one by one on the left.',
-    '3 · Gdy kostka pojawi się na ekranie, wybierz z menu poniżej sposób ułożenia; kroki odtwarzają się po kolei po lewej.'],
-  'Burada yazı yazılmaz: yapılacak işi alttaki menüden seçersin. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.': [
-    'There is no writing here: you choose what to do from the menu below. You can also turn the layers with the mouse: drag on the cube.',
-    'Tutaj się nie pisze: to, co ma być zrobione, wybierasz z menu poniżej. Warstwy możesz też obracać myszą: przeciągnij po kostce.'],
+  '3 · Küp ekrana gelince küpün altındaki «Çöz» düğmesine bas (yanındaki listeden çözme yolunu seçebilirsin); adımlar solda tek tek oynar.': [
+    '3 · When the cube is on the screen, press «Solve» under the cube (the list beside it chooses the way of solving); the steps play one by one on the left.',
+    '3 · Gdy kostka pojawi się na ekranie, naciśnij «Rozwiąż» pod kostką (lista obok wybiera sposób ułożenia); kroki odtwarzają się po kolei po lewej.'],
+  'Burada yazı yazılmaz: fotoğrafları ekler, küpü kurarsın. Karıştır, Sıfırla, Geri al ve İleri al küpün altında. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.': [
+    'There is no writing here: you add the photos and build the cube. Scramble, Reset, Undo and Redo are under the cube. You can also turn the layers with the mouse: drag on the cube.',
+    'Tutaj się nie pisze: dodajesz zdjęcia i budujesz kostkę. Pomieszaj, Resetuj, Cofnij i Ponów są pod kostką. Warstwy możesz też obracać myszą: przeciągnij po kostce.'],
 
   // ---- settings ----
   'Kapalı': ['Off', 'Wyłączone'],
@@ -470,12 +473,12 @@ export const WORDS = {
   'çevrimdışı': ['offline', 'offline'],
   'Çevrimdışı mod — yapay zekâ aracı olmadan, yalnızca kodla çalış': ['Offline mode — work by code alone, with no AI tool', 'Tryb offline — praca samym kodem, bez narzędzia AI'],
   'Çevrimdışı menü': ['Offline menu', 'Menu offline'],
-  'Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir, yapılacak iş alttaki menüden seçilir.': [
-    'Offline mode is on: only photos go into the chat, and what to do is chosen from the menu below.',
-    'Tryb offline jest włączony: do czatu dodaje się tylko zdjęcia, a to, co ma być zrobione, wybiera się z menu poniżej.'],
-  'Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde seçilecek bir menü durur: küpü kur, çözme yolları, desenler, karıştır, sıfırla.': [
-    'In offline mode no AI is called and the app’s own code does everything: it measures plain cubes (2x2–12x12) and the mirror cube from six photos. Only photos go into the chat; in place of the text box there is a menu to choose from: build the cube, the ways of solving, patterns, scramble, reset.',
-    'W trybie offline AI nie jest wywoływane, wszystko robi kod aplikacji: zwykłe kostki (2x2–12x12) i kostkę lustrzaną mierzy z sześciu zdjęć. Do czatu dodaje się tylko zdjęcia; w miejscu pola tekstowego jest menu do wyboru: zbuduj kostkę, sposoby układania, wzory, pomieszaj, resetuj.'],
+  'Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir ve küp buradan kurulur; çözmek için küpün altındaki «Çöz» düğmesine bas.': [
+    'Offline mode is on: only photos go into the chat and the cube is built here; to solve it, press «Solve» under the cube.',
+    'Tryb offline jest włączony: do czatu dodaje się tylko zdjęcia i tu buduje się kostkę; aby ją ułożyć, naciśnij «Rozwiąż» pod kostką.'],
+  'Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.': [
+    'In offline mode no AI is called and the app’s own code does everything: it measures plain cubes (2x2–12x12) and the mirror cube from six photos. Only photos go into the chat; in place of the text box there are buttons to add photos and build the cube. The ways of solving, patterns, scramble, reset, undo and redo are under the cube.',
+    'W trybie offline AI nie jest wywoływane, wszystko robi kod aplikacji: zwykłe kostki (2x2–12x12) i kostkę lustrzaną mierzy z sześciu zdjęć. Do czatu dodaje się tylko zdjęcia; w miejscu pola tekstowego są przyciski do dodawania zdjęć i budowania kostki. Sposoby układania, wzory, pomieszaj, resetuj, cofnij i ponów są pod kostką.'],
   'Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.': [
     'No AI tool was found on this computer. Install Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity or Cursor Agent, then press «Search again».',
     'Na tym komputerze nie znaleziono narzędzia AI. Zainstaluj Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity albo Cursor Agent, a potem naciśnij «Szukaj ponownie».'],
