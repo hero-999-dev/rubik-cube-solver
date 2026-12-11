@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { Twisty, TWISTY, stepOf } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
-const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, kilominx: 20 };
-const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, kilominx: 60 };
+const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, kilominx: 20, square1: 18 };
+const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, kilominx: 60, square1: 24 };
 // Pieces one face turn carries (Megaminx: centre, five edges, five corners).
 const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
-const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
 
 for (const name of Object.keys(TWISTY)) {
   test(name + ': pieces, turns and their undoing', () => {
@@ -20,15 +19,16 @@ for (const name of Object.keys(TWISTY)) {
       assert.ok(p.affected(move).length > 0, m);
       p.applyParsed(move);
       assert.equal(p.isSolved(), false, m);
-      const back = move.turn + SUFFIX[stepOf(-move.step, p.built.turns[move.turn].order)];
+      const back = p.moveText(move.turn, stepOf(-move.step, p.built.turns[move.turn].order));
       assert.equal(p.apply(back).isSolved(), true, m);
       assert.notEqual(p.describe(m), m);
     }
     assert.throws(() => p.parse('Q'));
+    assert.throws(() => p.parse('(1,2'));
     if (TURNED[name]) for (const m of p.moves()) assert.equal(p.affected(p.parse(m)).filter((c) => c.faces.some((f) => f.color)).length, TURNED[name], m);
     // A full circle of any turn changes nothing.
     for (const [key, t] of Object.entries(p.built.turns)) {
-      const one = key + (t.steps.includes(1) ? '' : '2');
+      const one = p.moveText(key, t.steps.includes(1) ? 1 : 2);
       const before = p.state.join();
       for (let i = 0; i < (t.steps.includes(1) ? t.order : 2); i++) p.apply(one);
       assert.equal(p.state.join(), before, key);
@@ -46,7 +46,7 @@ for (const name of Object.keys(TWISTY)) {
       assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
       longest = Math.max(longest, r.moves.length);
     }
-    assert.ok(longest > 0 && longest < (TWISTY[name].big ? 700 : 40), String(longest));
+    assert.ok(longest > 0 && longest < (TWISTY[name].big ? 700 : TWISTY[name].square1 ? 90 : 40), String(longest));
   });
 }
 
@@ -89,4 +89,31 @@ test('Kilominx keeps one corner still while it solves', () => {
   const r = solveAny({ twisty: 'kilominx', state: p.state });
   assert.equal(r.ok, true);
   assert.equal(r.moves.some((m) => /^(D|DBL|DL)(2|'|2')?$/.test(m)), false);
+});
+
+test('Square-1: «/» only where no piece is cut; (x,y) turns both layers as one move', () => {
+  const p = new Twisty('square1');
+  assert.equal(p.allowed(p.parse('/')), true);
+  p.apply('(1,0)');
+  assert.equal(p.allowed(p.parse('/')), false);
+  assert.throws(() => p.apply('/'), /Blocked/);
+  p.reset().apply('(-1,0) /');
+  assert.equal(p.isSolved(), false);
+  assert.equal(p.apply('/ (1,0)').isSolved(), true);
+  assert.equal(p.parse('(3,2)').parts.length, 2);
+  assert.equal(p.apply('(3,2) (-3,-2)').isSolved(), true);
+  assert.equal(p.describe('/').includes('180'), true);
+  for (const m of p.scramble()) assert.ok(m === '/' || /^\(-?\d+,-?\d+\)$/.test(m), m);
+});
+
+test('Square-1: a scramble that ends in the wrong parity is still solved', () => {
+  // reached cube shape the odd way: the cube-shape moves alone could not finish it
+  const scramble = '(0,4) / (6,-1) / (6,6) / (-3,6) / (6,6) / (3,1) / (-3,3) / (2,0) / (3,-3) / (6,6) / (6,6) / (-3,3) /';
+  for (let i = 0; i < 25; i++) {
+    const p = new Twisty('square1');
+    p.apply(i ? p.scramble().join(' ') : scramble);
+    const r = solveAny({ twisty: 'square1', state: p.state });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
+  }
 });

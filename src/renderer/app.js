@@ -6,6 +6,8 @@ import { rotateFace, isValid } from '../core/validate.js';
 import { PATTERNS } from '../core/patterns.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
+import { photoModel, canRead } from '../core/layout.js';
+import { readShot, fromReads, readPhotos } from '../core/shots.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
@@ -248,6 +250,12 @@ function buildTurnButtons() {
     b.addEventListener('click', act);
     return b;
   };
+  if (cube.twisty && cube.def.square1) {
+    // Square-1: the top, the bottom (30° and 90° either way) and «/».
+    $('turns').replaceChildren(...[['(1,0)', '(-1,0)', '(3,0)', '(-3,0)'], ['(0,1)', '(0,-1)', '(0,3)', '(0,-3)'], ['/']]
+      .map((texts) => column(texts.map((text) => button(text, () => { closeSolution(); turn(text); })))));
+    return;
+  }
   if (cube.twisty) {
     $('turns').replaceChildren(...Object.entries(cube.def.turns).map(([key, def]) => column(
       [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
@@ -558,7 +566,10 @@ function renderTray() {
   const tray = $('tray');
   tray.hidden = pending.length === 0;
   $('off-build').disabled = pending.length === 0;
-  $('off-note').textContent = pending.length ? t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length }) : '';
+  const other = readsOwn();
+  $('off-note').textContent = !pending.length ? ''
+    : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other })
+      : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length });
   tray.replaceChildren(...pending.map((p, i) => {
     const item = document.createElement('div');
     item.className = 'item';
@@ -603,7 +614,7 @@ function renderTray() {
       p.face = face.value;
       renderTray();
     });
-    item.append(img, x, look, turnIt, face);
+    item.append(img, x, look, turnIt, ...(other ? [] : [face]));
     return item;
   }));
 }
@@ -984,6 +995,118 @@ function readGrid(photos, faces, n, doubt = []) {
   return [box, again];
 }
 
+// ---------- other puzzles from photos ----------
+
+// How many photos the puzzle on screen is read from when it is not a plain or mirror cube (one per
+// face), or 0.
+function readsOwn() {
+  return canRead(puzzle) ? photoModel(puzzle).planes.length : 0;
+}
+
+// A puzzle that is not a plain cube, read by the app from one photo of each face (core/shots.js).
+// quiet: an AI will be asked when this fails. True when the puzzle was built.
+async function puzzleFromPhotos(photos, quiet) {
+  const kind = puzzle;
+  busy = true;
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const fail = (text) => { note(quiet ? t('Fotoğrafları ölçerek okuyamadım; yapay zekâya soruyorum.') : text); return false; };
+  const name = (i) => t('{n}. fotoğraf', { n: i + 1 });
+  const how = ' ' + t('Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.');
+  try {
+    const model = photoModel(kind);
+    const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how;
+    let r;
+    if (kind === 'square1') {
+      // A Square-1 in any shape: its shape is found from the photos together.
+      const images = [];
+      for (let i = 0; i < photos.length; i++) {
+        label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+        await drawn();
+        images.push(await pixels(photos[i].blob));
+      }
+      label.textContent = t('Şekli aranıyor');
+      await drawn();
+      r = readPhotos(kind, images, { upright: true });
+      if (!r.ok || r.cost > 2) {
+        await drawn();
+        const free = readPhotos(kind, images);
+        if (free.ok ? !r.ok || free.cost < r.cost : !r.ok && r.error !== 'faces') r = free;
+      }
+      if (!r.ok && r.error === 'faces') return fail(lostNote(r.photos));
+    } else {
+      const reads = [];
+      for (let i = 0; i < photos.length; i++) {
+        label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+        await drawn();
+        reads.push(readShot(await pixels(photos[i].blob), model));
+      }
+      const lost = reads.map((x, i) => (x.ok ? -1 : i)).filter((i) => i >= 0);
+      if (lost.length) return fail(lostNote(lost));
+      label.textContent = t('Parçalar yerleştiriliyor');
+      await drawn();
+      // Upright photos settle faces that look alike turned; photos taken any way are tried after.
+      r = fromReads(model, reads, { upright: true });
+      if (!r.ok || r.cost > 2) {
+        await drawn();
+        const free = fromReads(model, reads);
+        if (free.ok && (!r.ok || free.cost < r.cost)) r = free;
+      }
+    }
+    if (!r.ok) {
+      return fail(r.error === 'kinds'
+        ? t('Fotoğraflardaki yüzler bu bulmacanın yüzlerine uymuyor: her yüzden bir fotoğraf olmalı.') + how
+        : t('Renkleri okudum ama parçalar gerçek bir bulmaca vermiyor: birkaç kare yanlış okunmuş olmalı.') + how);
+    }
+    // A reading with many stickers that fit no piece is no reading.
+    if (r.wrong.length > Math.max(3, model.planes.reduce((n, pl) => n + pl.slots.length, 0) / 8)) {
+      return fail(t('Renkleri okudum ama parçalar gerçek bir bulmaca vermiyor: birkaç kare yanlış okunmuş olmalı.') + how);
+    }
+    const fitting = [r.state, ...r.others];
+    const put = (state) => {
+      setPuzzle(kind);
+      model.load(cube, state);
+      view.sync();
+      view.resetCamera();
+    };
+    put(r.state);
+    const lines = [t(fitting.length > 1 ? 'Bulmacayı kurdum ama emin değilim ⚠: fotoğraflar birden çok bulmacaya uyuyor.' : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
+    if (r.wrong.length) {
+      const by = [...new Set(r.wrong.map((w) => w.photo))].sort((a, b) => a - b);
+      lines.push(t('{n} karenin rengi parçalara uymadı ({photos}); onları parçalara göre koydum.', { n: r.wrong.length, photos: by.map(name).join(', ') }));
+    }
+    if (kind === 'void') lines.push(t('Boşluk küpün ortası görünmez: ortaları köşelere ve kenarlara uyacak gibi koydum.'));
+    lines.push(t('3D modeli kendi bulmacanla karşılaştır.') + ' ' + goOn('ready'));
+    if (fitting.length > 1) lines.push(t('3D model bulmacana benzemiyorsa «Öbür okuma»ya bas.'));
+    let now = 0;
+    const other = (el) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('Öbür okuma ({i}/{n})', { i: now + 1, n: fitting.length });
+      button.addEventListener('click', () => {
+        if (busy || puzzle !== kind) return;
+        now = (now + 1) % fitting.length;
+        put(fitting[now]);
+        other(note(t('Fotoğraflara uyan {n} okumadan {i}. okuma duruyor.', { i: now + 1, n: fitting.length })));
+      });
+      el.append(button);
+    };
+    const said = note(lines.join('\n'));
+    if (fitting.length > 1) other(said);
+    return true;
+  } catch (err) {
+    return fail(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+  } finally {
+    wait.remove();
+    busy = false;
+    $('send').disabled = false;
+  }
+}
+
 // The few commands that need no AI are answered at once, written in any of the app's languages.
 const SOLVE_WORDS = [
   /^((bunu|şunu|küpü|onu)\s+)?((?<layers>katman katman|katmanlı|başlangıç yöntemiyle)\s+|(?<short>kısa yoldan|en kısa yoldan)\s+)?(çöz|coz)$/,
@@ -1033,8 +1156,15 @@ async function send() {
     const fresh = photos;
     photos = set.map((old) => fresh.find((p) => p.face === old.face) || old);
   }
+  // A puzzle other than a cube is read from as many photos as it has faces.
+  const own = readsOwn();
+  if (own && photos.length && photos.length !== own && !(await hasAi())) {
+    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bu bulmaca için her yüzden bir fotoğraf, {need} fotoğraf birlikte gerekli. Şimdi {n} fotoğraf var.', { need: own, n: photos.length })
+      + '\n' + t(photos.length > own ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+    return;
+  }
   // With no AI only six photos together can be read: others stay in the tray to be made six.
-  if (photos.length && photos.length !== 6 && !(await hasAi())) {
+  if (!own && photos.length && photos.length !== 6 && !(await hasAi())) {
     note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.', { n: photos.length })
       + '\n' + t(photos.length > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
     return;
@@ -1046,12 +1176,19 @@ async function send() {
   addMessage('user', text, sent.map((p) => p.url));
   if (photos.length) lastPhotos = photos;
 
+  if (own && photos.length === own) {
+    const ai = await hasAi();
+    if (await puzzleFromPhotos(photos, ai)) {
+      if (!text) return;
+      photos = [];
+    } else if (!ai) return;
+  }
   const plain = photos.length === 6 && cube.kind === 'mirror' && await plainPhotos(photos);
   if (plain) note(t('Bu fotoğraflardaki küp renkli, ayna küp değil: düz küp olarak kuruyorum.'));
   if (photos.length === 6 && cube.kind === 'mirror' && !plain) {
     if (!(await mirrorFromPhotos(photos)) || !text) return;
     photos = [];
-  } else if (photos.length === 6 && (cube.kind === 'nxn' || plain || !(await hasAi()))) {
+  } else if (!own && photos.length === 6 && (cube.kind === 'nxn' || plain || !(await hasAi()))) {
     // Six photos of a plain cube are read by the app first. What it cannot read goes to the AI, if there is one.
     const ai = await hasAi();
     const got = await cubeFromPhotos(photos, ai);

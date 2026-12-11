@@ -1,0 +1,862 @@
+// Reads a puzzle that is not a plain cube from photos, one photo straight at each of its faces
+// (layout.js says what each face holds). Pure: takes pixels, knows nothing about files or the DOM.
+//
+// 1. In each photo the stickers are found whatever their shape (stickers.js, findBlobs), and the
+//    face's own pattern is laid over them: the turn, size and place that put most of its stickers
+//    on stickers found. The colour of every sticker of the pattern is then measured.
+// 2. The colours of all photos are shared out among the puzzle's colours, each colour taking as
+//    many stickers as the puzzle has of it.
+// 3. Which face each photo shows, and turned which way, is the one way of laying all the photos on
+//    the puzzle under which every place shows the colours of some piece; then each piece is given
+//    its place and its rotation (the assignment that leaves fewest colours unexplained).
+// 4. The puzzle is turned as a whole so that the pieces that never leave home are at home.
+
+import { findBlobs } from './stickers.js';
+import { photoModel, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
+
+// The colours of the 3D view, as the photos are first compared with.
+const PAINT = {
+  W: [0xf4, 0xf4, 0xf4], Y: [0xff, 0xd4, 0x00], R: [0xc8, 0x10, 0x2e], O: [0xff, 0x6a, 0x00], G: [0x00, 0xa6, 0x51], B: [0x00, 0x51, 0xba],
+  P: [0x8e, 0x44, 0xad], K: [0xff, 0x8f, 0xc7], C: [0x35, 0xc8, 0xe0], L: [0x9b, 0xd1, 0x3a], E: [0xa9, 0xae, 0xb6], N: [0xf1, 0xdc, 0xaa],
+};
+const NEAR = 0.3;   // a sticker found within this share of the step to the next sticker of the pattern is that sticker
+const SIZE = [0.4, 2.5]; // and its area is within these times the pattern's
+const SAMPLE = 0.6; // the colour is measured on this share of the sticker, round its middle
+const BEAM = 120;   // ways of laying the photos kept at each step
+
+// ---------- 1. the pattern of a face over a photo ----------
+
+// The similarity m → a·m + t (a, m, t as complex numbers) that best takes points ms to points bs.
+function similarity(ms, bs) {
+  const n = ms.length;
+  let mx = 0, my = 0, bx = 0, by = 0;
+  for (let i = 0; i < n; i++) { mx += ms[i][0] / n; my += ms[i][1] / n; bx += bs[i][0] / n; by += bs[i][1] / n; }
+  let re = 0, im = 0, den = 0;
+  for (let i = 0; i < n; i++) {
+    const px = ms[i][0] - mx, py = ms[i][1] - my, qx = bs[i][0] - bx, qy = bs[i][1] - by;
+    re += px * qx + py * qy; im += px * qy - py * qx; den += px * px + py * py;
+  }
+  const ar = re / den, ai = im / den;
+  return [ar, -ai, ai, ar, bx - (ar * mx - ai * my), by - (ai * mx + ar * my)];
+}
+
+// The affine map that best takes ms to bs, as [a, b, c, d, tx, ty]: x' = a x + b y + tx, y' = c x + d y + ty.
+function affine(ms, bs) {
+  if (ms.length < 4) return similarity(ms, bs);
+  const n = ms.length;
+  let mx = 0, my = 0, bx = 0, by = 0;
+  for (let i = 0; i < n; i++) { mx += ms[i][0] / n; my += ms[i][1] / n; bx += bs[i][0] / n; by += bs[i][1] / n; }
+  let sxx = 0, sxy = 0, syy = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+  for (let i = 0; i < n; i++) {
+    const px = ms[i][0] - mx, py = ms[i][1] - my, qx = bs[i][0] - bx, qy = bs[i][1] - by;
+    sxx += px * px; sxy += px * py; syy += py * py; ux += qx * px; uy += qx * py; vx += qy * px; vy += qy * py;
+  }
+  const det = sxx * syy - sxy * sxy;
+  if (Math.abs(det) < 1e-9 * (sxx * syy + 1e-12)) return similarity(ms, bs);
+  const a = (ux * syy - uy * sxy) / det, b = (uy * sxx - ux * sxy) / det;
+  const c = (vx * syy - vy * sxy) / det, d = (vy * sxx - vx * sxy) / det;
+  return [a, b, c, d, bx - a * mx - b * my, by - c * mx - d * my];
+}
+const place = (map, [x, y]) => [map[0] * x + map[1] * y + map[4], map[2] * x + map[3] * y + map[5]];
+const scaleOf = (map) => Math.sqrt(Math.abs(map[0] * map[3] - map[1] * map[2]));
+
+// The stickers found that the pattern under `map` lands on: per slot, a blob index or −1.
+function landing(map, slots, blobs, step) {
+  const s2 = scaleOf(map) ** 2;
+  return slots.map((slot, k) => {
+    const [x, y] = place(map, slot.xy);
+    const reach = NEAR * Math.sqrt(s2) * step[k];
+    let best = -1, bestD = reach;
+    for (let i = 0; i < blobs.length; i++) {
+      const b = blobs[i], d = Math.hypot(b.x - x, b.y - y);
+      if (d >= bestD) continue;
+      const ratio = b.area / (s2 * slot.area);
+      if (ratio < SIZE[0] || ratio > SIZE[1]) continue;
+      best = i; bestD = d;
+    }
+    return best;
+  });
+}
+
+// Lays a face's pattern (slots of a plane) over the stickers found in a photo.
+// Returns { hits, map } or null.
+export function layPattern(blobs, slots) {
+  if (blobs.length < 2 || slots.length < 2) return null;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const step = slots.map((s, i) => Math.min(...slots.map((o, j) => (i === j ? Infinity : dist(s.xy, o.xy)))));
+  const pairs = [];
+  slots.forEach((s, i) => slots.map((o, j) => [j, dist(s.xy, o.xy)]).filter(([j]) => j !== i)
+    .sort((a, b) => a[1] - b[1]).slice(0, 3).forEach(([j]) => pairs.push([i, j])));
+  const near = blobs.map((b, i) => blobs.map((o, j) => [j, Math.hypot(o.x - b.x, o.y - b.y)]).filter(([j]) => j !== i)
+    .sort((a, b) => a[1] - b[1]).slice(0, 6).map(([j]) => j));
+  let best = null;
+  for (let b1 = 0; b1 < blobs.length; b1++)
+    for (const b2 of near[b1])
+      for (const [k1, k2] of pairs) {
+        const m1 = slots[k1].xy, m2 = slots[k2].xy, p = blobs[b1], q = blobs[b2];
+        const mx = m2[0] - m1[0], my = m2[1] - m1[1], bx = q.x - p.x, by = q.y - p.y;
+        const den = mx * mx + my * my;
+        const ar = (bx * mx + by * my) / den, ai = (by * mx - bx * my) / den;
+        const s2 = ar * ar + ai * ai;
+        const r1 = p.area / (s2 * slots[k1].area), r2 = q.area / (s2 * slots[k2].area);
+        if (r1 < SIZE[0] || r1 > SIZE[1] || r2 < SIZE[0] || r2 > SIZE[1]) continue;
+        const map = [ar, -ai, ai, ar, p.x - (ar * m1[0] - ai * m1[1]), p.y - (ai * m1[0] + ar * m1[1])];
+        const hits = landing(map, slots, blobs, step);
+        const count = hits.filter((h) => h >= 0).length;
+        if (!best || count > best.count) best = { count, map, hits };
+      }
+  if (!best || best.count < 2) return null;
+  // Refined on all it lands on: first as it is, then bent to the photo's slant.
+  let { map, hits } = best;
+  for (const bend of [similarity, affine]) {
+    const ms = [], bs = [];
+    hits.forEach((h, k) => { if (h >= 0) { ms.push(slots[k].xy); bs.push([blobs[h].x, blobs[h].y]); } });
+    if (ms.length < 3) break;
+    const next = bend(ms, bs);
+    const again = landing(next, slots, blobs, step);
+    if (again.filter((h) => h >= 0).length >= ms.length) { map = next; hits = again; }
+  }
+  // How far off the stickers found lie, on average, as a share of the step between stickers.
+  const s1 = scaleOf(map);
+  let err = 0, n = 0;
+  hits.forEach((h, k) => {
+    if (h < 0) return;
+    const [x, y] = place(map, slots[k].xy);
+    err += Math.hypot(blobs[h].x - x, blobs[h].y - y) / (s1 * step[k]);
+    n++;
+  });
+  return { map, hits, count: n, err: n ? err / n : 0 };
+}
+
+// The colour of a slot under `map`: the middle value of red, green and blue over the inner part
+// of the sticker. Null when most of it lies outside the picture.
+function colourAt(seen, slot, map, share = SAMPLE) {
+  const { rgb, w, h } = seen;
+  const poly = slot.poly.map(([x, y]) => [slot.xy[0] + (x - slot.xy[0]) * share, slot.xy[1] + (y - slot.xy[1]) * share]);
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const inside = (x, y) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const R = [], G = [], B = [];
+  let tried = 0;
+  const N = 14;
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      const mx = x0 + ((x1 - x0) * i) / N, my = y0 + ((y1 - y0) * j) / N;
+      if (!inside(mx, my)) continue;
+      tried++;
+      const [px, py] = place(map, [mx, my]);
+      const x = Math.round(px), y = Math.round(py);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const o = (y * w + x) * 3;
+      R.push(rgb[o]); G.push(rgb[o + 1]); B.push(rgb[o + 2]);
+    }
+  if (!tried || R.length < tried * 0.6) return null;
+  const mid = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  return [mid(R), mid(G), mid(B)];
+}
+
+// One photo: which kind of face it shows (a class of the model) and the colour of each slot.
+// Returns { ok, cls, count, colors: per slot of the class's ref plane (null where unseen) }.
+export function readShot(image, model) {
+  return readSeen(findBlobs(image), model);
+}
+// The same from the stickers found in the photo (findBlobs).
+// only: the classes the photo may show (all when not given). turn: the angles the photo may lie at
+// against the class's pattern (a side taken top up: the angles of its spots on that side); a pattern
+// that looks much the same turned is then laid the nearest of those ways.
+export function readSeen(seen, model, only = null, turn = null) {
+  let best = null;
+  model.classes.forEach((c, ci) => {
+    if (only && !only.includes(ci)) return;
+    const slots = model.planes[c.ref].slots;
+    let laid = layPattern(seen.blobs, slots);
+    if (!laid) return;
+    const at = Math.atan2(laid.map[2], laid.map[0]);
+    const want = turn == null || !turn.length ? null : turn.reduce((a, b) => (Math.abs(angleOff(at, b)) < Math.abs(angleOff(at, a)) ? b : a));
+    if (want != null && Math.abs(angleOff(at, want)) > 0.6) {
+      const back = turnTo(laid, slots, seen.blobs, want);
+      if (back.count >= laid.count - 1) laid = back;
+    }
+    const share = laid.count / slots.length;
+    if (!best || share > best.share + 1e-9 || (Math.abs(share - best.share) < 1e-9 && laid.count > best.count)) best = { ...laid, share, cls: ci };
+  });
+  if (!best || best.share < 0.5) return { ok: false, blobs: seen.blobs.length };
+  const slots = model.planes[model.classes[best.cls].ref].slots;
+  return { ok: true, cls: best.cls, count: best.count, share: best.share, map: best.map, colors: slots.map((s) => colourAt(seen, s, best.map)), seen };
+}
+
+// ---------- 2. colours ----------
+
+function lab([r, g, b]) {
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const R = lin(r), G = lin(g), B = lin(b);
+  const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+}
+const apart = (p, q) => Math.hypot(0.6 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]);
+
+// The cheapest way to give each row a different column (rows ≤ columns): column per row.
+export function assign(cost) {
+  const n = cost.length, m = cost[0].length;
+  const u = new Float64Array(n + 1), v = new Float64Array(m + 1), p = new Int32Array(m + 1), way = new Int32Array(m + 1);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Float64Array(m + 1).fill(Infinity), used = new Uint8Array(m + 1);
+    do {
+      used[j0] = 1;
+      const i0 = p[j0];
+      let delta = Infinity, j1 = 0;
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue;
+        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= m; j++) {
+        if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const out = new Array(n).fill(-1);
+  for (let j = 1; j <= m; j++) if (p[j]) out[p[j] - 1] = j - 1;
+  return out;
+}
+
+// Shares the colours seen out among the puzzle's colours, each taking `counts` of them.
+// Returns per seen colour { letter, cost: letter → how far worse that letter fits }. photo: per
+// seen colour the photo it came from, so that each photo's light is matched on its own.
+export function shareColours(seen, counts, photo = null) {
+  const letters = Object.keys(counts);
+  // The light of the photos: the bright stickers are taken as about as bright as the paint.
+  const tops = seen.map((c) => Math.max(...c)).sort((a, b) => a - b);
+  const gain = Math.min(2.5, Math.max(0.7, 235 / Math.max(1, tops[Math.floor(tops.length * 0.9)])));
+  const light = new Map();
+  const shine = (i) => gain * (photo ? light.get(photo[i]) ?? 1 : 1);
+  let pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * shine(i)))));
+  let centres = letters.map((l) => lab(PAINT[l] || [128, 128, 128]));
+  // Capacities scaled when not every sticker was seen.
+  const total = letters.reduce((s, l) => s + counts[l], 0);
+  const columns = [];
+  letters.forEach((l, li) => { for (let k = 0; k < Math.ceil((counts[l] * seen.length) / total) + 1; k++) columns.push(li); });
+  let pick = null;
+  for (let round = 0; round < 8; round++) {
+    const cost = pts.map((p) => columns.map((li) => apart(p, centres[li]) ** 2));
+    const got = assign(cost).map((j) => columns[j]);
+    const settled = pick && got.every((v, i) => v === pick[i]);
+    pick = got;
+    if (photo && round < 4) {
+      // Each photo's light: how much brighter its stickers are than the colours they were given.
+      const ratios = new Map();
+      seen.forEach((c, i) => {
+        const want = centres[pick[i]][0], have = lab(c.map((v) => Math.min(255, v * gain)))[0];
+        if (have > 8) { if (!ratios.has(photo[i])) ratios.set(photo[i], []); ratios.get(photo[i]).push(want / have); }
+      });
+      let moved = false;
+      for (const [ph, rs] of ratios) {
+        rs.sort((a, b) => a - b);
+        const k = Math.min(1.4, Math.max(0.7, rs[rs.length >> 1]));
+        if (Math.abs(k - (light.get(ph) ?? 1)) > 0.01) moved = true;
+        light.set(ph, k);
+      }
+      if (moved) pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * shine(i)))));
+    }
+    if (settled && round >= 4) break;
+    centres = letters.map((l, li) => {
+      const mine = pts.filter((_, i) => pick[i] === li);
+      return mine.length ? [0, 1, 2].map((k) => mine.reduce((s, p) => s + p[k], 0) / mine.length) : centres[li];
+    });
+  }
+  const spread = Math.max(6, pts.map((p, i) => apart(p, centres[pick[i]])).sort((a, b) => a - b)[Math.floor(pts.length / 2)]);
+  return pts.map((p, i) => {
+    const own = apart(p, centres[pick[i]]);
+    const cost = {};
+    letters.forEach((l, li) => { cost[l] = li === pick[i] ? 0 : Math.min(3, Math.max(0.4, (apart(p, centres[li]) - own) / spread + 0.4)); });
+    return { letter: letters[pick[i]], cost };
+  });
+}
+
+// ---------- 3. which face each photo shows, and the pieces ----------
+
+// shots: per photo { cls, colors: per slot of the ref plane, each { letter, cost } or null }.
+// Returns the cheapest ways, each { cost, spots: per photo its spot }.
+const TAU = 2 * Math.PI;
+function layPhotos(model, shots) {
+  const { planes, places, classes } = model;
+  const base = [];
+  let total = 0;
+  for (const pl of planes) { base.push(total); total += pl.slots.length; }
+  const slotPlace = new Int32Array(total);
+  planes.forEach((pl, pi) => pl.slots.forEach((s, si) => { slotPlace[base[pi] + si] = s.place; }));
+  const placeSlots = places.map((p) => p.slots.map(([pi, si]) => base[pi] + si));
+  // The cheapest piece for a place, given what is seen at its slots.
+  const placeCost = (seenAt, pi) => {
+    const slots = placeSlots[pi];
+    let least = Infinity;
+    for (const fit of places[pi].fits) {
+      let c = 0;
+      for (let k = 0; k < slots.length && c < least; k++) {
+        const o = seenAt[slots[k]];
+        if (o) c += o.cost[fit.colors[k]];
+      }
+      if (c < least) least = c;
+    }
+    return least;
+  };
+  // The photos with the clearest colours go first; the first is laid in one way of each kind only.
+  const order = shots.map((s, i) => i);
+  let beam = [{ cost: 0, spots: new Array(shots.length).fill(null), seenAt: new Array(total).fill(null), placeCost: new Float64Array(places.length), used: 0, checked: 0, score: 0 }];
+  order.forEach((i, step) => {
+    const shot = shots[i];
+    const c = classes[shot.cls];
+    let spots;
+    if (shot.turn != null) {
+      // Photos taken upright (the puzzle's top up) stand only one way on a side face; on the top and
+      // bottom faces, which way is up is not known.
+      const flat = (sp) => Math.abs(model.planes[sp.plane].n[1]) > 0.9;
+      const off = c.spots.map((sp) => Math.abs(((shot.turn - sp.angle) % TAU + TAU + Math.PI) % TAU - Math.PI));
+      const least = Math.min(...c.spots.map((sp, k) => (flat(sp) ? Infinity : off[k])));
+      spots = c.spots.filter((sp, k) => flat(sp) || off[k] <= least + 0.05);
+    } else spots = step === 0 ? c.spots.filter((s, k) => c.spots.findIndex((o) => o.id === s.id) === k) : c.spots;
+    const next = [];
+    for (const state of beam)
+      for (const spot of spots) {
+        if (state.used & (1 << spot.plane)) continue;
+        const seenAt = state.seenAt.slice();
+        const touched = new Set();
+        spot.perm.forEach((sk, k) => {
+          const at = base[spot.plane] + sk;
+          seenAt[at] = shot.colors[k];
+          touched.add(slotPlace[at]);
+        });
+        const pc = state.placeCost.slice();
+        let cost = state.cost, checked = state.checked;
+        for (const pi of touched) {
+          const v = placeCost(seenAt, pi);
+          cost += v - pc[pi];
+          pc[pi] = v;
+          // A piece seen on two photos that agree is a sign the photos were laid side by side right.
+          const n = placeSlots[pi].reduce((k, at) => k + (seenAt[at] ? 1 : 0), 0);
+          const was = placeSlots[pi].reduce((k, at) => k + (state.seenAt[at] ? 1 : 0), 0);
+          if (n >= 2 && was < 2) checked++;
+        }
+        const spotsNow = state.spots.slice();
+        spotsNow[i] = spot;
+        next.push({ cost, spots: spotsNow, seenAt, placeCost: pc, used: state.used | (1 << spot.plane), checked, score: cost - 0.05 * checked });
+      }
+    next.sort((a, b) => a.score - b.score);
+    beam = next.slice(0, BEAM);
+  });
+  return { beam, base, placeSlots };
+}
+
+// The pieces for the colours a way of laying the photos gives: per piece its rotation index.
+function placePieces(model, seenAt, placeSlots, extra) {
+  const { places, parts } = model;
+  const rs = parts.map(() => 0);
+  // Places that can hold the same pieces are settled together.
+  const groups = [];
+  places.forEach((p, pi) => {
+    const pieces = new Set(p.fits.map((f) => f.piece));
+    const g = groups.find((x) => [...pieces].some((j) => x.pieces.has(j)));
+    if (g) { g.places.push(pi); for (const j of pieces) g.pieces.add(j); } else groups.push({ places: [pi], pieces });
+  });
+  let cost = 0;
+  const wrong = [];
+  for (const g of groups) {
+    const pieces = [...g.pieces];
+    const best = g.places.map((pi) => {
+      const slots = placeSlots[pi];
+      const byPiece = new Map();
+      for (const fit of places[pi].fits) {
+        let c = extra ? extra(pi, fit) : 0;
+        slots.forEach((at, k) => { const o = seenAt[at]; if (o) c += o.cost[fit.colors[k]]; });
+        const was = byPiece.get(fit.piece);
+        if (!was || c < was.c) byPiece.set(fit.piece, { c, fit });
+      }
+      return byPiece;
+    });
+    const matrix = best.map((byPiece) => pieces.map((j) => (byPiece.has(j) ? byPiece.get(j).c : 1e6)));
+    const pick = assign(matrix);
+    g.places.forEach((pi, k) => {
+      const { c, fit } = best[k].get(pieces[pick[k]]);
+      cost += c;
+      rs[fit.piece] = fit.r;
+      placeSlots[pi].forEach((at, s) => { const o = seenAt[at]; if (o && o.letter !== fit.colors[s]) wrong.push(at); });
+    });
+  }
+  return { rs, cost, wrong };
+}
+
+// ---------- 4. the whole puzzle turned ----------
+
+const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[2] - b[2]) < 1e-3;
+
+function settle(model, rs) {
+  const { group, mul, parts, still } = model;
+  let best = null;
+  group.forEach((_, h) => {
+    const next = rs.map((r) => mul[h][r]);
+    let off = 0;
+    parts.forEach((p, j) => {
+      if (!still[j]) return;
+      const g = group[next[j]];
+      if (!same(carry(g, p.home), p.home)) off += 2;
+      else if (still[j] === 'still' && !p.faces.every((f) => same(carry(g, f.mid), f.mid))) off += 1;
+    });
+    if (!best || off < best.off) best = { off, rs: next };
+  });
+  return best;
+}
+
+// A void cube's centres cannot be seen: they are put where the corners and edges need them to be
+// (an odd swap of edges means the middle slice has been turned a quarter).
+function voidCentres(model, rs) {
+  const { group, parts } = model;
+  const at = (j) => carry(group[rs[j]], parts[j].home);
+  const parity = (list) => {
+    const index = list.map((j) => list.findIndex((k) => same(parts[k].home, at(j))));
+    let odd = 0;
+    const seen = new Set();
+    for (let i = 0; i < index.length; i++) {
+      if (seen.has(i)) continue;
+      let len = 0;
+      for (let k = i; !seen.has(k); k = index[k]) { seen.add(k); len++; }
+      odd ^= (len - 1) & 1;
+    }
+    return odd;
+  };
+  const corners = parts.map((p, j) => j).filter((j) => parts[j].faces.length === 3);
+  const edges = parts.map((p, j) => j).filter((j) => parts[j].faces.length === 2);
+  const out = rs.slice();
+  const centres = parts.map((p, j) => j).filter((j) => parts[j].centre);
+  const turn = group.findIndex((g) => same([g[0], g[1], g[2]], [1, 0, 0]) && same([g[3], g[4], g[5]], [0, 0, -1]));
+  const swap = parity(corners) !== parity(edges);
+  for (const j of centres) out[j] = swap && parts[j].home[0] === 0 ? turn : 0;
+  return out;
+}
+
+// A super cube's centre shows which way it is turned by a mark (the 3D view draws an arrow). The
+// mark is what differs from the sticker's own colour; where it points is where it runs out thin.
+function markOf(seen, slot, map) {
+  const { rgb, w, h } = seen;
+  const pts = [];
+  const xs = slot.poly.map((p) => p[0]), ys = slot.poly.map((p) => p[1]);
+  const N = 24, cx = slot.xy[0], cy = slot.xy[1];
+  const half = 0.8 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      const mx = cx - half + (2 * half * i) / N, my = cy - half + (2 * half * j) / N;
+      const [px, py] = place(map, [mx, my]);
+      const x = Math.round(px), y = Math.round(py);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const o = (y * w + x) * 3;
+      pts.push({ x: mx - cx, y: my - cy, c: lab([rgb[o], rgb[o + 1], rgb[o + 2]]) });
+    }
+  if (pts.length < 50) return null;
+  const sorted = (k) => pts.map((p) => p.c[k]).sort((a, b) => a - b);
+  const mid = [0, 1, 2].map((k) => sorted(k)[pts.length >> 1]);
+  const marked = pts.filter((p) => apart(p.c, mid) > 25);
+  if (marked.length < pts.length * 0.04 || marked.length > pts.length * 0.6) return null;
+  const mx = marked.reduce((s, p) => s + p.x, 0) / marked.length, my = marked.reduce((s, p) => s + p.y, 0) / marked.length;
+  // The third moment along each way: positive toward the thin end.
+  const skew = (dx, dy) => marked.reduce((s, p) => s + ((p.x - mx) * dx + (p.y - my) * dy) ** 3, 0) / marked.length / half ** 3;
+  return { x: skew(1, 0), y: skew(0, 1) };
+}
+
+// Where a super cube's arrow points on each face of a piece at home, as the 3D view draws it: its
+// sticker turned from facing the viewer (+z) to the face's normal the shortest way.
+function arrowOf(n) {
+  if (n[2] > 0.999) return [0, 1, 0];
+  if (n[2] < -0.999) return [0, 1, 0];
+  const ax = [-n[1], n[0], 0], s = Math.hypot(...ax), c = n[2];
+  const k = ax.map((v) => v / s), v = [0, 1, 0];
+  const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+  const cr = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+  return v.map((x, i) => x * c + cr[i] * s + k[i] * kv * (1 - c));
+}
+
+// ---------- 5. states the puzzle can reach ----------
+
+// Photos of a face are often about as good turned (a Floppy's top, a Dino's faces), and the pieces
+// they give then make a puzzle no turns can make. The group the turns (and turning the whole
+// puzzle) make on the stickers' places is kept as a Schreier–Sims table (Knuth's way), so a state
+// can be tested by sifting it through.
+const reach = new Map();
+export function reachOf(model) {
+  if (reach.has(model.kind)) return reach.get(model.kind);
+  const { parts, group, mul } = model;
+  const key = (v) => v.map((x) => Math.round(x * 100)).join(',');
+  const spots = new Map();
+  parts.forEach((p) => p.faces.forEach((f) => { if (!spots.has(key(f.mid))) spots.set(key(f.mid), spots.size); }));
+  const n = spots.size;
+  // A state as where each sticker's place at home has gone.
+  const permOf = (rs) => {
+    const out = new Int32Array(n).fill(-1);
+    parts.forEach((p, j) => p.faces.forEach((f) => { out[spots.get(key(f.mid))] = spots.get(key(carry(group[rs[j]], f.mid))) ?? -1; }));
+    return out;
+  };
+  let moves = [];
+  const puzzle = model.make();
+  if (puzzle.moves && !puzzle.def?.square1) moves = puzzle.moves();
+  else if (!puzzle.moves) moves = ['U', 'D', 'L', 'R', 'F', 'B', 'M', 'E', 'S'];
+  if (!moves.length) { reach.set(model.kind, () => true); return reach.get(model.kind); }
+  const gens = moves.map((m) => { const q = model.make(); q.apply(m); return permOf(stateOf(model, q)); });
+  // A few whole turns that make all the others.
+  const made = new Set([0]);
+  for (let h = 1; h < group.length && made.size < group.length; h++) {
+    if (made.has(h)) continue;
+    gens.push(permOf(parts.map(() => h)));
+    let grew = true;
+    made.add(h);
+    while (grew) { grew = false; for (const a of [...made]) for (const b of [...made]) { const c = mul[a][b]; if (!made.has(c)) { made.add(c); grew = true; } } }
+  }
+  if (gens.some((g) => g.includes(-1))) { reach.set(model.kind, () => true); return reach.get(model.kind); }
+  const id = Int32Array.from({ length: n }, (_, i) => i);
+  const then = (a, b) => { const c = new Int32Array(n); for (let i = 0; i < n; i++) c[i] = b[a[i]]; return c; };
+  const inv = (a) => { const c = new Int32Array(n); for (let i = 0; i < n; i++) c[a[i]] = i; return c; };
+  const T = Array.from({ length: n }, (_, k) => { const row = new Array(n).fill(null); row[k] = id; return row; });
+  const Ti = Array.from({ length: n }, (_, k) => { const row = new Array(n).fill(null); row[k] = id; return row; });
+  const S = Array.from({ length: n }, () => []);
+  const isId = (p) => p.every((v, i) => v === i);
+  // What is left of p (which fixes the places before k) after sifting it down from level k.
+  const sift = (k, p) => {
+    for (; k < n; k++) {
+      const j = p[k];
+      if (!T[k][j]) return { k, p };
+      if (j !== k) p = then(p, Ti[k][j]);
+    }
+    return { k: n, p };
+  };
+  let work = 0;
+  const A = (k, g) => {
+    S[k].push(g);
+    for (let j = 0; j < n; j++) if (T[k][j]) B(k, then(T[k][j], g));
+  };
+  const B = (k, g) => {
+    if (++work > 4e6) throw new Error('reach');
+    const j = g[k];
+    if (T[k][j]) {
+      const h = then(g, Ti[k][j]);
+      const left = sift(k + 1, h);
+      if (!isId(left.p)) A(left.k, left.p);
+    } else {
+      T[k][j] = g; Ti[k][j] = inv(g);
+      for (const s of S[k]) B(k, then(g, s));
+    }
+  };
+  let test;
+  try {
+    for (const g of gens) { const left = sift(0, g); if (!isId(left.p)) A(left.k, left.p); }
+    test = (rs) => { const p = permOf(rs); return !p.includes(-1) && isId(sift(0, p).p); };
+  } catch {
+    test = () => true;
+  }
+  reach.set(model.kind, test);
+  return test;
+}
+function stateOf(model, puzzle) {
+  if (puzzle.cubies && puzzle.cubies[0] && puzzle.cubies[0].m) return puzzle.cubies.map((c) => model.group.findIndex((g) => g.every((v, i) => v === c.m[i])));
+  return puzzle.state;
+}
+
+// images: one per face, in any order and each turned any way. Returns
+//   { ok: true, state: rotation index per piece, wrong: [{ photo, slot }] stickers whose colour
+//     the pieces placed do not show, faces: per photo the plane it was laid on, cost }
+//   or { ok: false, error: 'count' | 'faces' (with photos: those not read) | 'pieces' }.
+// upright: the photos were taken with the puzzle's top up (see layPhotos), which settles faces
+// that look the same turned (a Floppy's strips, a Dino's faces).
+export function readPhotos(kind, images, { upright = false } = {}) {
+  if (kind === 'square1') return readSquare1(images, { upright });
+  const model = photoModel(kind);
+  if (images.length !== model.planes.length) return { ok: false, error: 'count', need: model.planes.length };
+  const reads = images.map((img) => readShot(img, model));
+  const lost = reads.map((r, i) => (r.ok ? -1 : i)).filter((i) => i >= 0);
+  if (lost.length) return { ok: false, error: 'faces', photos: lost };
+  return fromReads(model, reads, { upright });
+}
+
+// The same from what readShot gave for each photo.
+export function fromReads(model, reads, { upright = false } = {}) {
+  const flat = [];
+  reads.forEach((r, i) => r.colors.forEach((c, k) => { if (c) flat.push({ i, k, c }); }));
+  const named = shareColours(flat.map((f) => f.c), model.counts, flat.map((f) => f.i));
+  const shots = reads.map((r) => ({ cls: r.cls, colors: r.colors.map(() => null), turn: upright ? Math.atan2(r.map[2], r.map[0]) : null }));
+  flat.forEach((f, n) => { shots[f.i].colors[f.k] = named[n]; });
+  // Each kind of face must have as many photos as the puzzle has faces of it.
+  const need = model.classes.map((c) => c.planes.length);
+  const have = model.classes.map((_, ci) => shots.filter((s) => s.cls === ci).length);
+  if (need.some((n, ci) => n !== have[ci])) return { ok: false, error: 'kinds', need, have };
+  const { beam, placeSlots, base } = layPhotos(model, shots);
+  const super_ = model.kind === 'super';
+  const tried = [];
+  beam.sort((a, b) => a.cost - b.cost);
+  const top = beam.filter((w) => w.cost <= beam[0].cost + 1).slice(0, 60);
+  for (const way of top.length >= 12 ? top : beam.slice(0, 12)) {
+    const marks = super_ ? new Map() : null;
+    if (super_)
+      way.spots.forEach((spot, i) => {
+        const r = reads[i];
+        if (!r.seen) return;
+        const ref = model.planes[model.classes[r.cls].ref];
+        ref.slots.forEach((slot, k) => {
+          const at = spot.perm[k];
+          const target = model.planes[spot.plane].slots[at];
+          if (!model.parts[model.places[target.place].piece].centre) return;
+          const m = markOf(r.seen, slot, r.map);
+          if (m) marks.set(target.place, { m, plane: spot.plane, angle: spot.angle });
+        });
+      });
+    const extra = super_ ? (pi, fit) => {
+      const mark = marks.get(pi);
+      if (!mark) return 0;
+      const pl = model.planes[mark.plane];
+      const a = carry(model.group[fit.r], arrowOf(model.parts[fit.piece].faces[0].normal));
+      // The arrow on the face as the photo, laid on the plane by the spot, shows it.
+      const x = a[0] * pl.u[0] + a[1] * pl.u[1] + a[2] * pl.u[2], y = -(a[0] * pl.v[0] + a[1] * pl.v[1] + a[2] * pl.v[2]);
+      const c = Math.cos(-mark.angle), s = Math.sin(-mark.angle);
+      const rx = c * x - s * y, ry = s * x + c * y;
+      const len = Math.hypot(mark.m.x, mark.m.y) || 1;
+      return 0.5 * (1 - (rx * mark.m.x + ry * mark.m.y) / len);
+    } : null;
+    tried.push({ ...placePieces(model, way.seenAt, placeSlots, extra), way });
+  }
+  if (!tried.length) return { ok: false, error: 'pieces' };
+  // The cheapest way the turns can reach with the pieces that never move where they belong;
+  // failing that, the cheapest.
+  tried.sort((a, b) => a.cost - b.cost);
+  const can = reachOf(model);
+  for (const t of tried) t.settled = settle(model, t.rs);
+  const near = tried.filter((t) => t.cost <= tried[0].cost + 1);
+  const best = near.find((t) => t.settled.off === 0 && can(t.rs)) || near.find((t) => t.settled.off === 0) || tried[0];
+  const finish = (t) => (model.kind === 'void' ? voidCentres(model, t.settled.rs) : t.settled.rs);
+  const rs = finish(best);
+  // Other puzzles the photos show just as well (photos of a face that look alike turned): the
+  // user is shown them to choose from.
+  const others = [];
+  const looks = [lookOf(model, rs)];
+  for (const t of near) {
+    if (t === best || t.cost > best.cost + 0.5 || t.settled.off !== 0 || !can(t.rs)) continue;
+    const alt = finish(t);
+    const look = lookOf(model, alt);
+    if (looks.includes(look)) continue;
+    looks.push(look);
+    others.push(alt);
+  }
+  const where = [];
+  best.way.spots.forEach((spot, i) => spot.perm.forEach((sk, k) => { where[base[spot.plane] + sk] = { photo: i, slot: k }; }));
+  // A model with a base (a Square-1 out of cube shape) reads rotations from there.
+  const whole = (st) => (model.base ? st.map((r, j) => model.mul[r][model.base[j]]) : st);
+  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost };
+}
+
+// ---------- 6. a Square-1 in any shape ----------
+//
+// The photos of the top and the bottom show the shape of each layer (which steps hold corners and
+// which edges), but not how far each layer is turned against the middle: the photos of the sides
+// tell that. The few shapes that lay best over the photos are then read in full.
+
+// How well a pattern lies over a photo's stickers under map: those it lands on, less those it
+// misses, the stickers found within it that it does not explain, and how far off it lands.
+function judge(blobs, slots, map, hits, pad = 0.15) {
+  const [a, b, c, d, tx, ty] = map, det = a * d - b * c;
+  const xs = slots.map((sl) => sl.xy[0]), ys = slots.map((sl) => sl.xy[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const room = pad * Math.max(x1 - x0, y1 - y0);
+  const used = new Set(hits.filter((h) => h >= 0));
+  let extra = 0;
+  blobs.forEach((bl, i) => {
+    if (used.has(i)) return;
+    const px = bl.x - tx, py = bl.y - ty;
+    const x = (d * px - b * py) / det, y = (-c * px + a * py) / det;
+    if (x > x0 - room && x < x1 + room && y > y0 - room && y < y1 + room) extra++;
+  });
+  const s1 = scaleOf(map), step = stepsOf(slots);
+  let err = 0, n = 0;
+  hits.forEach((h, k) => {
+    if (h < 0) return;
+    const [x, y] = place(map, slots[k].xy);
+    err += Math.hypot(blobs[h].x - x, blobs[h].y - y) / (s1 * step[k]);
+    n++;
+  });
+  return 2 * n - slots.length - extra - 8 * (n ? err / n : 0);
+}
+const stepsOf = (slots) => slots.map((s, i) => Math.min(...slots.map((o, j) => (i === j ? Infinity : Math.hypot(s.xy[0] - o.xy[0], s.xy[1] - o.xy[1])))));
+
+// The same, the pattern first laid over the photo as best it goes.
+function fitScore(blobs, slots, turn = null, pad = 0.15) {
+  const laid = layPattern(blobs, slots);
+  if (!laid || (turn != null && Math.abs(Math.atan2(laid.map[2], laid.map[0]) - turn) > 0.6)) return { score: -slots.length, laid: null };
+  return { score: judge(blobs, slots, laid.map, laid.hits, pad), laid };
+}
+
+// The same on a map already known, bent a little to the photo's slant.
+function scoreOn(blobs, slots, map) {
+  const r = refit(blobs, slots, map);
+  return judge(blobs, slots, r.map, r.hits);
+}
+const angleOff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+// The pattern laid again turned to `turn`, at laid's size: each slot tried on each sticker, the
+// map then bent to the photo; the one landing on most stickers (and closest) kept.
+function turnTo(laid, slots, blobs, turn) {
+  const k = scaleOf(laid.map), c = Math.cos(turn), sn = Math.sin(turn);
+  const a = k * c, b = -k * sn, cc = k * sn, d = k * c;
+  let best = null;
+  for (const sl of slots)
+    for (const bl of blobs) {
+      const r = refit(blobs, slots, [a, b, cc, d, bl.x - (a * sl.xy[0] + b * sl.xy[1]), bl.y - (cc * sl.xy[0] + d * sl.xy[1])]);
+      r.score = judge(blobs, slots, r.map, r.hits);
+      if (!best || r.score > best.score) best = r;
+    }
+  return best;
+}
+// The stickers a known map lands on, the map then bent a little to them.
+function refit(blobs, slots, map) {
+  const step = stepsOf(slots);
+  let hits = landing(map, slots, blobs, step);
+  const ms = [], bs = [];
+  hits.forEach((h, k) => { if (h >= 0) { ms.push(slots[k].xy); bs.push([blobs[h].x, blobs[h].y]); } });
+  if (ms.length >= 4) {
+    const next = affine(ms, bs), again = landing(next, slots, blobs, step);
+    if (again.filter((h) => h >= 0).length >= ms.length) { map = next; hits = again; }
+  }
+  return { map, hits, count: hits.filter((h) => h >= 0).length };
+}
+
+function readSquare1(images, { upright = false } = {}) {
+  const home = photoModel('square1');
+  if (images.length !== home.planes.length) return { ok: false, error: 'count', need: home.planes.length };
+  const seen = images.map((img) => findBlobs(img));
+  const tops = home.planes.findIndex((pl) => pl.n[1] > 0.9), bottoms = home.planes.findIndex((pl) => pl.n[1] < -0.9);
+  // 1. Each shape of a layer, as the top and as the bottom, over each photo.
+  const shapes = [...new Set(SQ1_LAYERS.map((l) => sq1Canon(l.mask)))];
+  const corners = new Map(SQ1_LAYERS.map((l) => [l.mask, l.corners]));
+  const any = (n) => SQ1_LAYERS.find((l) => l.corners === n).mask;
+  const layerSlots = (mask, up) => {
+    const other = any(8 - corners.get(mask));
+    const st = up ? square1State(mask, other) : square1State(other, mask);
+    const m = photoModel('square1', st);
+    return m.planes[up ? tops : bottoms].slots;
+  };
+  const fits = []; // { photo, shape, up, score }
+  for (const mask of shapes)
+    for (const up of [true, false]) {
+      const slots = layerSlots(mask, up);
+      seen.forEach((sn, i) => fits.push({ photo: i, shape: mask, up, score: fitScore(sn.blobs, slots).score }));
+    }
+  // The pairs of photos and layer shapes that hold eight corners together, best first.
+  const pairs = [];
+  const tFits = fits.filter((f) => f.up).sort((a, b) => b.score - a.score).slice(0, 12);
+  const bFits = fits.filter((f) => !f.up).sort((a, b) => b.score - a.score).slice(0, 12);
+  for (const t of tFits)
+    for (const b of bFits)
+      if (t.photo !== b.photo && corners.get(t.shape) + corners.get(b.shape) === 8) pairs.push({ t, b, score: t.score + b.score });
+  pairs.sort((a, b) => b.score - a.score);
+  // 2. How far each layer is turned against the middle, from the photos of the sides. The sides all
+  // share one frame (the puzzle's axis up the middle), so each side photo is first laid over a few
+  // likely shapes to learn where that frame lies in it; then every way of turning the two layers is
+  // scored on those frames, each side photo given to a side of its own.
+  const turnsOf = (mask) => [...new Set(Array.from({ length: 12 }, (_, by) => sq1Turn(mask, by)))];
+  const perms = (list) => (list.length <= 1 ? [list] : list.flatMap((x, i) => perms([...list.slice(0, i), ...list.slice(i + 1)]).map((r) => [x, ...r])));
+  const sidePlanes = home.planes.map((pl, i) => i).filter((i) => Math.abs(home.planes[i].n[1]) < 0.9);
+  const orders = perms(sidePlanes.map((_, k) => k));
+  const assign = (table) => {
+    let best = null;
+    for (const order of orders) {
+      const score = order.reduce((sum, k, i) => sum + table[i][k], 0);
+      if (!best || score > best.score) best = { score, order };
+    }
+    return best;
+  };
+  const tried = [];
+  for (const pair of pairs.slice(0, 2)) {
+    const sides = seen.map((_, i) => i).filter((i) => i !== pair.t.photo && i !== pair.b.photo);
+    const other = (mask) => any(8 - corners.get(mask));
+    // Each layer on its own (its stickers and the middle's): the likeliest turns.
+    const layer = (mask, up) => turnsOf(mask).map((turned) => {
+      const m = photoModel('square1', up ? square1State(turned, other(mask)) : square1State(other(mask), turned));
+      const table = sides.map((i) => sidePlanes.map((pi) => {
+        const slots = m.planes[pi].seen.filter((sl) => (up ? 1 : -1) * m.parts[sl.piece].home[1] > -0.1);
+        return fitScore(seen[i].blobs, slots, upright ? 0 : null, 0.04).score;
+      }));
+      return { turned, score: assign(table).score };
+    }).sort((a, b) => b.score - a.score);
+    const ups = layer(pair.t.shape, true).slice(0, 3), downs = layer(pair.b.shape, false).slice(0, 3);
+    // Where the frame lies in each side photo.
+    const maps = sides.map((i) => {
+      let best = null;
+      for (const u of ups)
+        for (const d of downs) {
+          const st = square1State(u.turned, d.turned);
+          if (!st) continue;
+          const m = photoModel('square1', st);
+          for (const pi of sidePlanes) {
+            const f = fitScore(seen[i].blobs, m.planes[pi].seen, upright ? 0 : null);
+            if (f.laid && (!best || f.score > best.score)) best = { score: f.score, map: f.laid.map };
+          }
+        }
+      return best && best.map;
+    });
+    if (maps.some((m) => !m)) continue;
+    for (const top of turnsOf(pair.t.shape))
+      for (const bottom of turnsOf(pair.b.shape)) {
+        const st = square1State(top, bottom);
+        if (!st) continue;
+        const m = photoModel('square1', st);
+        const a = assign(sides.map((i, k) => sidePlanes.map((pi) => scoreOn(seen[i].blobs, m.planes[pi].seen, maps[k]))));
+        const clsOf = (pi) => m.classes.findIndex((c) => c.planes.includes(pi));
+        const only = seen.map(() => null);
+        only[pair.t.photo] = [clsOf(tops)];
+        only[pair.b.photo] = [clsOf(bottoms)];
+        // A side taken top up lies the ways its own spots do.
+        const turns = seen.map(() => null);
+        sides.forEach((i, k) => {
+          const pi = sidePlanes[a.order[k]], ci = clsOf(pi);
+          only[i] = [ci];
+          if (upright) turns[i] = m.classes[ci].spots.filter((sp) => sp.plane === pi).map((sp) => sp.angle);
+        });
+        tried.push({ st, only, turns, score: pair.score + a.score });
+      }
+  }
+  tried.sort((a, b) => b.score - a.score);
+  // 3. The best few read in full.
+  let out = null;
+  for (const { st, only, turns } of tried.slice(0, 4)) {
+    const m = photoModel('square1', st);
+    const reads = seen.map((sn, i) => readSeen(sn, m, only[i], turns[i]));
+    if (reads.some((r) => !r.ok)) continue;
+    const r = fromReads(m, reads, { upright });
+    if (r.ok && (!out || r.cost < out.cost)) out = r;
+  }
+  if (out) return out;
+  const reads = seen.map((sn) => readSeen(sn, home));
+  const lost = reads.map((r, i) => (r.ok ? -1 : i)).filter((i) => i >= 0);
+  if (lost.length) return { ok: false, error: 'faces', photos: lost };
+  return fromReads(home, reads, { upright });
+}
+
+// What a state looks like, the same however the whole puzzle is turned: the least, over the
+// whole turns, of the colours at every sticker place.
+function lookOf(model, rs) {
+  const { parts, group, mul } = model;
+  const key = (v) => v.map((x) => Math.round(x * 100)).join(',');
+  let least = null;
+  group.forEach((_, h) => {
+    const at = [];
+    parts.forEach((p, j) => p.faces.forEach((f) => { const g = group[mul[h][rs[j]]]; at.push(key(carry(g, f.mid)) + f.color + (p.centre && model.kind === 'super' ? key(carry(g, f.points[0])) : '')); }));
+    const s = at.sort().join(';');
+    if (least === null || s < least) least = s;
+  });
+  return least;
+}

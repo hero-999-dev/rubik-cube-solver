@@ -663,3 +663,68 @@ export function findFace(image) {
       : { x: NaN, y: NaN, bw: NaN, bh: NaN }))),
   };
 }
+
+// ---------- stickers of any shape ----------
+// Puzzles that are not cubes have triangles, kites and pentagons for stickers, and they do not
+// stand in rows. findBlobs keeps every patch with a dark rim that is about as full as its own
+// outline drawn tight round it (a convex shape), whatever that shape is, and says where it lies,
+// how large it is and what colour it has; which of them are stickers is for the caller to find
+// out by laying the puzzle's own pattern over them.
+
+const SOLID = 0.82; // a patch must fill at least this share of the outline drawn tight round it
+
+// The area inside the tightest convex outline round a list of points [x, y].
+function hullArea(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return 0;
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && turn(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && turn(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+  let area = 0;
+  for (let i = 0; i < hull.length; i++) { const a = hull[i], b = hull[(i + 1) % hull.length]; area += a[0] * b[1] - a[1] * b[0]; }
+  return Math.abs(area) / 2;
+}
+
+// image: { data (RGBA bytes), width, height }. Returns { w, h, f, rgb: the picture at the working
+// size (one pixel of it is f pixels of the picture), blobs: [{ x, y: the middle, at the working
+// size, area: in its pixels, as the sticker was before the wearing down, rgb: its colour }] }.
+export function findBlobs(image) {
+  const { rgb, w, h, f } = shrink(image);
+  const n = w * h;
+  const { value, steep } = relief(rgb, w, h);
+  const flat = new Uint8Array(n);
+  const found = [];
+  for (const limit of STEEP) {
+    for (let i = 0; i < n; i++) flat[i] = steep[i] < limit && value[i] > 18 ? 1 : 0;
+    const worn = wear(flat, w, h, THIN);
+    for (const pixels of patches(worn, w, h)) {
+      const edge = rim(pixels, worn, value, w, h);
+      if (edge < 0.55) continue;
+      // The outline: pixels with a neighbour outside the patch.
+      const outline = [];
+      let sx = 0, sy = 0, r = 0, g = 0, b = 0;
+      for (const p of pixels) {
+        const x = p % w, y = (p - x) / w;
+        sx += x; sy += y;
+        r += rgb[p * 3]; g += rgb[p * 3 + 1]; b += rgb[p * 3 + 2];
+        if (!worn[p - 1] || !worn[p + 1] || !worn[p - w] || !worn[p + w]) outline.push([x, y]);
+      }
+      const k = pixels.length;
+      const hull = hullArea(outline);
+      if (!hull || k / (hull + outline.length / 2) < SOLID) continue;
+      // Worn down by THIN all round: the sticker was larger by its outline times THIN, and a bit.
+      const area = k + outline.length * THIN + Math.PI * THIN * THIN;
+      found.push({ x: sx / k, y: sy / k, area, rim: edge, rgb: [r / k, g / k, b / k] });
+    }
+  }
+  // The same sticker found in several tries is kept once: the find with the clearest rim.
+  found.sort((a, b) => b.rim - a.rim);
+  const blobs = [];
+  for (const c of found) {
+    const twin = blobs.find((o) => Math.hypot(o.x - c.x, o.y - c.y) < 0.35 * Math.sqrt(Math.min(o.area, c.area)) && o.area < c.area * 1.6 && c.area < o.area * 1.6);
+    if (!twin) blobs.push(c);
+  }
+  return { w, h, f, rgb, blobs };
+}

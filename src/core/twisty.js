@@ -75,6 +75,27 @@ function kiloPieces() {
   }));
 }
 
+// Square-1: a cube cut into a thin middle layer and two thick ones; each thick layer is cut from the
+// axis into kites (corners, 60°) and wedges (edges, 30°). Angles are in degrees from the front
+// towards the right. The top and the bottom turn in steps of 30°; «/» turns the right half over,
+// and only when no piece lies across its cut (blocked).
+const SQ_H = 0.22; // half the height of the middle layer
+const SQ_SLASH = 15; // where the cut of «/» runs
+const across = (deg) => { const a = (deg * Math.PI) / 180; return [Math.cos(a), 0, -Math.sin(a)]; }; // towards larger angles
+function square1Pieces() {
+  const wedge = (from, to) => [{ n: across(from).map((v) => -v), d: 0, color: null }, { n: across(to), d: 0, color: null }];
+  const out = [];
+  for (const up of [1, -1])
+    for (let k = 0; k < 4; k++) {
+      const layer = { n: [0, -up, 0], d: -SQ_H, color: null };
+      out.push([layer, ...wedge(90 * k - 15, 90 * k + 15)], [layer, ...wedge(90 * k + 15, 90 * k + 75)]);
+    }
+  const middle = [{ n: [0, 1, 0], d: SQ_H, color: null }, { n: [0, -1, 0], d: SQ_H, color: null }];
+  for (const side of [1, -1]) out.push([...middle, { n: across(SQ_SLASH).map((v) => -side * v), d: 0, color: null }]);
+  return out;
+}
+const SQ_STEPS = [1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5];
+
 // label, size (for the camera), planes (the solid: n·p ≤ d, with a colour), cuts ({ n, d }),
 // turns: name → { cut, side (+1: what lies beyond the cut, −1: what lies before it), order (turns
 //   to a full circle), steps (which of 1, −1, 2 can be made), text },
@@ -132,21 +153,34 @@ export const TWISTY = {
   // The three below are far too big for the shortest-way search: big: true puts their pieces right
   // three at a time (solver/twisty.js).
   fto: {
-    label: 'FTO', size: 3.6, look: 'o yüze bakarak', big: true,
+    label: 'FTO', size: 1.9, look: 'o yüze bakarak', big: true,
     planes: facesOf(OCTA, FTO_R), cuts: facesOf(OCTA, FTO_R / 3).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(OCTA, 3, [1, -1]), solve: OCTA.map((f) => f[0]), loose: [],
   },
   megaminx: {
-    label: 'Megaminx', size: 3.5, look: 'o yüze bakarak', big: true,
+    label: 'Megaminx', size: 1.95, look: 'o yüze bakarak', big: true,
     planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_CUT).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
   },
   kilominx: {
-    label: 'Kilominx', size: 3.1, look: 'o yüze bakarak', big: true,
+    label: 'Kilominx', size: 1.65, look: 'o yüze bakarak', big: true,
     planes: facesOf(DODECA, KILO_R), pieces: kiloPieces, cuts: facesOf(DODECA, 0.4 * KILO_R).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]),
     // The corner of D, DBL and DL is held still, so the puzzle cannot end up solved but turned.
     solve: allBut(DODECA, ['D', 'DBL', 'DL']), loose: [],
+  },
+  // Written as on the toy: (x,y) turns the top x and the bottom y steps of 30°, each clockwise seen
+  // from its own face; «/» turns the right half over. Solved in two steps (solver/square1.js).
+  square1: {
+    label: 'Square-1', size: 2.1, look: '', square1: true,
+    planes: box(1, 1, 1), pieces: square1Pieces,
+    cuts: [{ n: [0, 1, 0], d: SQ_H }, { n: [0, 1, 0], d: -SQ_H }, { n: across(SQ_SLASH), d: 0 }],
+    turns: {
+      U: { cut: 0, side: 1, order: 12, steps: SQ_STEPS, text: 'Üst katmanı' },
+      D: { cut: 1, side: -1, order: 12, steps: SQ_STEPS, text: 'Alt katmanı' },
+      '/': { cut: 2, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
+    },
+    blocked: ['/'], solve: [], loose: [],
   },
 };
 
@@ -220,6 +254,14 @@ function build(name) {
     const cut = def.cuts[t.cut];
     t.hit = pieces.map((p) => group.map((g) => t.side * (dot(cut.n, carry(g, p.home)) - cut.d) > 1e-6));
   }
+  // A blocked turn cannot be made while a piece lies across its cut: split[piece][r].
+  for (const key of def.blocked || []) {
+    const t = turns[key], cut = def.cuts[t.cut];
+    t.split = pieces.map((p) => group.map((g) => {
+      const far = p.faces.flatMap((f) => f.points).map((q) => dot(cut.n, carry(g, q)) - cut.d);
+      return far.some((v) => v > 1e-6) && far.some((v) => v < -1e-6);
+    }));
+  }
   for (const [i, p] of pieces.entries()) {
     const colored = p.faces.filter((f) => f.color);
     const stays = group.map((g) => near(carry(g, p.home), p.home)
@@ -257,28 +299,58 @@ export class Twisty {
 
   position(cubie) { return carry(cubie.m, cubie.home); }
 
+  // A turn by some steps as it is written: "U2'" — on a Square-1 "(2,0)", "(0,-1)" or "/".
+  moveText(turn, step) {
+    if (!this.def.square1) return turn + SUFFIX[step];
+    return turn === 'U' ? `(${step},0)` : turn === 'D' ? `(0,${step})` : '/';
+  }
+
   // "U", "U'", "U2", "U2'" → { turn, step, g, dir, angle, text }; throws on a turn the puzzle does not have.
+  // A Square-1's "(x,y)" with both turning is { parts: [top, bottom], text }: one move, two layers.
   parse(text) {
-    const m = /^(.+?)(2'|2|')?$/.exec(String(text).trim());
-    const t = m && this.built.turns[m[1]];
-    const step = m && ({ 2: 2, "2'": -2, "'": -1 }[m[2]] || 1);
-    if (!t || !t.steps.includes(step)) throw new Error('Bad move: ' + text);
-    return { turn: m[1], step, g: t.g[step], dir: t.dir, angle: -step * t.unit, text: m[1] + SUFFIX[step] };
+    const s = String(text).trim();
+    const part = (key, step) => {
+      const t = this.built.turns[key];
+      if (!t || !t.steps.includes(step)) throw new Error('Bad move: ' + text);
+      return { turn: key, step, g: t.g[step], dir: t.dir, angle: -step * t.unit, text: this.moveText(key, step) };
+    };
+    if (this.def.square1) {
+      if (s === '/') return part('/', 1);
+      const m = /^\((-?\d+),\s*(-?\d+)\)$/.exec(s);
+      const x = m ? stepOf(Number(m[1]), 12) : 0, y = m ? stepOf(Number(m[2]), 12) : 0;
+      if (!x && !y) throw new Error('Bad move: ' + text);
+      const parts = [x && part('U', x), y && part('D', y)].filter(Boolean);
+      return parts.length === 1 ? { ...parts[0], text: `(${x},${y})` } : { parts, text: `(${x},${y})` };
+    }
+    const m = /^(.+?)(2'|2|')?$/.exec(s);
+    return part(m ? m[1] : s, m ? ({ 2: 2, "2'": -2, "'": -1 }[m[2]] || 1) : 1);
+  }
+
+  // Whether the move can be made as the puzzle stands: no piece lies across the cut of a blocked turn.
+  allowed(move) {
+    return (move.parts || [move]).every(({ turn }) => {
+      const split = this.built.turns[turn].split;
+      return !split || this.cubies.every((c, i) => !split[i][c.r]);
+    });
   }
 
   affected(move) {
+    if (move.parts) return move.parts.flatMap((p) => this.affected(p));
     const hit = this.built.turns[move.turn].hit;
     return this.cubies.filter((c, i) => hit[i][c.r]);
   }
 
   applyParsed(move) {
+    if (!this.allowed(move)) throw new Error('Blocked move: ' + move.text);
     const { turns, mul, group } = this.built;
-    const hit = turns[move.turn].hit;
-    this.cubies.forEach((c, i) => {
-      if (!hit[i][c.r]) return;
-      c.r = mul[move.g][c.r];
-      c.m = group[c.r];
-    });
+    for (const part of move.parts || [move]) {
+      const hit = turns[part.turn].hit;
+      const moving = this.cubies.filter((c, i) => hit[i][c.r]);
+      for (const c of moving) {
+        c.r = mul[part.g][c.r];
+        c.m = group[c.r];
+      }
+    }
     return this;
   }
 
@@ -295,10 +367,32 @@ export class Twisty {
 
   // Every move there is, as text.
   moves() {
-    return Object.entries(this.built.turns).flatMap(([key, t]) => t.steps.map((step) => key + SUFFIX[step]));
+    return Object.entries(this.built.turns).flatMap(([key, t]) => t.steps.map((step) => this.moveText(key, step)));
   }
 
-  scramble(length = 25) {
+  // A Square-1 is scrambled as the toy is: a turn of both layers to where «/» can be made, then «/»,
+  // length times over — from the shape it has now.
+  scramble(length = this.def.square1 ? 12 : 25) {
+    if (this.def.square1) {
+      const copy = new Twisty(this.kind).setState(this.state);
+      const slash = copy.parse('/'), out = [];
+      for (let i = 0; i < length; i++) {
+        const ways = [];
+        for (let x = -5; x <= 6; x++)
+          for (let y = -5; y <= 6; y++) {
+            if (!x && !y && i) continue; // «/» twice is nothing
+            const before = copy.state, turn = x || y ? copy.parse(`(${x},${y})`) : null;
+            if (turn) copy.applyParsed(turn);
+            if (copy.allowed(slash)) ways.push(turn);
+            copy.setState(before);
+          }
+        const turn = ways[Math.floor(Math.random() * ways.length)];
+        if (turn) { copy.applyParsed(turn); out.push(turn.text); }
+        copy.applyParsed(slash);
+        out.push('/');
+      }
+      return out;
+    }
     const keys = Object.keys(this.built.turns);
     const out = [];
     let last = '';
@@ -318,6 +412,16 @@ export class Twisty {
   describe(text, say = fill) {
     let move;
     try { move = this.parse(text); } catch { return String(text); }
+    if (this.def.square1) {
+      const out = (move.parts || [move]).map((p) => {
+        if (p.turn === '/') return say('Sağ yarıyı ters çevir (180°)');
+        const degrees = Math.abs(p.step) * 30;
+        const how = degrees === 180 ? say('yarım tur çevir (180°)')
+          : say(p.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
+        return say('{what}, {look} {how}', { what: say(this.built.turns[p.turn].text), look: say(p.turn === 'U' ? 'üstten bakarak' : 'alttan bakarak'), how });
+      }).join('; ');
+      return out.charAt(0).toUpperCase() + out.slice(1);
+    }
     const t = this.built.turns[move.turn];
     const degrees = Math.round(Math.abs(move.step) * 360 / t.order);
     const how = degrees === 180 ? say('yarım tur çevir (180°)')
@@ -332,7 +436,7 @@ export class Twisty {
   grips(cubie) {
     const i = this.cubies.indexOf(cubie);
     return Object.entries(this.built.turns)
-      .filter(([, t]) => t.hit[i][cubie.r])
+      .filter(([key, t]) => t.hit[i][cubie.r] && (!t.split || this.allowed({ turn: key })))
       .map(([key, t]) => ({
         turn: key, dir: t.dir, unit: t.steps.includes(1) ? t.unit : 2 * t.unit,
         count: this.cubies.filter((c, j) => t.hit[j][c.r]).length,
@@ -346,7 +450,9 @@ export class Twisty {
     const t = this.built.turns[grip.turn];
     const step = stepOf(-k * Math.round(grip.unit / t.unit), t.order);
     if (!step) return null;
-    const name = grip.turn + SUFFIX[step];
-    try { return this.parse(name); } catch { return null; }
+    try {
+      const move = this.parse(this.moveText(grip.turn, step));
+      return this.allowed(move) ? move : null;
+    } catch { return null; }
   }
 }

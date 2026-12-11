@@ -278,16 +278,22 @@ export class CubeView {
   animate(move, ms) {
     if (this.dragging) return this.dragDone.then(() => this.animate(move, ms));
     const cube = this.cube;
+    if (cube.allowed && !cube.allowed(move)) return Promise.resolve(); // a Square-1's «/» across a piece
     if (!ms) {
       cube.applyParsed(move);
       this.sync();
       return Promise.resolve();
     }
-    const groups = cube.affected(move).map((c) => this.groups[cube.cubies.indexOf(c)]);
-    const base = groups.map((g) => g.quaternion.clone());
     // A cube's move names a layer and quarter turns; a twisty puzzle's brings its axis and angle.
-    const total = move.dir ? move.angle : (move.turns === 3 ? -1 : move.turns) * (Math.PI / 2);
-    const axis = move.dir ? new THREE.Vector3(...move.dir) : AXES[move.axis];
+    // A move may turn two layers at once, each its own way (a Square-1's (x,y)).
+    const parts = (move.parts || [move]).map((part) => {
+      const groups = cube.affected(part).map((c) => this.groups[cube.cubies.indexOf(c)]);
+      return {
+        groups, base: groups.map((g) => g.quaternion.clone()),
+        total: part.dir ? part.angle : (part.turns === 3 ? -1 : part.turns) * (Math.PI / 2),
+        axis: part.dir ? new THREE.Vector3(...part.dir) : AXES[part.axis],
+      };
+    });
     const q = new THREE.Quaternion();
     const start = performance.now();
     this.turning++;
@@ -296,8 +302,10 @@ export class CubeView {
         if (this.cube !== cube) { resolve(); return; }
         const t = Math.min(1, (now - start) / ms);
         const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        q.setFromAxisAngle(axis, total * eased);
-        groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, base[i]));
+        for (const p of parts) {
+          q.setFromAxisAngle(p.axis, p.total * eased);
+          p.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, p.base[i]));
+        }
         if (t < 1) { requestAnimationFrame(step); return; }
         cube.applyParsed(move);
         this.sync();
@@ -495,6 +503,7 @@ export class CubeView {
     if (turns === 0 && Math.abs(drag.angle) > 0.3) turns = Math.sign(drag.angle);
     const positive = ((turns % 4) + 4) % 4;
     const move = drag.finish ? drag.finish(turns) : positive ? { ...drag.move, turns: positive } : null;
+    if (!move) turns = 0; // nothing to make (or not allowed now): back where it was
     const from = drag.angle, start = performance.now();
     const step = (now) => {
       const t = Math.min(1, (now - start) / 130);

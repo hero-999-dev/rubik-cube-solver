@@ -155,6 +155,9 @@ export const WORDS = {
   'Alt-arka-sol yüzü': ['the down-back-left face', 'dolną tylną lewą ścianę'],
   'o köşeye bakarak': ['looking at that corner', 'patrząc na ten róg'],
   'o yüze bakarak': ['looking at that face', 'patrząc na tę ścianę'],
+  'üstten bakarak': ['looking from above', 'patrząc z góry'],
+  'alttan bakarak': ['looking from below', 'patrząc z dołu'],
+  'Sağ yarıyı ters çevir (180°)': ['Flip the right half over (180°)', 'Przewróć prawą połowę (180°)'],
   'üst': ['top', 'góra'],
   'alt': ['bottom', 'dół'],
   'ön': ['front', 'przód'],
@@ -194,6 +197,8 @@ export const WORDS = {
   'Köşeler ve orta kenarlar': ['Corners and middle edges', 'Rogi i środkowe krawędzie'],
   'Köşeler': ['Corners', 'Rogi'],
   'Kenarlar': ['Edges', 'Krawędzie'],
+  'Şekil': ['Shape', 'Kształt'],
+  'Parçalar': ['Pieces', 'Elementy'],
   'Kenar parçaları': ['Edge pieces', 'Elementy krawędzi'],
   'Merkezler': ['Centres', 'Środki'],
   'Kalanı (en kısa yol)': ['The rest (shortest way)', 'Reszta (najkrótsza droga)'],
@@ -411,6 +416,41 @@ export const WORDS = {
   '3D model küpüne benzemiyorsa «Öbür küp»e bas.': [
     'If the 3D model does not look like your cube, press «Other cube».',
     'Jeśli model 3D nie wygląda jak twoja kostka, naciśnij «Inna kostka».'],
+  '{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda': [
+    '{n}/{need} photos · one of each face, the top of the puzzle up',
+    'Zdjęcia: {n}/{need} · po jednym z każdej ściany, górą łamigłówki do góry'],
+  'Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bu bulmaca için her yüzden bir fotoğraf, {need} fotoğraf birlikte gerekli. Şimdi {n} fotoğraf var.': [
+    'Without an AI tool I measure the photos myself: for this puzzle I need one photo of each face, {need} photos together. There are {n} photos now.',
+    'Bez narzędzia AI sam mierzę zdjęcia: dla tej łamigłówki potrzebuję po jednym zdjęciu każdej ściany, razem {need} zdjęć. Teraz zdjęć jest {n}.'],
+  '{photos}: bulmacanın yüzünü seçemedim.': ['{photos}: I could not make out a face of the puzzle.', '{photos}: nie udało mi się rozpoznać ściany łamigłówki.'],
+  'Şekli aranıyor': ['Finding its shape', 'Szukam kształtu'],
+  'Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.': [
+    'Take each face straight on, in a photo of its own; on the side faces keep the top of the puzzle up. Use a background of another colour than the puzzle, with no shadow or glare on the stickers.',
+    'Fotografuj każdą ścianę na wprost, na osobnym zdjęciu; przy ścianach bocznych góra łamigłówki ma być u góry. Tło ma mieć inny kolor niż łamigłówka, bez cieni i odblasków na naklejkach.'],
+  'Fotoğraflardaki yüzler bu bulmacanın yüzlerine uymuyor: her yüzden bir fotoğraf olmalı.': [
+    'The faces in the photos do not match this puzzle\'s faces: there must be one photo of each face.',
+    'Ściany na zdjęciach nie pasują do ścian tej łamigłówki: potrzebne jest jedno zdjęcie każdej ściany.'],
+  'Renkleri okudum ama parçalar gerçek bir bulmaca vermiyor: birkaç kare yanlış okunmuş olmalı.': [
+    'I read the colours, but the pieces do not make a real puzzle: a few stickers must have been read wrong.',
+    'Odczytałem kolory, ale elementy nie tworzą prawdziwej łamigłówki: kilka naklejek musiało zostać źle odczytanych.'],
+  'Bulmacayı kurdum ama emin değilim ⚠: fotoğraflar birden çok bulmacaya uyuyor.': [
+    'I built the puzzle, but I am not sure ⚠: the photos fit more than one puzzle.',
+    'Zbudowałem łamigłówkę, ale nie mam pewności ⚠: zdjęcia pasują do więcej niż jednej łamigłówki.'],
+  'Bulmaca fotoğraflardan ölçülerek kuruldu ✔': ['The puzzle was built by measuring the photos ✔', 'Łamigłówka została zbudowana z pomiaru zdjęć ✔'],
+  '{n} karenin rengi parçalara uymadı ({photos}); onları parçalara göre koydum.': [
+    'The colour of {n} stickers fitted no piece ({photos}); I set them as the pieces need.',
+    'Kolor naklejek ({n}) nie pasował do żadnego elementu ({photos}); ustawiłem je według elementów.'],
+  'Boşluk küpün ortası görünmez: ortaları köşelere ve kenarlara uyacak gibi koydum.': [
+    'A void cube\'s centres cannot be seen: I set them to suit the corners and edges.',
+    'Środków kostki void nie widać: ustawiłem je tak, by pasowały do narożników i krawędzi.'],
+  '3D modeli kendi bulmacanla karşılaştır.': ['Compare the 3D model with your puzzle.', 'Porównaj model 3D ze swoją łamigłówką.'],
+  '3D model bulmacana benzemiyorsa «Öbür okuma»ya bas.': [
+    'If the 3D model does not look like your puzzle, press «Other reading».',
+    'Jeśli model 3D nie wygląda jak twoja łamigłówka, naciśnij «Inny odczyt».'],
+  'Öbür okuma ({i}/{n})': ['Other reading ({i}/{n})', 'Inny odczyt ({i}/{n})'],
+  'Fotoğraflara uyan {n} okumadan {i}. okuma duruyor.': [
+    'Reading {i} of the {n} that fit the photos is shown.',
+    'Pokazany jest odczyt {i} z {n} pasujących do zdjęć.'],
   'Öbür küp ({i}/{n})': ['Other cube ({i}/{n})', 'Inna kostka ({i}/{n})'],
   'Fotoğraflara uyan {n} küpten {i}. küp duruyor.': [
     'This is cube {i} of the {n} that fit the photos.',

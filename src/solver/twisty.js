@@ -4,6 +4,7 @@
 // right three pieces at a time instead; see the second half of this file.
 
 import { Twisty, TWISTY, stepOf } from '../core/twisty.js';
+import { solveSquare1 } from './square1.js';
 
 const LIMIT = 4000000; // states remembered before giving up
 
@@ -12,6 +13,7 @@ const LIMIT = 4000000; // states remembered before giving up
 export function solveTwisty(name, state) {
   if (!TWISTY[name]) return { ok: false, error: 'size' };
   if (TWISTY[name].big) return solveBigTwisty(name, state);
+  if (TWISTY[name].square1) return solveSquare1(state);
   const model = new Twisty(name);
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
   const { def, group, mul, pieces, turns } = model.built;
