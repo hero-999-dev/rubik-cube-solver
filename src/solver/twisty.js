@@ -1,8 +1,9 @@
 // Solver for the puzzles of core/twisty.js: a search from both ends, from the puzzle as it stands
 // and from the solved puzzle, until the two meet. These puzzles are small enough for that to give
-// the shortest answer in the turns the search uses.
+// the shortest answer in the turns the search uses. The big ones (FTO, Megaminx, Kilominx) are put
+// right three pieces at a time instead; see the second half of this file.
 
-import { Twisty, TWISTY } from '../core/twisty.js';
+import { Twisty, TWISTY, stepOf } from '../core/twisty.js';
 
 const LIMIT = 4000000; // states remembered before giving up
 
@@ -10,6 +11,7 @@ const LIMIT = 4000000; // states remembered before giving up
 // { ok: false, error }.
 export function solveTwisty(name, state) {
   if (!TWISTY[name]) return { ok: false, error: 'size' };
+  if (TWISTY[name].big) return solveBigTwisty(name, state);
   const model = new Twisty(name);
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
   const { def, group, mul, pieces, turns } = model.built;
@@ -79,4 +81,347 @@ export function solveTwisty(name, state) {
     if (tips.length) { out.push(...tips); stages.push({ label: 'Uçlar', count: tips.length }); }
   } else if (!model.isSolved()) return { ok: false, error: 'check' };
   return { ok: true, moves: out, stages };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The big ones (FTO, Megaminx, Kilominx): pieces put right three at a time.
+//
+// Each piece is followed by one point of it, its mark, put where no turn that leaves the piece
+// looking the same can move it; where the mark is says both where the piece stands and which way
+// round. The places a mark can be are the slots of the piece's kind (corners, edges, ...).
+// A three-cycle C — a commutator A B A' B', raised to a power where that leaves three pieces of one
+// kind and nothing else — is carried to any three places by set-up turns S: S C S'. For each kind a
+// table, made once by a search backwards from the cycles, gives the set-up turns that take two
+// pieces exactly where they belong at once.
+
+const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const carry = (m, v) => [dot(m.slice(0, 3), v), dot(m.slice(3, 6), v), dot(m.slice(6, 9), v)];
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+const pointKey = (p) => p.map((v) => (Math.abs(v) < 5e-5 ? 0 : v).toFixed(4)).join(',');
+const MOST_A = 5; // turns in the first half of a commutator, at most
+const KEEP = 6; // cycles kept per kind
+const prepared = new Map();
+
+function lcm(a, b) {
+  const gcd = (x, y) => (y ? gcd(y, x % y) : x);
+  return (a / gcd(a, b)) * b;
+}
+
+function prepare(name) {
+  if (prepared.has(name)) return prepared.get(name);
+  const model = new Twisty(name);
+  const { def, group, pieces, turns } = model.built;
+  const look = (i) => group.map((_, g) => g).filter((g) => pieces[i].canon[g] === pieces[i].canon[0]);
+
+  // Kinds: pieces one rotation of the whole carries onto another.
+  const kinds = [];
+  pieces.forEach((p, i) => {
+    if (!p.colored) return;
+    const same = look(i);
+    const colours = p.faces.filter((f) => f.color).length;
+    for (const kind of kinds) {
+      if (kind.look !== same.length || kind.colours !== colours) continue;
+      const g = group.findIndex((m) => near(carry(m, pieces[kind.pieces[0]].home), p.home));
+      if (g >= 0) { kind.pieces.push(i); kind.carry.push(g); return; }
+    }
+    const face = p.faces.find((f) => f.color);
+    const middle = face.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / face.points.length), [0, 0, 0]);
+    const q = p.home.map((v, k) => v + 0.25 * (middle[k] - v));
+    const mark = same.map((g) => carry(group[g], q)).reduce((sum, x) => sum.map((v, k) => v + x[k] / same.length), [0, 0, 0]);
+    kinds.push({ pieces: [i], carry: [0], look: same.length, colours, mark });
+  });
+
+  const moves = def.solve.flatMap((key) => turns[key].steps.map((step) => ({ key, step, text: key + SUFFIX[step], g: turns[key].g[step] })));
+  moves.forEach((m, i) => { m.i = i; });
+  for (const m of moves) m.back = moves.find((o) => o.key === m.key && o.step === (stepOf(-m.step, turns[m.key].order) || m.step)).i;
+
+  let offset = 0;
+  for (const kind of kinds) {
+    const home = pieces[kind.pieces[0]].home;
+    const slotIndex = new Map(), posIndex = new Map();
+    kind.slots = []; kind.slotPos = []; kind.at = []; kind.posPoint = [];
+    for (const m of group) {
+      const pp = carry(m, home), pk = pointKey(pp);
+      if (!posIndex.has(pk)) { posIndex.set(pk, kind.at.length); kind.at.push([]); kind.posPoint.push(pp); }
+      const sp = carry(m, kind.mark), sk = pointKey(sp);
+      if (slotIndex.has(sk)) continue;
+      const pos = posIndex.get(pk);
+      slotIndex.set(sk, kind.slots.length);
+      kind.at[pos].push(kind.slots.length);
+      kind.slots.push(sp);
+      kind.slotPos.push(pos);
+    }
+    kind.rank = kind.slots.map((_, s) => kind.at[kind.slotPos[s]].indexOf(s));
+    kind.k = kind.at[0].length;
+    kind.slotOf = (p) => slotIndex.get(pointKey(p));
+    // slotAt[j][r]: where the mark of the kind's piece j is when that piece stands at rotation r.
+    kind.slotAt = kind.pieces.map((i, j) => {
+      const mark = carry(group[kind.carry[j]], kind.mark);
+      return group.map((m) => kind.slotOf(carry(m, mark)));
+    });
+    // The mark must tell apart exactly what the eye tells apart.
+    kind.pieces.forEach((i, j) => group.forEach((_, r) => {
+      if ((kind.slotAt[j][r] === kind.slotAt[j][0]) !== (pieces[i].canon[r] === pieces[i].canon[0]) || kind.slotAt[j][r] === undefined)
+        throw new Error('mark of piece ' + i);
+    }));
+    kind.perms = moves.map((m) => {
+      const t = turns[m.key], cut = def.cuts[t.cut];
+      return Int16Array.from(kind.slots, (sp, s) => {
+        const pp = kind.posPoint[kind.slotPos[s]];
+        return t.side * (dot(cut.n, pp) - cut.d) > 1e-6 ? kind.slotOf(carry(group[m.g], sp)) : s;
+      });
+    });
+    kind.offset = offset;
+    offset += kind.slots.length;
+  }
+  const N = offset;
+  const perms = moves.map((m, i) => {
+    const p = new Int16Array(N);
+    for (const kind of kinds) kind.perms[i].forEach((t, s) => { p[kind.offset + s] = kind.offset + t; });
+    return p;
+  });
+  const moving = kinds.filter((kind) => kind.perms.some((p) => p.some((t, s) => kind.slotPos[t] !== kind.slotPos[s])));
+  findCycles(kinds, moving, moves, perms, N);
+  for (const kind of moving) {
+    if (!kind.cycles.length) throw new Error('no cycle for a kind of ' + name);
+    makeTable(kind, moves);
+  }
+  const all = { model, kinds, moving, moves };
+  prepared.set(name, all);
+  return all;
+}
+
+// Commutators A B A' B' with B a quarter of the first face (the set-up turns carry a cycle anywhere,
+// so one face is enough) and A as short as finds a cycle for every kind.
+function findCycles(kinds, moving, moves, perms, N) {
+  for (const kind of kinds) kind.cycles = [];
+  const ones = [moves[0]];
+  const A = new Int16Array(N), Ai = new Int16Array(N), X = new Int16Array(N), seen = new Uint8Array(N);
+  const seq = [];
+  const visit = (perm) => {
+    for (let x = 0; x < N; x++) Ai[perm[x]] = x;
+    for (const b of ones) {
+      const B = perms[b.i], Bi = perms[b.back];
+      let moved = 0;
+      for (let x = 0; x < N; x++) { X[x] = Bi[Ai[B[perm[x]]]]; if (X[x] !== x) moved++; }
+      if (!moved) continue;
+      look(b, moved);
+    }
+  };
+  const look = (b, moved) => {
+    for (const kind of moving) {
+      const o = kind.offset;
+      // positions of this kind that the commutator moves elsewhere
+      const away = [];
+      for (let pos = 0; pos < kind.at.length; pos++) {
+        const s = kind.at[pos][0];
+        const to = kind.slotPos[X[o + s] - o];
+        if (to !== pos) away.push(pos);
+        if (away.length > 3) break;
+      }
+      if (away.length !== 3) continue;
+      // the rest must vanish under a power not divisible by three
+      const inCycle = new Set(away.flatMap((pos) => kind.at[pos].map((s) => o + s)));
+      seen.fill(0);
+      let power = 1;
+      for (let x = 0; x < N && power <= 6; x++) {
+        if (seen[x] || inCycle.has(x)) continue;
+        let len = 0;
+        for (let y = x; !seen[y]; y = X[y]) { seen[y] = 1; len++; }
+        power = lcm(power, len);
+      }
+      if (power > 6 || power % 3 === 0) continue;
+      const one = [...seq, b.i, ...seq.slice().reverse().map((i) => moves[i].back), b.back];
+      const length = one.length * power;
+      if (kind.cycles.length >= KEEP && length >= kind.cycles[KEEP - 1].moves.length) continue;
+      const all = Array.from({ length: power }, () => one).flat();
+      const perm = Int16Array.from(kind.slots, (_, s) => s);
+      for (const i of all) perm.forEach((t, s) => { perm[s] = kind.perms[i][t]; });
+      kind.cycles.push({ moves: all, perm });
+      kind.cycles.sort((x, y) => x.moves.length - y.moves.length);
+      kind.cycles.length = Math.min(kind.cycles.length, KEEP);
+    }
+  };
+  // Shorter first halves first; stop once every kind has enough short cycles.
+  const start = Int16Array.from({ length: N }, (_, x) => x);
+  for (let most = 1; most <= MOST_A; most++) {
+    const limit = most;
+    const go = (depth, perm, last) => {
+      if (depth === limit) { visit(perm); return; }
+      for (const m of moves) {
+        if (m.key === last) continue;
+        const next = new Int16Array(N);
+        const p = perms[m.i];
+        for (let x = 0; x < N; x++) next[x] = p[perm[x]];
+        seq.push(m.i);
+        go(depth + 1, next, m.key);
+        seq.pop();
+      }
+    };
+    go(0, start, null);
+    if (moving.every((kind) => kind.cycles.length)) break;
+  }
+}
+
+// The table of set-up turns for one kind. A request is four slots (x1, y1, x2, y2): the piece whose
+// mark is at x1 is to go to y1, and the piece at y1's place, whose mark is at x2, to y2. Set-up
+// turns S are right when some cycle C carries S(x1) to S(y1) and S(x2) to S(y2).
+function makeTable(kind, moves) {
+  const N = kind.slots.length, K = kind.k;
+  const index = (a, b, c, d) => ((a * N + b) * K + kind.rank[c]) * N + d;
+  const via = new Int16Array(N * N * K * N); // 0: not reached; m + 1: turn m first; −(e + 1): cycle e
+  const queue = new Int32Array(via.length);
+  let tail = 0;
+  const entries = kind.cycles.flatMap((c) => {
+    const back = new Int16Array(N);
+    c.perm.forEach((t, s) => { back[t] = s; });
+    return [{ moves: c.moves, perm: c.perm }, { moves: c.moves.slice().reverse().map((i) => moves[i].back), perm: back }];
+  });
+  entries.forEach((e, n) => {
+    for (let u = 0; u < N; u++) {
+      const b = e.perm[u];
+      if (kind.slotPos[b] === kind.slotPos[u]) continue;
+      for (const v of kind.at[kind.slotPos[b]]) {
+        const at = index(u, b, v, e.perm[v]);
+        if (via[at]) continue;
+        via[at] = -(n + 1);
+        queue[tail++] = at;
+      }
+    }
+  });
+  const backs = moves.map((m) => kind.perms[m.back]);
+  for (let head = 0; head < tail; head++) {
+    let at = queue[head];
+    const d = at % N; at = (at - d) / N;
+    const ci = at % K; at = (at - ci) / K;
+    const b = at % N, a = (at - b) / N;
+    const c = kind.at[kind.slotPos[b]][ci];
+    for (let m = 0; m < backs.length; m++) {
+      const p = backs[m];
+      const from = index(p[a], p[b], p[c], p[d]);
+      if (via[from]) continue;
+      via[from] = m + 1;
+      queue[tail++] = from;
+    }
+  }
+  kind.entries = entries;
+  kind.via = via;
+  kind.index = index;
+}
+
+// The turns that take the piece marked at x1 to y1 and the one marked at x2 (at y1's place) to y2,
+// moving one more piece and nothing else; null if the table has no way.
+function cycleFor(kind, moves, x1, y1, x2, y2) {
+  const p = [x1, y1, x2, y2];
+  if (new Set([x1, y1, y2].map((s) => kind.slotPos[s])).size < 3 || kind.slotPos[x2] !== kind.slotPos[y1]) return null;
+  const setup = [];
+  for (let n = 0; n < 200; n++) {
+    const v = kind.via[kind.index(...p)];
+    if (!v) return null;
+    if (v < 0) {
+      const e = kind.entries[-v - 1];
+      return [...setup, ...e.moves, ...setup.slice().reverse().map((i) => moves[i].back)];
+    }
+    setup.push(v - 1);
+    for (let k = 0; k < 4; k++) p[k] = kind.perms[v - 1][p[k]];
+  }
+  return null;
+}
+
+function solveBigTwisty(name, state) {
+  let prep;
+  try { prep = prepare(name); } catch { return { ok: false, error: 'search' }; }
+  const { model, kinds, moving, moves } = prep;
+  try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
+  const { pieces, turns } = model.built;
+
+  // A piece no turn of the search can move says how the solved puzzle stands (Kilominx).
+  const held = pieces.findIndex((p, i) => p.colored && moves.every((m) => !turns[m.key].hit[i][state[i]]));
+  const g0 = held >= 0 ? state[held] : 0;
+
+  const out = [], stages = [];
+  const order = moving.slice().sort((a, b) => b.colours - a.colours);
+  for (const kind of order) {
+    const cur = kind.pieces.map((i, j) => kind.slotAt[j][state[i]]);
+    const goal = kind.pieces.map((i, j) => kind.slotAt[j][g0]);
+    const done = [];
+    const run = (list) => {
+      for (const m of list) for (let j = 0; j < cur.length; j++) cur[j] = kind.perms[m][cur[j]];
+      done.push(...list);
+    };
+    const whoAt = (pos) => cur.findIndex((s) => kind.slotPos[s] === pos);
+    for (let guard = 0; ; guard++) {
+      if (guard > kind.pieces.length * 4) return { ok: false, error: 'search' };
+      const wrong = cur.map((_, j) => j).filter((j) => cur[j] !== goal[j]);
+      if (!wrong.length) break;
+      const away = wrong.filter((j) => kind.slotPos[cur[j]] !== kind.slotPos[goal[j]]);
+      if (away.length) {
+        const i = away[0];
+        const P = kind.slotPos[cur[i]], Q = kind.slotPos[goal[i]];
+        const j = whoAt(Q);
+        if (kind.slotPos[goal[j]] !== P) {
+          const list = cycleFor(kind, moves, cur[i], goal[i], cur[j], goal[j]);
+          if (!list) return { ok: false, error: 'search' };
+          run(list);
+          continue;
+        }
+        // i and j have swapped places: j goes on to a third place that is not right yet.
+        let best = null;
+        const third = [...new Set(wrong.map((w) => kind.slotPos[cur[w]]))].filter((pos) => pos !== P && pos !== Q);
+        for (const R of third.length ? third : kind.at.map((_, pos) => pos).filter((pos) => pos !== P && pos !== Q))
+          for (const y2 of kind.at[R]) {
+            const list = cycleFor(kind, moves, cur[i], goal[i], cur[j], y2);
+            if (list && (!best || list.length < best.length)) best = list;
+          }
+        if (!best) return { ok: false, error: 'unreachable' };
+        run(best);
+        continue;
+      }
+      // Every piece in its place, some turned wrong: two of them go round with a third piece and back.
+      if (wrong.length < 2) return { ok: false, error: 'unreachable' };
+      const [i, j] = wrong;
+      const P = kind.slotPos[cur[i]], Q = kind.slotPos[cur[j]];
+      let best = null;
+      for (let R = 0; R < kind.at.length; R++) {
+        if (R === P || R === Q) continue;
+        for (const u of kind.at[Q]) for (const w of kind.at[R]) {
+          const first = cycleFor(kind, moves, cur[i], u, cur[j], w);
+          if (!first) continue;
+          const after = cur.slice();
+          for (const m of first) for (let x = 0; x < after.length; x++) after[x] = kind.perms[m][after[x]];
+          const k = after.findIndex((s) => kind.slotPos[s] === P);
+          const second = cycleFor(kind, moves, after[k], goal[k], after[j], goal[j]);
+          if (!second) continue;
+          let iAt = after[i];
+          for (const m of second) iAt = kind.perms[m][iAt];
+          const score = (iAt === goal[i] ? 0 : 10000) + first.length + second.length;
+          if (!best || score < best.score) best = { score, list: [...first, ...second] };
+        }
+      }
+      if (!best) return { ok: false, error: 'unreachable' };
+      run(best.list);
+    }
+    const tidy = tidyTurns(done.map((m) => moves[m]), turns);
+    if (tidy.length) {
+      out.push(...tidy);
+      stages.push({ label: kind.colours >= 3 ? 'Köşeler' : kind.colours === 2 ? 'Kenarlar' : 'Merkezler', count: tidy.length });
+    }
+  }
+  if (!model.apply(out.join(' ')).isSolved()) return { ok: false, error: 'check' };
+  return { ok: true, moves: out, stages };
+}
+
+// Turns of the same face one after another become one; turns that come to nothing go.
+function tidyTurns(list, turns) {
+  const stack = [];
+  for (const m of list) {
+    const top = stack[stack.length - 1];
+    if (top && top.key === m.key) {
+      const step = stepOf(top.step + m.step, turns[m.key].order);
+      if (step) stack[stack.length - 1] = { key: m.key, step };
+      else stack.pop();
+    } else stack.push({ key: m.key, step: m.step });
+  }
+  return stack.map((m) => m.key + SUFFIX[m.step]);
 }

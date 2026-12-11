@@ -133,7 +133,21 @@ function setPuzzle(name, made) {
   $('layer-row').hidden = half < 2;
   $('layer').replaceChildren(...Array.from({ length: half }, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('wide').checked = false;
+  layerHelp();
 }
+
+// The line under Katman / geniş: what the turn keys do now, with R as the example.
+function layerHelp() {
+  const d = Number($('layer').value) || 1;
+  $('layer-help').hidden = $('layer-row').hidden;
+  $('layer-help').textContent = d === 1
+    ? t('Katman 1: tuşlar dış yüzü çevirir. Büyük bir sayı seçersen içteki dilim döner; «geniş» ile dıştan o katmana kadar hepsi birlikte döner.')
+    : $('wide').checked
+      ? t('Tuşlar dıştaki {d} katmanı birlikte çevirir: R → sağdaki {d} katman ({d}Rw).', { d })
+      : t('Tuşlar yalnızca dıştan {d}. katmanı çevirir, dış yüz yerinde kalır: R → sağdan {d}. dilim ({d}R).', { d });
+}
+$('layer').addEventListener('change', layerHelp);
+$('wide').addEventListener('change', layerHelp);
 
 // ---------- undo ----------
 // Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
@@ -236,7 +250,7 @@ function buildTurnButtons() {
   };
   if (cube.twisty) {
     $('turns').replaceChildren(...Object.entries(cube.def.turns).map(([key, def]) => column(
-      [[1, ''], [-1, "'"], [2, '2']].filter(([step]) => def.steps.includes(step))
+      [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
         .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
     return;
   }
@@ -1412,6 +1426,42 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
 ]).map((part) => [part].flat().map((line) => t(line)).join('\n')).join('\n\n');
 // The browser version cannot reach an AI tool: the chat's header points at the desktop app.
 $('get-app').hidden = !document.documentElement.classList.contains('web');
+// In the browser the theme and the language are changed straight from the chat header, not in Settings.
+$('web-theme').addEventListener('click', () => {
+  setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  localStorage.setItem('theme', document.documentElement.dataset.theme);
+});
+const langMenu = (open) => {
+  $('lang-menu').hidden = !open;
+  $('web-lang').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  $('lang-menu').replaceChildren(...Object.entries(LANGS).map(([code, name]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(code === getLang()));
+    b.lang = code;
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      langMenu(false);
+      if (code === getLang()) return;
+      localStorage.setItem('lang', setLang(code));
+      relabel();
+    });
+    return b;
+  }));
+  $('lang-menu').querySelector('[aria-checked="true"]').focus();
+};
+$('web-lang').addEventListener('click', () => langMenu($('lang-menu').hidden));
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.lang-wrap')) langMenu(false); });
+$('lang-menu').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { langMenu(false); $('web-lang').focus(); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = [...$('lang-menu').children], i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  }
+});
 function welcome() {
   greeting = addMessage('app', welcomeText());
 }
@@ -1420,6 +1470,7 @@ function welcome() {
 // chat stays as it was said, but for the greeting.
 function relabel() {
   translatePage(document);
+  layerHelp();
   for (const b of $('puzzles').children) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
   namePalette();
   buildTurnButtons();

@@ -8,7 +8,7 @@ import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 export const COLOR_HEX = {
   W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
   // Only on shapes with more than six faces.
-  P: 0x8e44ad, K: 0xff8fc7, C: 0x35c8e0, L: 0x9bd13a,
+  P: 0x8e44ad, K: 0xff8fc7, C: 0x35c8e0, L: 0x9bd13a, E: 0xa9aeb6, N: 0xf1dcaa,
 };
 
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];

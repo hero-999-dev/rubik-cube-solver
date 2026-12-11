@@ -34,6 +34,47 @@ const fill = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (all, name) => (nam
 const quarter = (cut, side, text) => ({ cut, side, order: 4, steps: [1, -1, 2], text });
 const half = (cut, side, text) => ({ cut, side, order: 4, steps: [2], text });
 
+// Faces all round: [name, direction (az: degrees from the front towards the right, up: height of
+// the unit normal), colour, text]. Megaminx and Kilominx: a dodecahedron with a face up.
+const UP5 = 1 / Math.sqrt(5), UP3 = 1 / 3;
+const DODECA = [
+  ['U', 0, 1, 'W', 'Üst yüzü'], ['F', 0, UP5, 'G', 'Ön yüzü'], ['R', 72, UP5, 'R', 'Sağ yüzü'],
+  ['BR', 144, UP5, 'B', 'Arka-sağ yüzü'], ['BL', 216, UP5, 'Y', 'Arka-sol yüzü'], ['L', 288, UP5, 'P', 'Sol yüzü'],
+  ['DR', 36, -UP5, 'O', 'Alt-sağ yüzü'], ['DBR', 108, -UP5, 'N', 'Alt-arka-sağ yüzü'], ['B', 180, -UP5, 'L', 'Arka yüzü'],
+  ['DBL', 252, -UP5, 'K', 'Alt-arka-sol yüzü'], ['DL', 324, -UP5, 'C', 'Alt-sol yüzü'], ['D', 0, -1, 'E', 'Alt yüzü'],
+];
+// FTO: an octahedron with a face up; U, F, BR, BL meet the top face, R, B, L the bottom one.
+const OCTA = [
+  ['U', 0, 1, 'W', 'Üst yüzü'], ['F', 0, UP3, 'R', 'Ön yüzü'], ['BR', 120, UP3, 'E', 'Arka-sağ yüzü'],
+  ['BL', 240, UP3, 'B', 'Arka-sol yüzü'], ['R', 60, -UP3, 'G', 'Sağ yüzü'], ['B', 180, -UP3, 'O', 'Arka yüzü'],
+  ['L', 300, -UP3, 'P', 'Sol yüzü'], ['D', 0, -1, 'Y', 'Alt yüzü'],
+];
+const normal = ([, az, up]) => {
+  const a = (az * Math.PI) / 180, s = Math.sqrt(Math.max(0, 1 - up * up));
+  return [s * Math.sin(a), up, s * Math.cos(a)];
+};
+const facesOf = (list, d) => list.map((f) => ({ n: normal(f), d, color: f[3] }));
+const faceTurns = (list, order, steps) => Object.fromEntries(list.map((f, i) => [f[0], { cut: i, side: 1, order, steps, text: f[4] }]));
+// Every name but those of the faces round one corner (the corner then never moves).
+const allBut = (list, held) => list.map((f) => f[0]).filter((name) => !held.includes(name));
+
+const MEGA_R = 1.25, KILO_R = 1.1, FTO_R = 1;
+// A Megaminx cut shows on each neighbouring face as a line 0.3 of the way from its middle to the
+// edge; cos θ = 1/√5 between neighbouring faces, sin θ = 2/√5.
+const MEGA_CUT = MEGA_R * (0.3 * 2 * UP5 + UP5);
+
+// Kilominx: corners only, each the part of the solid nearer its own point than any other, so each
+// face shows five kites. A cut only says which corners a turn carries.
+function kiloPieces() {
+  const solid = facesOf(DODECA, KILO_R);
+  const points = [];
+  for (const f of cell(solid)) for (const p of f.points) if (!points.some((q) => near(p, q))) points.push(p);
+  return points.map((v) => points.filter((w) => w !== v).map((w) => {
+    const n = w.map((x, i) => x - v[i]), len = Math.hypot(...n);
+    return { n: n.map((x) => x / len), d: 0, color: null };
+  }));
+}
+
 // label, size (for the camera), planes (the solid: n·p ≤ d, with a colour), cuts ({ n, d }),
 // turns: name → { cut, side (+1: what lies beyond the cut, −1: what lies before it), order (turns
 //   to a full circle), steps (which of 1, −1, 2 can be made), text },
@@ -88,6 +129,25 @@ export const TWISTY = {
     turns: { R: half(0, 1, 'Sağ sırayı'), L: half(1, -1, 'Sol sırayı'), F: half(2, 1, 'Ön sırayı'), B: half(3, -1, 'Arka sırayı') },
     solve: ['R', 'L', 'F', 'B'], loose: [],
   },
+  // The three below are far too big for the shortest-way search: big: true puts their pieces right
+  // three at a time (solver/twisty.js).
+  fto: {
+    label: 'FTO', size: 3.6, look: 'o yüze bakarak', big: true,
+    planes: facesOf(OCTA, FTO_R), cuts: facesOf(OCTA, FTO_R / 3).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(OCTA, 3, [1, -1]), solve: OCTA.map((f) => f[0]), loose: [],
+  },
+  megaminx: {
+    label: 'Megaminx', size: 3.5, look: 'o yüze bakarak', big: true,
+    planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_CUT).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
+  },
+  kilominx: {
+    label: 'Kilominx', size: 3.1, look: 'o yüze bakarak', big: true,
+    planes: facesOf(DODECA, KILO_R), pieces: kiloPieces, cuts: facesOf(DODECA, 0.4 * KILO_R).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(DODECA, 5, [1, -1, 2, -2]),
+    // The corner of D, DBL and DL is held still, so the puzzle cannot end up solved but turned.
+    solve: allBut(DODECA, ['D', 'DBL', 'DL']), loose: [],
+  },
 };
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -105,7 +165,12 @@ function rotation([x, y, z], angle) {
   return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x,
     t * x * z - s * y, t * y * z + s * x, t * z * z + c];
 }
-const SUFFIX = { 1: '', '-1': "'", 2: '2' };
+const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
+// A turn of k units (of order) as the step it is written with: 1, −1, 2 or −2.
+export const stepOf = (k, order) => {
+  const s = ((k % order) + order) % order;
+  return s === 0 ? 0 : s * 2 <= order ? s : s - order;
+};
 
 // Everything about a puzzle that does not change while it is played, worked out once:
 //   group: the rotations, mul[a][b]: index of group[a]·group[b]
@@ -118,9 +183,18 @@ function build(name) {
   if (built.has(name)) return built.get(name);
   const def = TWISTY[name];
   const pieces = [];
-  for (let bits = 0; bits < 1 << def.cuts.length; bits++) {
-    const sides = def.cuts.map((cut, i) => ((bits >> i) & 1
-      ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }));
+  // The cells the cuts leave, one cut at a time so an empty part is not cut again; in the order of
+  // which side of each cut they lie (bit i: beyond cut i or not).
+  let parts = [{ sides: [], bits: 0 }];
+  if (!def.pieces)
+    def.cuts.forEach((cut, i) => {
+      parts = parts.flatMap((part) => [0, 1].map((flip) => ({
+        sides: [...part.sides, flip ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }],
+        bits: part.bits | (flip << i),
+      })).filter((p) => cell([...def.planes, ...p.sides]).length));
+    });
+  const sideLists = def.pieces ? def.pieces() : parts.sort((a, b) => a.bits - b.bits).map((p) => p.sides);
+  for (const sides of sideLists) {
     const faces = cell([...def.planes, ...sides]);
     if (!faces.length) continue;
     const points = faces.flatMap((f) => f.points);
@@ -183,11 +257,11 @@ export class Twisty {
 
   position(cubie) { return carry(cubie.m, cubie.home); }
 
-  // "U", "U'", "U2" → { turn, step, g, dir, angle, text }; throws on a turn the puzzle does not have.
+  // "U", "U'", "U2", "U2'" → { turn, step, g, dir, angle, text }; throws on a turn the puzzle does not have.
   parse(text) {
-    const m = /^(.+?)(2|')?$/.exec(String(text).trim());
+    const m = /^(.+?)(2'|2|')?$/.exec(String(text).trim());
     const t = m && this.built.turns[m[1]];
-    const step = m && (m[2] === '2' ? 2 : m[2] === "'" ? -1 : 1);
+    const step = m && ({ 2: 2, "2'": -2, "'": -1 }[m[2]] || 1);
     if (!t || !t.steps.includes(step)) throw new Error('Bad move: ' + text);
     return { turn: m[1], step, g: t.g[step], dir: t.dir, angle: -step * t.unit, text: m[1] + SUFFIX[step] };
   }
@@ -246,7 +320,7 @@ export class Twisty {
     try { move = this.parse(text); } catch { return String(text); }
     const t = this.built.turns[move.turn];
     const degrees = Math.round(Math.abs(move.step) * 360 / t.order);
-    const how = move.step === 2 || degrees === 180 ? say('yarım tur çevir (180°)')
+    const how = degrees === 180 ? say('yarım tur çevir (180°)')
       : say(move.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
     const [what, at] = [].concat(t.text);
     const out = say('{what}, {look} {how}', { what: say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' }), look: say(this.def.look), how });
@@ -270,9 +344,9 @@ export class Twisty {
   // null when that is no move at all.
   gripMove(grip, k) {
     const t = this.built.turns[grip.turn];
-    const step = (((-k * Math.round(grip.unit / t.unit)) % t.order) + t.order) % t.order;
+    const step = stepOf(-k * Math.round(grip.unit / t.unit), t.order);
     if (!step) return null;
-    const name = grip.turn + (step === t.order - 1 ? "'" : step === 1 ? '' : '2');
+    const name = grip.turn + SUFFIX[step];
     try { return this.parse(name); } catch { return null; }
   }
 }

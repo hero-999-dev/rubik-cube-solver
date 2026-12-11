@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Twisty, TWISTY } from '../src/core/twisty.js';
+import { Twisty, TWISTY, stepOf } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
-const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9 };
-const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4 };
+const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, kilominx: 20 };
+const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, kilominx: 60 };
+// Pieces one face turn carries (Megaminx: centre, five edges, five corners).
+const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
+const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
 
 for (const name of Object.keys(TWISTY)) {
   test(name + ': pieces, turns and their undoing', () => {
@@ -17,11 +20,12 @@ for (const name of Object.keys(TWISTY)) {
       assert.ok(p.affected(move).length > 0, m);
       p.applyParsed(move);
       assert.equal(p.isSolved(), false, m);
-      const back = m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'";
+      const back = move.turn + SUFFIX[stepOf(-move.step, p.built.turns[move.turn].order)];
       assert.equal(p.apply(back).isSolved(), true, m);
       assert.notEqual(p.describe(m), m);
     }
     assert.throws(() => p.parse('Q'));
+    if (TURNED[name]) for (const m of p.moves()) assert.equal(p.affected(p.parse(m)).filter((c) => c.faces.some((f) => f.color)).length, TURNED[name], m);
     // A full circle of any turn changes nothing.
     for (const [key, t] of Object.entries(p.built.turns)) {
       const one = key + (t.steps.includes(1) ? '' : '2');
@@ -33,7 +37,7 @@ for (const name of Object.keys(TWISTY)) {
 
   test(name + ': scrambles are solved', () => {
     let longest = 0;
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < (TWISTY[name].big ? 6 : 15); i++) {
       const p = new Twisty(name);
       p.apply(p.scramble(30).join(' '));
       const r = solveAny({ twisty: name, state: p.state });
@@ -42,7 +46,7 @@ for (const name of Object.keys(TWISTY)) {
       assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
       longest = Math.max(longest, r.moves.length);
     }
-    assert.ok(longest > 0 && longest < 40, String(longest));
+    assert.ok(longest > 0 && longest < (TWISTY[name].big ? 700 : 40), String(longest));
   });
 }
 
@@ -66,4 +70,23 @@ test('a grip turned by hand comes to the written move', () => {
   assert.equal(side.unit, Math.PI);
   assert.equal(t.gripMove(side, 1).text, side.turn + '2');
   assert.equal(t.gripMove(side, 2), null);
+});
+
+test("Megaminx turns by fifths: U2' undoes U2, a grip turned three units is U2'", () => {
+  const p = new Twisty('megaminx');
+  p.apply("U2 R2' F");
+  assert.equal(p.apply("F' R2 U2'").isSolved(), true);
+  assert.equal(p.describe("U2'").includes('144'), true);
+  const grip = p.grips(p.cubies.find((c) => p.affected(p.parse('U')).includes(c)))[0];
+  assert.equal(p.gripMove(grip, 3).text, grip.turn + '2');
+  assert.equal(p.gripMove(grip, -3).text, grip.turn + "2'");
+  assert.equal(p.gripMove(grip, 5), null);
+});
+
+test('Kilominx keeps one corner still while it solves', () => {
+  const p = new Twisty('kilominx');
+  p.apply(p.scramble(40).join(' '));
+  const r = solveAny({ twisty: 'kilominx', state: p.state });
+  assert.equal(r.ok, true);
+  assert.equal(r.moves.some((m) => /^(D|DBL|DL)(2|'|2')?$/.test(m)), false);
 });
