@@ -36,7 +36,25 @@
   --veil: rgba(244, 234, 208, .85);
   color-scheme: light;
 }
-:root[data-theme=light] button.primary { color: #fff; }
+/* White: the first light theme, cool and bright. */
+:root[data-theme=white] {
+  --bg: #eef0f4;
+  --panel: #ffffff;
+  --panel-2: #f1f3f7;
+  --line: #d3d8e2;
+  --text: #1b1f29;
+  --muted: #5e6678;
+  --accent: #2f6ae0;
+  --accent-2: #4f8cff;
+  --ok: #1f9d68;
+  --hover: #e4e8f0;
+  --hover-line: #aab3c5;
+  --soft: #3a4152;
+  --glass: rgba(255, 255, 255, .9);
+  --veil: rgba(238, 240, 244, .85);
+  color-scheme: light;
+}
+:root[data-theme=light] button.primary, :root[data-theme=white] button.primary { color: #fff; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
@@ -154,7 +172,9 @@ select, input[type=text], textarea {
 html.web #cli-name { display: none; }
 /* The browser version has no settings dialog: theme and language are two buttons in the chat header. */
 html:not(.web) .web-only, html.web #open-settings { display: none; }
-html[data-theme="dark"] #web-theme .sun, html[data-theme="light"] #web-theme .moon { display: none; }
+/* The button shows the theme on now: a moon, a sun (warm light) or a bright page (white). */
+#web-theme svg { display: none; }
+html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .sun, html[data-theme="white"] #web-theme .page { display: inline; }
 .lang-wrap { position: relative; flex: none; display: inline-flex; }
 #lang-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 130px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
 #lang-menu[hidden] { display: none; }

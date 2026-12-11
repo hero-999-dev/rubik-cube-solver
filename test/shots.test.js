@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { photoModel, canRead, sq1Canon } from '../src/core/layout.js';
-import { readPhotos } from '../src/core/shots.js';
+import { readPhotos, photoKinds } from '../src/core/shots.js';
 import { Twisty } from '../src/core/twisty.js';
 import { Cube, scramble } from '../src/core/cube.js';
 import { solveAny } from '../src/solver/index.js';
@@ -22,6 +22,12 @@ const sameLook = (model, a, b) => model.group.some((_, h) => look(model, a, h) =
 
 // A scrambled state of the kind, its photos taken upright in a shuffled order, and the reading.
 function roundTrip(kind, seed) {
+  const { model, rs, images } = photosOf(kind, seed);
+  return { model, rs, r: readPhotos(kind, images, { upright: true }) };
+}
+// The same without the reading. look: 'plain' (a super cube with no arrows: a plain 3x3) or 'mirror'
+// (every sticker of one colour).
+function photosOf(kind, seed, look = '') {
   const model = photoModel(kind), rnd = seeded(seed);
   let rs;
   if (kind === 'void' || kind === 'super') {
@@ -39,11 +45,13 @@ function roundTrip(kind, seed) {
     }
   }
   const order = model.planes.map((_, i) => i).sort(() => rnd() - 0.5);
-  const images = order.map((i) => shoot(model, rs, model.planes[i].n, {
+  const shown = look === 'mirror'
+    ? { ...model, parts: model.parts.map((pt) => ({ ...pt, faces: pt.faces.map((f) => ({ ...f, color: 'Y' })) })) } : model;
+  const images = order.map((i) => shoot(shown, rs, model.planes[i].n, {
     turn: (rnd() - 0.5) * 0.3, tilt: 0.08, random: rnd,
-    margin: kind === 'void' || kind === 'super' ? 0.14 : 0.055, arrows: kind === 'super',
+    margin: kind === 'void' || kind === 'super' ? 0.14 : 0.055, arrows: kind === 'super' && !look,
   }));
-  return { model, rs, r: readPhotos(kind, images, { upright: true }) };
+  return { model, rs, images };
 }
 
 test('every twisty puzzle and the void and super cubes can be read; the shape puzzles cannot', () => {
@@ -123,3 +131,25 @@ for (const seed of [201, 400, 503]) {
     assert.equal(p.apply(s.moves.join(' ')).isSolved(), true);
   });
 }
+
+// Photos sent while another puzzle is chosen: which puzzle they show.
+const SIX = ['skewb', 'dino', 'tower', 'floppy', 'square1', 'void', 'super', '2x2', '3x3', '4x4', '5x5'];
+for (const kind of ['skewb', 'dino', 'tower', 'floppy', 'square1']) {
+  test(`photos of a ${kind} are told from those of the other puzzles of six faces`, () => {
+    const r = photoKinds(photosOf(kind, 11).images, SIX);
+    assert.equal(r.mirror, false);
+    assert.equal(r.kinds[0].kind, kind, JSON.stringify(r.kinds.slice(0, 3)));
+    assert.ok(r.kinds[0].fit > r.kinds[1].fit + 0.05, JSON.stringify(r.kinds.slice(0, 2)));
+  });
+}
+test('photos of a plain cube fit a cube best, and a mirror cube is told by its one colour', () => {
+  const plain = photoKinds(photosOf('super', 12, 'plain').images, SIX);
+  assert.equal(plain.mirror, false);
+  assert.ok(['3x3', 'super', 'void'].includes(plain.kinds[0].kind), plain.kinds[0].kind);
+  assert.equal(photoKinds(photosOf('super', 12, 'mirror').images, SIX).mirror, true);
+});
+test('a diamond and an FTO are told apart, and a kind with another count of faces never fits', () => {
+  assert.equal(photoKinds(photosOf('diamond', 13).images, ['fto', 'diamond']).kinds[0].kind, 'diamond');
+  assert.equal(photoKinds(photosOf('fto', 13).images, ['diamond', 'fto']).kinds[0].kind, 'fto');
+  assert.equal(photoKinds(photosOf('fto', 13).images, ['skewb']).kinds[0].fit, -Infinity);
+});

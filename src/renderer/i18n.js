@@ -389,6 +389,9 @@ export const WORDS = {
   'Bu fotoğraflardaki küp tek renkli: ayna küp olarak kuruyorum.': [
     'The cube in these photos is all one colour: I am building it as a mirror cube.',
     'Kostka na tych zdjęciach jest jednokolorowa: buduję ją jako kostkę lustrzaną.'],
+  'Bu fotoğraflar {was} değil, {now} gösteriyor: {now} olarak kuruyorum.': [
+    'These photos show a {now}, not a {was}: I am building it as a {now}.',
+    'Te zdjęcia pokazują {now}, nie {was}: buduję ją jako {now}.'],
   'Bu fotoğraflardaki küp renkli, ayna küp değil: düz küp olarak kuruyorum.': [
     'The cube in these photos is coloured, not a mirror cube: I am building it as a plain cube.',
     'Kostka na tych zdjęciach jest kolorowa, to nie kostka lustrzana: buduję ją jako zwykłą kostkę.'],

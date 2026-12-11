@@ -12,6 +12,7 @@
 // 4. The puzzle is turned as a whole so that the pieces that never leave home are at home.
 
 import { findBlobs } from './stickers.js';
+import { colourKinds } from './colors.js';
 import { photoModel, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
 
 // The colours of the 3D view, as the photos are first compared with.
@@ -844,6 +845,133 @@ function readSquare1(images, { upright = false } = {}) {
   const lost = reads.map((r, i) => (r.ok ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) return { ok: false, error: 'faces', photos: lost };
   return fromReads(home, reads, { upright });
+}
+
+// Which puzzle a set of photos shows. kinds: those to weigh, each a kind the photos are read as
+// (photoModel) or a plain cube's size ('2x2' … '12x12': the stickers of a face in a square grid).
+// Returns { mirror, kinds: [{ kind, fit }] best first }. fit: how well the photos lie over the
+// kind's faces, each photo given to a face of its own (as many photos of each kind of face as the
+// puzzle has): 1 when every sticker of every face is found where it should be, of its shape (one
+// colour all over it), and nothing else lies within the face. mirror: the stickers are of one
+// colour or two all over, as a mirror cube's are.
+export function photoKinds(images, kinds) {
+  const seen = images.map((img) => findBlobs(img));
+  const mirror = colourKinds(seen.map((sn) => ({ ok: true, cells: sn.blobs.map((b) => b.rgb) }))) <= 2;
+  const out = kinds.map((kind) => {
+    const [a, b] = kind.split('x'), size = a === b && Number(a) > 1 ? Number(a) : 0;
+    // Each kind of face: how many the puzzle has, and the patterns it may show.
+    const classes = [];
+    if (size) classes.push({ count: images.length, faces: [gridSlots(size)] });
+    else {
+      const m = photoModel(kind);
+      for (const c of m.classes) classes.push({ count: c.planes.length, faces: [m.planes[c.ref].slots], planes: c.planes });
+      // A Square-1 out of cube shape: a top and a bottom of any shape (two photos), and the sides
+      // they make (four).
+      if (kind === 'square1') classes.splice(0, classes.length, ...square1Faces());
+    }
+    if (classes.reduce((n, c) => n + c.count, 0) !== images.length) return { kind, fit: -Infinity };
+    const table = seen.map((sn) => classes.map((c) => Math.max(...c.faces.map((f) => faceFit(sn, f)))));
+    return { kind, fit: bestShare(table, classes.map((c) => c.count)) / images.length };
+  });
+  return { mirror, kinds: out.sort((a, b) => b.fit - a.fit) };
+}
+// The faces a Square-1 shows in photos, in any shape: its tops and bottoms, and its sides.
+let sq1Faces = null;
+function square1Faces() {
+  if (sq1Faces) return sq1Faces;
+  const caps = new Map(), sides = new Map();
+  const key = (slots) => slots.map((sl) => sl.xy.map((v) => Math.round(v * 20)).join(',')).sort().join(' ');
+  for (const mask of new Set(SQ1_LAYERS.map((l) => sq1Canon(l.mask)))) {
+    const corners = SQ1_LAYERS.find((l) => l.mask === mask).corners;
+    const other = SQ1_LAYERS.find((l) => l.corners === 8 - corners).mask;
+    for (const pl of photoModel('square1', square1State(mask, other)).planes) {
+      if (!pl.slots.length) continue;
+      (Math.abs(pl.n[1]) > 0.9 ? caps : sides).set(key(pl.slots), pl.slots);
+    }
+  }
+  sq1Faces = [{ count: 2, faces: [...caps.values()] }, { count: 4, faces: [...sides.values()] }];
+  return sq1Faces;
+}
+
+// How well one photo shows a face's pattern (see photoKinds). A sticker the pattern leaves out
+// counts against it when it lies within a step of the pattern and is about as big as those it
+// takes in: the face goes on there, past the pattern.
+function faceFit(sn, slots) {
+  const laid = layPattern(sn.blobs, slots);
+  if (!laid) return -1;
+  const { map, hits } = laid;
+  const [a, b, c, d, tx, ty] = map, det = a * d - b * c;
+  const used = new Set(hits.filter((h) => h >= 0));
+  const sizes = [...used].map((i) => sn.blobs[i].area).sort((p, q) => p - q);
+  const size = sizes[sizes.length >> 1];
+  const step = slots.map((sl, i) => Math.min(...slots.map((o, j) => (i === j ? Infinity : Math.hypot(sl.xy[0] - o.xy[0], sl.xy[1] - o.xy[1])))));
+  let extra = 0;
+  sn.blobs.forEach((bl, i) => {
+    if (used.has(i) || bl.area < size / 2 || bl.area > size * 2) return;
+    const px = bl.x - tx, py = bl.y - ty, q = [(d * px - b * py) / det, (-c * px + a * py) / det];
+    if (slots.some((sl, k) => Math.hypot(q[0] - sl.xy[0], q[1] - sl.xy[1]) < 1.25 * step[k])) extra++;
+  });
+  // Each sticker taken in: one colour all over where the slot is, and of the slot's size.
+  const s2 = scaleOf(map) ** 2;
+  let pure = 0;
+  hits.forEach((h, k) => {
+    if (h < 0) return;
+    const r = sn.blobs[h].area / (s2 * slots[k].area);
+    pure += purity(sn, slots[k], map) * Math.min(r, 1 / r);
+  });
+  const n = used.size;
+  return n ? (Math.max(0, n - extra) / slots.length) * (pure / n) : -1;
+}
+// The share of a sticker's inside (where the slot says it is) in the colour of most of it.
+function purity(sn, slot, map) {
+  const { rgb, w, h } = sn;
+  const px = [];
+  const N = 6;
+  for (let i = 0; i <= N; i++)
+    for (let j = 0; j <= N; j++) {
+      // A point inside the slot: between its middle and a point of its edge, four fifths out.
+      const k = (i * (N + 1) + j) % slot.poly.length, q = slot.poly[k], r = slot.poly[(k + 1) % slot.poly.length];
+      const t = j / N, e = [q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t], f = (0.15 + (0.65 * i) / N);
+      const [x, y] = place(map, [slot.xy[0] + (e[0] - slot.xy[0]) * f, slot.xy[1] + (e[1] - slot.xy[1]) * f]);
+      const X = Math.round(x), Y = Math.round(y);
+      if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const o = (Y * w + X) * 3;
+      px.push([rgb[o], rgb[o + 1], rgb[o + 2]]);
+    }
+  if (!px.length) return 0;
+  const mid = [0, 1, 2].map((ch) => px.map((v) => v[ch]).sort((p, q) => p - q)[px.length >> 1]);
+  return px.filter((v) => Math.hypot(v[0] - mid[0], v[1] - mid[1], v[2] - mid[2]) < 45).length / px.length;
+}
+// The most a table (photo by kind of face) gives, each photo given to one kind, each kind taking
+// as many photos as count says.
+function bestShare(table, count) {
+  const memo = new Map();
+  const go = (i, left) => {
+    if (i === table.length) return 0;
+    const key = i + ':' + left.join(',');
+    if (memo.has(key)) return memo.get(key);
+    let best = -Infinity;
+    left.forEach((n, c) => {
+      if (!n) return;
+      const next = left.slice();
+      next[c]--;
+      best = Math.max(best, table[i][c] + go(i + 1, next));
+    });
+    memo.set(key, best);
+    return best;
+  };
+  return go(0, count);
+}
+// The stickers of a plain cube's face, n by n.
+function gridSlots(n) {
+  const h = 0.42, slots = [];
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      const x = c - (n - 1) / 2, y = r - (n - 1) / 2;
+      const poly = [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
+      slots.push({ xy: [x, y], poly, area: (2 * h) ** 2 });
+    }
+  return slots;
 }
 
 // What a state looks like, the same however the whole puzzle is turned: the least, over the

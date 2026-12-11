@@ -7,7 +7,7 @@ import { PATTERNS } from '../core/patterns.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
 import { photoModel, canRead } from '../core/layout.js';
-import { readShot, fromReads, readPhotos } from '../core/shots.js';
+import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
@@ -18,7 +18,9 @@ const $ = (id) => document.getElementById(id);
 // The language is the one chosen in the settings; until one is chosen the app speaks Turkish.
 setLang(localStorage.getItem('lang'));
 // Dark or light, as last chosen in Settings; dark when nothing was chosen.
-const setTheme = (theme) => { document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark'; };
+// Dark, warm light, and white (the first light theme).
+const THEMES = ['dark', 'light', 'white'];
+const setTheme = (theme) => { document.documentElement.dataset.theme = THEMES.includes(theme) ? theme : 'dark'; };
 setTheme(localStorage.getItem('theme'));
 translatePage(document);
 const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
@@ -1003,6 +1005,53 @@ function readsOwn() {
   return canRead(puzzle) ? photoModel(puzzle).planes.length : 0;
 }
 
+// The puzzle photos sent show, when it is clearly not the one on screen, or null. The puzzles weighed
+// are those the app reads with as many faces as there are photos (and the plain cubes, for six);
+// stickers of one colour or two all over are a mirror cube's. A plain cube's photos fit a Super 3x3
+// and a Void cube much as well: among cubes the reading itself tells them apart, so a cube on screen
+// is kept when the photos show a cube.
+async function guessPuzzle(photos) {
+  const n = photos.length;
+  const cubes = n === 6 ? ['2x2', '3x3', '4x4', '5x5', 'void', 'super'] : [];
+  if (n === 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(cube.n + 'x' + cube.n);
+  const kinds = [...PUZZLES.filter((k) => TWISTY[k] && canRead(k) && photoModel(k).planes.length === n), ...cubes];
+  const isCube = (k) => !TWISTY[k];
+  if (!kinds.length || (kinds.length === 1 && kinds[0] === puzzle)) return null;
+  busy = true;
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  label.textContent = t('Fotoğraflara bakıyor');
+  wait.append(label);
+  try {
+    const images = [];
+    for (const p of photos) {
+      await new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
+      images.push(await pixels(p.blob));
+    }
+    const r = photoKinds(images, kinds);
+    if (r.mirror) return isCube(puzzle) ? null : 'mirror';
+    const best = r.kinds[0];
+    if (best.fit < 0.45) return null; // nothing fits well enough to go by
+    const fitOf = (k) => (r.kinds.find((x) => x.kind === k) || { fit: -Infinity }).fit;
+    if (isCube(best.kind)) {
+      if (isCube(puzzle)) return null;
+      // A plain cube first among cubes that fit about as well.
+      const plain = r.kinds.find((x) => isCube(x.kind) && /x/.test(x.kind) && x.fit >= best.fit - 0.06);
+      return (plain || best).kind;
+    }
+    const here = isCube(puzzle) ? Math.max(...cubes.map(fitOf)) : fitOf(puzzle);
+    return best.kind !== puzzle && best.fit > here + 0.05 ? best.kind : null;
+  } catch {
+    return null;
+  } finally {
+    wait.remove();
+    busy = false;
+    $('send').disabled = false;
+  }
+}
+
 // A puzzle that is not a plain cube, read by the app from one photo of each face (core/shots.js).
 // quiet: an AI will be asked when this fails. True when the puzzle was built.
 async function puzzleFromPhotos(photos, quiet) {
@@ -1156,6 +1205,10 @@ async function send() {
     const fresh = photos;
     photos = set.map((old) => fresh.find((p) => p.face === old.face) || old);
   }
+  // Photos of another puzzle than the one on screen: the puzzle they show is read instead.
+  const other = photos === sent && photos.length > 1 && !photos.some((p) => p.found || p.colors) ? await guessPuzzle(photos) : null;
+  const was = puzzle;
+  if (other) setPuzzle(other);
   // A puzzle other than a cube is read from as many photos as it has faces.
   const own = readsOwn();
   if (own && photos.length && photos.length !== own && !(await hasAi())) {
@@ -1175,6 +1228,7 @@ async function send() {
   growInput();
   addMessage('user', text, sent.map((p) => p.url));
   if (photos.length) lastPhotos = photos;
+  if (other) note(t('Bu fotoğraflar {was} değil, {now} gösteriyor: {now} olarak kuruyorum.', { was: maybe(PUZZLE_LABEL[was] || was), now: maybe(PUZZLE_LABEL[other] || other) }));
 
   if (own && photos.length === own) {
     const ai = await hasAi();
@@ -1565,7 +1619,7 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
 $('get-app').hidden = !document.documentElement.classList.contains('web');
 // In the browser the theme and the language are changed straight from the chat header, not in Settings.
 $('web-theme').addEventListener('click', () => {
-  setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  setTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % THEMES.length]);
   localStorage.setItem('theme', document.documentElement.dataset.theme);
 });
 const langMenu = (open) => {
@@ -1847,6 +1901,7 @@ window.selftest = async (options = {}) => {
     { name: 'app-offline-pl', puzzle: '3x3', moves, offline: true, lang: 'pl' },
     { name: 'app-light', puzzle: '3x3', moves, theme: 'light' },
     { name: 'app-settings-light', puzzle: '3x3', moves, dialog: 'settings', theme: 'light' },
+    { name: 'app-white', puzzle: '3x3', moves, theme: 'white' },
     { name: 'app-en', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'en' },
     { name: 'app-pl', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'pl' },
     { name: 'app-settings-en', puzzle: '3x3', moves, dialog: 'settings', lang: 'en' },
