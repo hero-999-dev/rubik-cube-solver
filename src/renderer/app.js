@@ -1410,6 +1410,8 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
   'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
   'Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
 ]).map((part) => [part].flat().map((line) => t(line)).join('\n')).join('\n\n');
+// The browser version cannot reach an AI tool: the chat's header points at the desktop app.
+$('get-app').hidden = !document.documentElement.classList.contains('web');
 function welcome() {
   greeting = addMessage('app', welcomeText());
 }

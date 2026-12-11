@@ -3,6 +3,9 @@
 A 3D solver for 27 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
+**Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
+(works offline in the page; for the chat with your own AI tool, download the desktop app below).
+
 - **27 puzzles:** 2x2 to 12x12, mirror cube, Void, Super 3x3, Fisher, Axis, Mastermorphix,
   Octahedron, Barrel, Pyramorphix, Mirror 2x2, Pyraminx, Skewb, Skewb Diamond, Dino, 2x2x3 and Floppy.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
