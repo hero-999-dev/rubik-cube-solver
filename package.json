@@ -1,6 +1,6 @@
 {
   "name": "rubik-cube-solver",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "3D Rubik cube solver for 27 puzzles that reads the cube from six photos; works offline, with an optional AI CLI chat on the desktop",
   "type": "module",
   "main": "src/main.cjs",
@@ -33,7 +33,13 @@
     "electronLanguages": [
       "en-US",
       "tr",
-      "pl"
+      "pl",
+      "fr",
+      "es",
+      "pt-BR",
+      "pt-PT",
+      "it",
+      "de"
     ],
     "artifactName": "RubikCubeSolver-${version}-${os}-${arch}.${ext}",
     "mac": {

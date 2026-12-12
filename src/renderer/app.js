@@ -13,7 +13,7 @@ import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
-import { LANGS, getLang, setLang, t, maybe, translatePage, missing } from './i18n.js';
+import { LANGS, getLang, setLang, t, maybe, translatePage, missingIn } from './i18n.js';
 
 const rcs = window.rcs;
 const $ = (id) => document.getElementById(id);
@@ -1213,23 +1213,29 @@ const SOLVE_WORDS = [
   /^((bunu|şunu|küpü|onu)\s+)?((?<layers>katman katman|katmanlı|başlangıç yöntemiyle)\s+|(?<short>kısa yoldan|en kısa yoldan)\s+)?(çöz|coz)$/,
   /^solve(\s+(it|this|the cube))?(\s+(?<layers>layer by layer)|\s+(?<short>the shortest way|the short way))?$/,
   /^(rozwiąż|rozwiaz|ułóż|uloz)(\s+(to|ją|kostkę))?(\s+(?<layers>warstwa po warstwie)|\s+(?<short>najkrócej|najkrótszą drogą))?$/,
+  /^(résous|resous|résoudre|resoudre)(\s+(le|ça|ca|le cube))?(\s+(?<layers>couche par couche)|\s+(?<short>au plus court|le plus court))?$/,
+  /^(resuelve|resuélvelo|resuelvelo|resolver)(\s+(esto|el cubo))?(\s+(?<layers>capa por capa)|\s+(?<short>lo más corto|lo mas corto|por el camino más corto))?$/,
+  /^(resolve|resolva|resolver)(\s+(isto|isso|o cubo))?(\s+(?<layers>camada por camada)|\s+(?<short>o mais curto|pelo caminho mais curto))?$/,
+  /^(risolvi|risolvilo|risolvere)(\s+(questo|il cubo))?(\s+(?<layers>strato per strato)|\s+(?<short>più breve|piu breve|nel modo più breve))?$/,
+  /^(löse|lös|lösen|loese|loesen)(\s+(ihn|es|den würfel))?(\s+(?<layers>schicht für schicht)|\s+(?<short>am kürzesten|auf dem kürzesten weg))?$/,
+  /^((ihn|es|den würfel)\s+)?((?<layers>schicht für schicht)\s+|(?<short>am kürzesten|auf dem kürzesten weg)\s+)?(lösen|loesen)$/,
 ];
 const PATTERN_WORDS = {
-  checker: 'dama|dama tahtası|checkerboard|szachownica|szachownicę',
-  spots: 'altı nokta|six spots|sześć kropek',
-  incube: 'küp içinde küp|cube in a cube|kostka w kostce|kostkę w kostce',
+  checker: 'dama|dama tahtası|checkerboard|szachownica|szachownicę|damier|tablero de ajedrez|ajedrez|tabuleiro de xadrez|xadrez|scacchiera|schachbrett|schachbrettmuster',
+  spots: 'altı nokta|six spots|sześć kropek|six points|seis puntos|seis pontos|sei punti|sechs punkte',
+  incube: 'küp içinde küp|cube in a cube|kostka w kostce|kostkę w kostce|cube dans un cube|cubo en un cubo|cubo dentro de un cubo|cubo dentro do cubo|cubo nel cubo|würfel im würfel',
   superflip: 'süper çevirme|superflip',
 };
-const IT = '(\\s+(it|the cube|to|kostkę))?$';
-const SCRAMBLE_WORDS = new RegExp('^((bunu|küpü)\\s+)?(karıştır|karistir|scramble|shuffle|pomieszaj|wymieszaj)' + IT);
-const RESET_WORDS = new RegExp('^((bunu|küpü)\\s+)?(sıfırla|sifirla|reset|resetuj|zresetuj)' + IT);
+const IT = '(\\s+(it|the cube|to|kostkę|le cube|el cubo|o cubo|il cubo|den würfel))?$';
+const SCRAMBLE_WORDS = new RegExp('^((bunu|küpü)\\s+)?(karıştır|karistir|scramble|shuffle|pomieszaj|wymieszaj|mélange|melange|mélanger|mezcla|mezclar|embaralha|embaralhar|mescola|mescolare|mische|mischen)' + IT);
+const RESET_WORDS = new RegExp('^((bunu|küpü)\\s+)?(sıfırla|sifirla|reset|resetuj|zresetuj|réinitialise|réinitialiser|reinicia|reiniciar|redefine|redefinir|ripristina|azzera|zurücksetzen)' + IT);
 function commandOf(said) {
   for (const words of SOLVE_WORDS) {
     const way = words.exec(said);
     if (way) return () => solve(way.groups.layers ? 'layers' : way.groups.short ? 'short' : undefined);
   }
   for (const [key, words] of Object.entries(PATTERN_WORDS))
-    if (new RegExp('^((make|do|zrób|zrob)\\s+)?((a|the|wzór|wzor)\\s+)?(' + words + ')(\\s+(desen|deseni|desenini|pattern))?(\\s+yap)?$').test(said))
+    if (new RegExp('^((make|do|zrób|zrob|fais|faire|haz|hacer|faz|fazer|fai|fare|mach|mache)\\s+)?((a|the|wzór|wzor|le|un|uno|una|el|o|um|uma|il|lo|das|ein|motif|en|patrón|patron|padrão|padrao|schema|motivo|muster)\\s+)*(' + words + ')(\\s+(desen|deseni|desenini|pattern|muster))?(\\s+(yap|machen))?$').test(said))
       return () => solve('pattern:' + key);
   if (SCRAMBLE_WORDS.test(said)) return doScramble;
   if (RESET_WORDS.test(said)) return doReset;
@@ -1458,7 +1464,7 @@ $('puzzles').addEventListener('click', (e) => {
 $('puzzles').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('bar').classList.contains('open')) { puzzleMenu(false); $('puzzle-pick').focus(); }
 });
-document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#bar')) puzzleMenu(false); });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#puzzle-pick, #puzzles')) puzzleMenu(false); });
 
 {
   const label = document.createElement('span');
@@ -1739,6 +1745,18 @@ const langMenu = (open) => {
   $('lang-menu').querySelector('[aria-checked="true"]').focus();
 };
 $('web-lang').addEventListener('click', () => langMenu($('lang-menu').hidden));
+// On a phone the theme and the language sit in the top row, right of the puzzle box, so they are in
+// reach whichever panel is open; on a wider screen they stay in the chat header, before Settings.
+{
+  const phone = matchMedia('(max-width: 760px)'), wrap = document.querySelector('.lang-wrap');
+  const place = () => {
+    langMenu(false);
+    if (phone.matches) $('bar').append($('web-theme'), wrap);
+    else $('open-settings').before($('web-theme'), wrap);
+  };
+  phone.addEventListener('change', place);
+  place();
+}
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.lang-wrap')) langMenu(false); });
 $('lang-menu').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { langMenu(false); $('web-lang').focus(); }
@@ -1945,9 +1963,9 @@ window.selftest = async (options = {}) => {
     && Object.values(report.solved).every((s) => s.found && s.solved)
     && Object.values(report.ways).every((w) => w.found && w.good)
     && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
-  // Every puzzle's buttons and lists once in the other two languages; main asks afterwards for the
-  // texts that were found without their words.
-  for (const lang of ['en', 'pl']) {
+  // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
+  // the texts that were found without their words.
+  for (const lang of Object.keys(LANGS).filter((code) => code !== 'tr')) {
     setLang(lang);
     relabel();
     for (const p of PUZZLES) setPuzzle(p);
@@ -2008,6 +2026,13 @@ window.selftest = async (options = {}) => {
     { name: 'app-settings-pl', puzzle: '3x3', moves, dialog: 'settings', lang: 'pl' },
     { name: 'app-pl-skewb', puzzle: 'skewb', moves: "UFR DFR' UFL", solve: 'short', steps: 2, lang: 'pl' },
     { name: 'app-en-5x5', puzzle: '5x5', moves: "R U 2F' D2 2R B'", solve: 'short', steps: 5, lang: 'en' },
+    // The five later languages: the page and Settings in each (main takes each again in the smallest window).
+    ...['fr', 'es', 'pt', 'it', 'de'].flatMap((lang) => [
+      { name: 'app-' + lang, puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang },
+      { name: 'app-settings-' + lang, puzzle: '3x3', moves, dialog: 'settings', lang },
+    ]),
+    { name: 'app-offline-de', puzzle: '3x3', moves, offline: true, lang: 'de' },
+    { name: 'app-fr-megaminx', puzzle: 'megaminx', moves: "R U F'", lang: 'fr' },
   ];
   return report;
 };
@@ -2323,7 +2348,7 @@ window.selftestShot = async (step) => {
   await new Promise((r) => setTimeout(r, 400));
   return true;
 };
-window.selftestMissing = () => [...missing];
+window.selftestMissing = () => Object.fromEntries(Object.keys(LANGS).filter((code) => code !== 'tr').map((code) => [code, [...(missingIn[code] || [])]]));
 
 // What the eye checks on another system's fonts: text cut off or spilling out, controls off the
 // window, controls too narrow for their words, buttons whose words wrap, controls on top of each other.

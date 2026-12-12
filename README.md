@@ -17,7 +17,7 @@ the solution one turn at a time.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,
   Codex, Gemini CLI and others), the app finds it and lets you talk about the cube.
   The tool can only read; it cannot write files or run commands.
-- Turkish, English and Polish; dark and light theme.
+- Turkish, English, Polish, French, Spanish, Portuguese, Italian and German; dark, warm light and white theme.
 
 ## Download
 

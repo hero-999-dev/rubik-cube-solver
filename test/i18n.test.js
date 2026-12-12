@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LANGS, WORDS, t, maybe, setLang, getLang, missing } from '../src/renderer/i18n.js';
+import { LANGS, ORDER, WORDS, t, maybe, setLang, getLang, missing, missingIn } from '../src/renderer/i18n.js';
 
 const src = path.resolve(import.meta.dirname, '..', 'src');
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
@@ -38,13 +38,14 @@ test('the page marks something, and every mark has its text', () => {
   assert.deepEqual(onPage.filter((text) => !text), []);
 });
 
-test('every text the app shows has its English and its Polish', () => {
+test('every text the app shows has its words in every other language', () => {
   assert.deepEqual([...shown].filter((text) => !Object.hasOwn(WORDS, text)), []);
 });
 
-test('every entry is two texts with the parts of the Turkish one', () => {
+test('every entry is one text per language with the parts of the Turkish one', () => {
+  assert.deepEqual(ORDER, Object.keys(LANGS).filter((code) => code !== 'tr'));
   for (const [key, texts] of Object.entries(WORDS)) {
-    assert.equal(texts.length, 2, key);
+    assert.equal(texts.length, ORDER.length, key);
     for (const text of texts) {
       assert.ok(typeof text === 'string' && text.trim() === text && text, key);
       assert.equal(parts(text), parts(key), key);
@@ -57,7 +58,7 @@ test('no entry is left that nothing shows', () => {
 });
 
 test('t gives the text in the language chosen and fills its parts', () => {
-  assert.deepEqual(Object.keys(LANGS), ['tr', 'en', 'pl']);
+  assert.deepEqual(Object.keys(LANGS), ['tr', 'en', 'pl', 'fr', 'es', 'pt', 'it', 'de']);
   assert.equal(getLang(), 'tr');
   assert.equal(t('Hazır: {n} hamle.', { n: 12 }), 'Hazır: 12 hamle.');
   assert.equal(setLang('en'), 'en');
@@ -71,9 +72,28 @@ test('t gives the text in the language chosen and fills its parts', () => {
   assert.equal(missing.size, 0);
   assert.equal(t('hiç yazılmamış bir söz'), 'hiç yazılmamış bir söz');
   assert.deepEqual([...missing], ['hiç yazılmamış bir söz']);
+  assert.deepEqual([...missingIn.pl], ['hiç yazılmamış bir söz']);
   missing.clear();
+  delete missingIn.pl;
+  const solve = { fr: 'Résoudre', es: 'Resolver', pt: 'Resolver', it: 'Risolvi', de: 'Lösen' };
+  for (const [code, word] of Object.entries(solve)) {
+    assert.equal(setLang(code), code);
+    assert.equal(t('Çöz'), word);
+    assert.equal(t('Hazır: {n} hamle.', { n: 12 }).includes('12'), true, code);
+  }
+  assert.equal(missing.size, 0);
   assert.equal(setLang('toString'), 'tr');
   assert.equal(setLang(null), 'tr');
   assert.equal(t('Çöz'), 'Çöz');
   assert.equal(t('constructor'), 'constructor');
+});
+
+test('each language is named in its own words, and the five later ones are not English or Polish left in place', () => {
+  assert.deepEqual(LANGS, { tr: 'Türkçe', en: 'English', pl: 'Polski', fr: 'Français', es: 'Español', pt: 'Português', it: 'Italiano', de: 'Deutsch' });
+  for (const [at, code] of ORDER.entries()) {
+    if (code === 'en' || code === 'pl') continue;
+    // Names (Pyraminx, Superflip, 3D…) may be the same everywhere; sentences may not.
+    const same = Object.entries(WORDS).filter(([, texts]) => texts[at].length > 40 && (texts[at] === texts[0] || texts[at] === texts[1]));
+    assert.deepEqual(same.map(([key]) => key), [], code);
+  }
 });

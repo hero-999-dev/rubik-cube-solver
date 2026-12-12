@@ -204,9 +204,9 @@ async function selftest() {
     }
     win.setContentSize(w0, h0);
     Object.assign(out, result, { shots, layout, platform: process.platform });
-    // Texts shown in English or Polish that the app has no words for.
+    // Texts shown in a language other than Turkish that the app has no words for, by language.
     out.untranslated = await win.webContents.executeJavaScript('window.selftestMissing()');
-    out.ok = out.ok && !out.untranslated.length;
+    out.ok = out.ok && Object.values(out.untranslated).every((texts) => !texts.length);
   } catch (err) {
     out.error = String((err && err.stack) || err);
   }
