@@ -25,6 +25,7 @@ self.addEventListener('message', async ({ data }) => {
     else if (cmd === 'solve') result = solver.solveAny(payload);
     else if (cmd === 'repair') result = validate.repair(payload.faces, payload.n);
     else if (cmd === 'fit') result = validate.fitFaces(payload.faces, payload.n, payload);
+    else if (cmd === 'short') result = (await import('../core/short.js')).shortFrom(payload);
     else result = { ok: false, error: 'unknown command' };
     self.postMessage({ id, result });
   } catch (err) {

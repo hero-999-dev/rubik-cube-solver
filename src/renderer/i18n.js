@@ -67,6 +67,9 @@ export const WORDS = {
   'Tuşlar': ['Keys', 'Przyciski'],
   'Fotoğraflar': ['Photos', 'Zdjęcia'],
   'Paneller': ['Panels', 'Panele'],
+  'Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.': ['These undo the moves made since it was solved: taking them back is the shortest way.', 'To cofnięcie ruchów wykonanych od ułożenia: ich wycofanie to najkrótsza droga.'],
+  'Kısa bir aramayla bulundu: bundan az hamleli yol yok.': ['Found by a short search: there is no way with fewer turns.', 'Znalezione krótkim przeszukaniem: nie ma drogi z mniejszą liczbą ruchów.'],
+  'Kısa bir aramayla bulundu.': ['Found by a short search.', 'Znalezione krótkim przeszukaniem.'],
   'Fotoğraf çek': ['Take a photo', 'Zrób zdjęcie'],
   'Fotoğraf at ya da yaz…': ['Drop a photo or write…', 'Upuść zdjęcie albo napisz…'],
   'Mesaj': ['Message', 'Wiadomość'],
@@ -503,9 +506,9 @@ export const WORDS = {
   'Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.': [
     'With no AI tool I measure the photos myself: for that the six photos of the six faces are needed together (each face straight on, in a photo of its own). There are {n} now.',
     'Bez narzędzia AI sam mierzę zdjęcia: potrzeba do tego sześciu zdjęć sześciu ścian naraz (każda ściana dokładnie na wprost, na osobnym zdjęciu). Teraz jest ich {n}.'],
-  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan kendim ölçerim.': [
-    'I am working offline: there is no AI tool, or it is off. I measure plain cubes (2x2–12x12) and the mirror cube from six photos myself.',
-    'Pracuję offline: nie ma narzędzia AI albo jest wyłączone. Zwykłe kostki (2x2–12x12) i kostkę lustrzaną sam mierzę z sześciu zdjęć.'],
+  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan kendim ölçerim.': [
+    'I am working offline: there is no AI tool, or it is off. I measure plain cubes (2x2–15x15) and the mirror cube from six photos myself.',
+    'Pracuję offline: nie ma narzędzia AI albo jest wyłączone. Zwykłe kostki (2x2–15x15) i kostkę lustrzaną sam mierzę z sześciu zdjęć.'],
   '1 · «Fotoğraf ekle»ye bas (sürüklemek ve Ctrl+V de olur): altı yüzün her biri için tam karşıdan bir fotoğraf, küpten farklı renkte düz bir zeminde.': [
     '1 · Press «Add photos» (dragging and Ctrl+V work too): one photo straight on for each of the six faces, on a plain ground of another colour than the cube.',
     '1 · Naciśnij «Dodaj zdjęcia» (można też przeciągnąć albo Ctrl+V): po jednym zdjęciu dokładnie na wprost dla każdej z sześciu ścian, na gładkim tle w innym kolorze niż kostka.'],
@@ -547,9 +550,9 @@ export const WORDS = {
   'Çevrimdışı mod açık: sohbete yalnızca fotoğraf eklenir ve küp buradan kurulur; çözmek için küpün altındaki «Çöz» düğmesine bas.': [
     'Offline mode is on: only photos go into the chat and the cube is built here; to solve it, press «Solve» under the cube.',
     'Tryb offline jest włączony: do czatu dodaje się tylko zdjęcia i tu buduje się kostkę; aby ją ułożyć, naciśnij «Rozwiąż» pod kostką.'],
-  'Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.': [
-    'In offline mode no AI is called and the app’s own code does everything: it measures plain cubes (2x2–12x12) and the mirror cube from six photos. Only photos go into the chat; in place of the text box there are buttons to add photos and build the cube. The ways of solving, patterns, scramble, reset, undo and redo are under the cube.',
-    'W trybie offline AI nie jest wywoływane, wszystko robi kod aplikacji: zwykłe kostki (2x2–12x12) i kostkę lustrzaną mierzy z sześciu zdjęć. Do czatu dodaje się tylko zdjęcia; w miejscu pola tekstowego są przyciski do dodawania zdjęć i budowania kostki. Sposoby układania, wzory, pomieszaj, resetuj, cofnij i ponów są pod kostką.'],
+  'Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.': [
+    'In offline mode no AI is called and the app’s own code does everything: it measures plain cubes (2x2–15x15) and the mirror cube from six photos. Only photos go into the chat; in place of the text box there are buttons to add photos and build the cube. The ways of solving, patterns, scramble, reset, undo and redo are under the cube.',
+    'W trybie offline AI nie jest wywoływane, wszystko robi kod aplikacji: zwykłe kostki (2x2–15x15) i kostkę lustrzaną mierzy z sześciu zdjęć. Do czatu dodaje się tylko zdjęcia; w miejscu pola tekstowego są przyciski do dodawania zdjęć i budowania kostki. Sposoby układania, wzory, pomieszaj, resetuj, cofnij i ponów są pod kostką.'],
   'Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.': [
     'No AI tool was found on this computer. Install Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity or Cursor Agent, then press «Search again».',
     'Na tym komputerze nie znaleziono narzędzia AI. Zainstaluj Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity albo Cursor Agent, a potem naciśnij «Szukaj ponownie».'],

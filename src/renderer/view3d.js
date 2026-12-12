@@ -71,6 +71,7 @@ export class CubeView {
     this.resize();
     const loop = () => {
       this.controls.update();
+      if (this.instanced) this.placeInstances();
       this.renderer.render(this.scene, this.camera);
       requestAnimationFrame(loop);
     };
@@ -115,6 +116,10 @@ export class CubeView {
   setCube(cube) {
     this.cube = cube;
     for (const g of this.groups) this.root.remove(g);
+    if (this.instanced) {
+      for (const mesh of [this.instanced.bodies, this.instanced.stickers]) { this.root.remove(mesh); mesh.dispose(); }
+      this.instanced = null;
+    }
     for (const geo of this.owned || []) geo.dispose();
     this.owned = [];
     this.groups = [];
@@ -131,6 +136,9 @@ export class CubeView {
     }
     else if (cube.twisty) this.buildShape(cube, cube.def);
     else this.buildColored(cube);
+    // What a piece is made of never moves within it: only the pieces turn. Their parts' matrices are
+    // worked out once, not again every frame (thousands of parts on a 15x15).
+    for (const g of this.groups) for (const part of g.children) { part.updateMatrix(); part.matrixAutoUpdate = false; }
     this.sync();
     this.resetCamera();
   }
@@ -189,6 +197,7 @@ export class CubeView {
     const bodyGeo = new RoundedBoxGeometry(1, 1, 1, 3, 0.09);
     const stickerGeo = roundedSquare(0.86, 0.12);
     this.owned.push(bodyGeo, stickerGeo);
+    if (cube.kind === 'nxn' && cube.n >= 4) { this.buildInstanced(cube, bodyGeo, stickerGeo); return; }
     const front = new THREE.Vector3(0, 0, 1);
     // A super cube's centres carry an arrow, so a centre left turned round shows.
     let arrow = null;
@@ -227,6 +236,57 @@ export class CubeView {
         }
       });
     });
+  }
+
+  // A plain cube of 4x4 and up: every body is one copy of a single mesh and every sticker one copy
+  // of another, its colour its own, so the whole cube takes two draw calls however big it is (a
+  // mesh each would be 2528 on a 15x15, too slow to turn smoothly). The pieces' groups stay empty
+  // and are turned as on any puzzle; before each frame the copies are put where their groups are.
+  buildInstanced(cube, bodyGeo, stickerGeo) {
+    const front = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1);
+    const bodyAt = [], slots = [];
+    cube.cubies.forEach((cubie, ci) => {
+      const g = new THREE.Group();
+      this.root.add(g);
+      this.groups.push(g);
+      const at = new THREE.Vector3(...cubie.home).multiplyScalar(0.5);
+      bodyAt.push(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z));
+      cubie.stickers.forEach((s, si) => {
+        const n = new THREE.Vector3(...s.normal);
+        const local = new THREE.Matrix4().compose(at.clone().addScaledVector(n, 0.502), new THREE.Quaternion().setFromUnitVectors(front, n), one);
+        slots.push({ ci, si, local });
+      });
+    });
+    this.tinted ??= new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0, envMapIntensity: 0.25 });
+    const bodies = new THREE.InstancedMesh(bodyGeo, this.body, bodyAt.length);
+    const stickers = new THREE.InstancedMesh(stickerGeo, this.tinted, slots.length);
+    for (const mesh of [bodies, stickers]) {
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false; // the copies move: a box worked out once would not hold them
+      this.root.add(mesh);
+    }
+    this.instanced = { bodies, stickers, bodyAt, slots, color: new THREE.Color(), m: new THREE.Matrix4() };
+  }
+
+  // Each copy where its piece's group now stands.
+  placeInstances() {
+    const { bodies, stickers, bodyAt, slots, m } = this.instanced;
+    this.groups.forEach((g, ci) => { g.updateMatrix(); bodies.setMatrixAt(ci, m.multiplyMatrices(g.matrix, bodyAt[ci])); });
+    slots.forEach((slot, k) => stickers.setMatrixAt(k, m.multiplyMatrices(this.groups[slot.ci].matrix, slot.local)));
+    bodies.instanceMatrix.needsUpdate = true;
+    stickers.instanceMatrix.needsUpdate = true;
+  }
+
+  // A hit on a copy, told as a hit on a mesh of its own would be: its parent the piece's group, its
+  // place in the world, and for a sticker which one it is.
+  instanceHit(hit) {
+    const { bodies, slots } = this.instanced;
+    const slot = hit.object === bodies ? { ci: hit.instanceId } : slots[hit.instanceId];
+    const world = new THREE.Matrix4();
+    hit.object.getMatrixAt(hit.instanceId, world);
+    world.premultiply(hit.object.matrixWorld);
+    const userData = slot.si === undefined ? {} : { ci: slot.ci, si: slot.si };
+    return { ...hit, object: { parent: this.groups[slot.ci], matrixWorld: world, userData } };
   }
 
   buildMirror(cube) {
@@ -275,6 +335,12 @@ export class CubeView {
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
       mesh.material = this.material(this.cube.cubies[ci].stickers[si].color);
+    }
+    if (this.instanced) {
+      const { stickers, slots, color } = this.instanced;
+      slots.forEach(({ ci, si }, k) => stickers.setColorAt(k, color.setHex(COLOR_HEX[this.cube.cubies[ci].stickers[si].color] ?? COLOR_HEX.X)));
+      stickers.instanceColor.needsUpdate = true;
+      this.placeInstances();
     }
   }
 
@@ -342,7 +408,9 @@ export class CubeView {
       ray.setFromCamera(
         new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1),
         this.camera);
-      return ray.intersectObjects(this.root.children, true)[0] || null;
+      if (this.instanced) this.instanced.bodies.computeBoundingSphere();
+      const hit = ray.intersectObjects(this.root.children, true)[0] || null;
+      return hit && hit.instanceId !== undefined && this.instanced ? this.instanceHit(hit) : hit;
     };
     let down = null;
     // Capture phase: this has to switch the camera controls off before they see the same press.

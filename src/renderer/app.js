@@ -7,6 +7,8 @@ import { PATTERNS } from '../core/patterns.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
 import { photoModel, canRead } from '../core/layout.js';
+import { undoMoves } from '../core/rewind.js';
+import { shortPayload } from '../core/short.js';
 import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
@@ -23,7 +25,7 @@ const THEMES = ['dark', 'light', 'white'];
 const setTheme = (theme) => { document.documentElement.dataset.theme = THEMES.includes(theme) ? theme : 'dark'; };
 setTheme(localStorage.getItem('theme'));
 translatePage(document);
-const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
+const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
 const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3' };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
@@ -130,7 +132,10 @@ function setPuzzle(name, made) {
   view.setCube(cube);
   closeSolution();
   for (const b of $('puzzles').children) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
+  namePick();
   buildTurnButtons();
+  // The short search's tables are made now, so the first «Çöz» does not wait for them.
+  if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
   $('palette').style.visibility = cube.kind === 'nxn' ? 'visible' : 'hidden';
   buildMethods();
   const half = Math.floor(cube.n / 2);
@@ -311,6 +316,32 @@ function holdText() {
 // Where every piece stands and what colours it carries, as one text.
 const stateKey = () => cube.cubies.map((c) => c.m.join() + c.stickers.map((st) => st.color).join('')).join('|');
 
+// ---------- the way back ----------
+// The moves made on the puzzle on screen since it was last solved (keys, pulls, scramble, steps of
+// an answer). Anything else that changes it (paint, photos, undo, reset) breaks the line, seen by its
+// state no longer being the one the last move left. A few turns from solved are then solved by
+// undoing them, where a solver would give a big cube hundreds of moves.
+let trail = null; // { cube, moves, key }
+for (const Kind of [Cube, Twisty]) {
+  const own = Kind.prototype.applyParsed;
+  Kind.prototype.applyParsed = function applyParsed(move) {
+    if (this !== cube) return own.call(this, move);
+    const key = stateKey();
+    if (!trail || trail.cube !== this || trail.key !== key) trail = this.isSolved() ? { cube: this, moves: [], key } : null;
+    const out = own.call(this, move);
+    if (trail) {
+      trail.moves.push(move);
+      trail.key = stateKey();
+      if (trail.moves.length > 3000) trail = null;
+    }
+    return out;
+  };
+}
+const wayBack = () => {
+  if (!trail || trail.cube !== cube || trail.key !== stateKey()) return null;
+  try { return undoMoves(cube, trail.moves); } catch { return null; }
+};
+
 // choice: a value of the #method list ('short', 'layers', 'cross', 'first', 'f2l', 'pattern:<name>');
 // without one the list's own choice is taken.
 async function solve(choice) {
@@ -329,12 +360,28 @@ async function solve(choice) {
   // only its colours to go by: the solver tells the pieces from them.
   const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
   const asked = cube, before = stateKey();
-  const r = await rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state } : {
+  // The shortest answer asked for, and the moves made since solved are known: undoing them is the
+  // answer on a big cube, and on a small one or a twisty puzzle when it is shorter than the solver's.
+  const back = method === 'short' && !pattern ? wayBack() : null;
+  const ask = () => rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state } : {
     n: cube.n,
     colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
     cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
     method, pattern, twists: twisted(),
   });
+  const asking = back && back.length && !cube.twisty && cube.n > 3 ? null : ask();
+  // Moves not known (photos, paint) or many: a short search of about a second, in a process of its
+  // own while the solver works. A light mix then comes back in as few turns, where the big solvers
+  // give hundreds.
+  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short
+    ? rcs.short({ ...shortPayload(cube), options: { ms: 1000 } }) : null;
+  let r = asking ? await asking : null;
+  const found = looking ? await looking : null;
+  const near = found && found.moves;
+  const rewound = !!(back && back.length && (!r || !r.ok || back.length < r.moves.length) && !(near && near.length < back.length));
+  if (rewound) r = { ok: true, moves: back, stages: [] };
+  const searched = !rewound && !!(near && near.length && (!r || !r.ok || near.length < r.moves.length));
+  if (searched) r = { ok: true, moves: near, stages: [] };
   // The answer is for the cube as it stood when asked; a turn made while waiting makes it wrong.
   await queue;
   await view.dragDone;
@@ -358,7 +405,9 @@ async function solve(choice) {
   renderSolution();
   const stages = solution.stages.length > 1
     ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
-  note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
+  note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages
+    + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
+    + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
     + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() }));
   return true;
 }
@@ -1030,6 +1079,9 @@ async function guessPuzzle(photos) {
       await new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
       images.push(await pixels(p.blob));
     }
+    // A big cube on screen that the photos fit well stays: weighing every other puzzle against the
+    // hundreds of stickers such photos show would take long, and a cube found among them would be kept anyway.
+    if (n === 6 && cube.kind === 'nxn' && cube.n > 5 && photoKinds(images, [puzzle]).kinds[0].fit >= 0.6) return null;
     const r = photoKinds(images, kinds);
     if (r.mirror) return isCube(puzzle) ? null : 'mirror';
     const best = r.kinds[0];
@@ -1385,6 +1437,29 @@ for (const name of PUZZLES) {
   $('puzzles').appendChild(b);
 }
 
+// On a phone the puzzles are one box with the name of the one chosen (style.css): tapped, it opens
+// the same buttons as a list, and a puzzle picked there, a tap beside it or Escape closes it again.
+function namePick() {
+  $('puzzle-name').textContent = maybe(PUZZLE_LABEL[puzzle] || puzzle);
+}
+function puzzleMenu(open) {
+  $('bar').classList.toggle('open', open);
+  $('puzzle-pick').setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const chosen = $('puzzles').querySelector('[aria-selected="true"]');
+  if (chosen) { chosen.scrollIntoView({ block: 'nearest' }); chosen.focus({ preventScroll: true }); }
+}
+$('puzzle-pick').addEventListener('click', () => puzzleMenu(!$('bar').classList.contains('open')));
+$('puzzles').addEventListener('click', (e) => {
+  if (!e.target.closest('button') || !$('bar').classList.contains('open')) return;
+  puzzleMenu(false);
+  $('puzzle-pick').focus();
+});
+$('puzzles').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('bar').classList.contains('open')) { puzzleMenu(false); $('puzzle-pick').focus(); }
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#bar')) puzzleMenu(false); });
+
 {
   const label = document.createElement('span');
   label.className = 'label';
@@ -1561,7 +1636,7 @@ function fillModels() {
     $('set-model').replaceChildren();
     $('set-effort').replaceChildren();
     $('set-where').textContent = (settings.clis.length ? '' : t('Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.') + ' ')
-      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.');
+      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.');
     return;
   }
   options($('set-model'), tool.models.length ? tool.models.map((m) => [m.id, modelName(m.label)]) : [['', t('Aracın kendi modeli (liste alınamadı)')]], want.model);
@@ -1624,7 +1699,7 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–12x12) ve ayna küpü altı fotoğraftan kendim ölçerim.',
+  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan kendim ölçerim.',
   ['1 · «Fotoğraf ekle»ye bas (sürüklemek ve Ctrl+V de olur): altı yüzün her biri için tam karşıdan bir fotoğraf, küpten farklı renkte düz bir zeminde.',
     'İstersen her fotoğrafın altındaki listeden yüzünü seç: 3D küp o duruşta kurulur. Seçmezsen yüzlerin yerini parçalardan bulurum.',
     '2 · «Küpü kur»a bas.',
@@ -1683,6 +1758,7 @@ function relabel() {
   translatePage(document);
   layerHelp();
   for (const b of $('puzzles').children) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
+  namePick();
   namePalette();
   buildTurnButtons();
   buildMethods(true);
@@ -1722,7 +1798,7 @@ window.selftest = async (options = {}) => {
     await queue;
     report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
   }
-  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12']) {
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15']) {
     setPuzzle(p);
     const mixed = randomMoves(25);
     if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
@@ -1825,6 +1901,9 @@ window.selftest = async (options = {}) => {
     topRowRight: await pull('3x3', [0, 1, 1.5], [1.2, 0, 0], "U'"),
     rightColumnUp: await pull('3x3', [1, 0, 1.5], [0, 1.2, 0], 'R'),
     innerLayer: await pull('4x4', [0.5, 0.5, 2], [0, 1.6, 0], '2R'),
+    // The biggest cube: its pieces drawn as copies of one mesh, the fourth layer from the right still taken alone
+    // (a sticker's middle on an odd size lies on a whole number; the pull is longer, the face being far out).
+    biggest: await pull('15x15', [4, 0, 7.5], [0, 6, 0], '4R'),
     shortPullStays: await pull('3x3', [1, 0, 1.5], [0, 0.2, 0], ''),
     // Fisher: the top face is flat; its front strip pulled to the right is F, as on a cube.
     shapeTop: await pull('fisher', [0, 1.5, 1.1], [1, 0, 0], 'F'),
@@ -1913,6 +1992,7 @@ window.selftest = async (options = {}) => {
     { name: 'app-octa-mixed', puzzle: 'octa', moves: "R U' F" },
     { name: 'app-4x4', puzzle: '4x4', moves: "R U 2F' D2 2R B'", solve: 'short', steps: 40 },
     { name: 'app-10x10', puzzle: '10x10', moves: "R U 3F' 5D2 2R B'" },
+    { name: 'app-15x15', puzzle: '15x15', moves: "R U 3F' 7D2 2R B' 6Lw" },
     { name: 'app-mirror', puzzle: 'mirror', moves: "R U F' L2 D B'" },
     { name: 'app-7x7', puzzle: '7x7', moves: "R U 2F' 3Lw D2 B'" },
     { name: 'app-floppy-mixed', puzzle: 'floppy', moves: 'R2 F2' },
@@ -2153,6 +2233,12 @@ async function colorSelfTest() {
   const way = out.four && await solve();
   if (way) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
   out.fourSolved = !!way && cube.isSolved();
+  // The biggest cube there is: its six photos, 25 pixels a sticker, read whole.
+  const huge = new Cube(15).apply(scramble(15).join(' ')).facelets();
+  setPuzzle('15x15');
+  for (let f = 0; f < 6; f++) await add(f, (f * 3 + 1) % 4, 0.78 + 0.04 * f, FACES[f], huge);
+  await send();
+  out.fifteen = puzzle === '15x15' && cube.facelets().join('') === huge.join('');
   const small = new Cube(2).apply(scramble(2).join(' ')).facelets();
   for (const f of [0, 4, 2, 5, 1, 3]) await add(f, (f + 1) % 4, 0.98 - 0.03 * f, '', small);
   await send();

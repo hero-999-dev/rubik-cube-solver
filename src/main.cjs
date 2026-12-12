@@ -82,28 +82,30 @@ function writeSettings(next, list) {
   return readSettings(list);
 }
 
-// ---- solver process ----
-let solver = null;
+// ---- solver processes ----
+// Two of the same: 'main' for the solvers, 'short' for the short search, so neither waits.
+const lanes = {};
 let nextId = 1;
 const waiting = new Map();
-function solverCall(cmd, payload) {
-  if (!solver) {
-    solver = utilityProcess.fork(path.join(__dirname, 'solver', 'worker.cjs'));
-    solver.on('message', ({ id, result }) => {
+function solverCall(cmd, payload, lane = 'main') {
+  if (!lanes[lane]) {
+    const proc = utilityProcess.fork(path.join(__dirname, 'solver', 'worker.cjs'));
+    lanes[lane] = proc;
+    proc.on('message', ({ id, result }) => {
       const done = waiting.get(id);
       waiting.delete(id);
       if (done) done(result);
     });
-    solver.on('exit', () => {
-      solver = null;
-      for (const done of waiting.values()) done({ ok: false, error: 'solver stopped' });
-      waiting.clear();
+    proc.on('exit', () => {
+      lanes[lane] = null;
+      for (const [id, done] of waiting) if (done.lane === lane) { waiting.delete(id); done({ ok: false, error: 'solver stopped' }); }
     });
   }
   return new Promise((resolve) => {
     const id = nextId++;
+    resolve.lane = lane;
     waiting.set(id, resolve);
-    solver.postMessage({ id, cmd, payload });
+    lanes[lane].postMessage({ id, cmd, payload });
   });
 }
 
@@ -165,6 +167,7 @@ ipcMain.handle('chat-new', () => { session.id = null; });
 ipcMain.handle('solve', (_e, payload) => solverCall('solve', payload));
 ipcMain.handle('repair', (_e, payload) => solverCall('repair', payload));
 ipcMain.handle('fit', (_e, payload) => solverCall('fit', payload));
+ipcMain.handle('short', (_e, payload) => solverCall('short', payload, 'short'));
 ipcMain.handle('settings-get', async () => readSettings(await tools()));
 ipcMain.handle('settings-set', async (_e, next) => writeSettings(next, await tools()));
 ipcMain.handle('clis-find', async () => { found = null; return readSettings(await search()); });

@@ -1,4 +1,4 @@
-// Reads the colours of a cube's stickers from photos, with no AI: any plain cube, 2x2 to 12x12.
+// Reads the colours of a cube's stickers from photos, with no AI: any plain cube, 2x2 to 15x15.
 // Pure: takes pixels and what stickers.js found in them.
 //
 // How: the stickers of a face stand in rows and columns, so one the finder lost is looked for where
@@ -172,12 +172,12 @@ export function faceColors(image, found, n) {
 // How many stickers along a side the photographed cube has. found: what findFace gave for each
 // photo. What most photos show is taken; of two sizes seen equally often the likely one (the cube
 // on screen), else the bigger: a row is lost more easily than one too many is seen.
-// Returns 0 when no photo showed a face of 2 to 12.
+// Returns 0 when no photo showed a face of 2 to 15.
 export function sideOf(found, likely = 0) {
   const seen = {};
   for (const f of found) {
     const n = f && f.ok ? Math.max(f.rows, f.cols) : 0;
-    if (n >= 2 && n <= 12) seen[n] = (seen[n] || 0) + 1;
+    if (n >= 2 && n <= 15) seen[n] = (seen[n] || 0) + 1;
   }
   let best = 0;
   for (const key of Object.keys(seen)) {

@@ -384,7 +384,7 @@ function marksKept(order) {
 export function fitFaces(faces, n, { placed = false, doubts = [] } = {}) {
   const counts = colorCounts(faces.flat());
   const kinds = Object.keys(counts);
-  if (!Number.isInteger(n) || n < 2 || n > 12) return { ok: false, problem: 'size', counts };
+  if (!Number.isInteger(n) || n < 2 || n > 15) return { ok: false, problem: 'size', counts };
   if (faces.length !== 6 || kinds.length !== 6 || kinds.some((c) => counts[c] !== n * n)) return { ok: false, problem: 'counts', counts };
   const tries = [faces, ...doubts.map(([[fa, ia], [fb, ib]]) => {
     const list = faces.map((f) => f.slice());

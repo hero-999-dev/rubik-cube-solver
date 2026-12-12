@@ -85,11 +85,18 @@ function build(n) {
     orbits.push({ type, members, depth: c[0], local: new Map(members.map((p, i) => [p, i])), cycles: [] });
   }
 
-  // Three-piece swaps: A and X Y X' share exactly one place.
-  const compose = (seq) => {
-    const to = Int32Array.from({ length: P }, (_v, i) => i);
-    for (const m of seq) { const perm = perms[m]; for (let i = 0; i < P; i++) to[i] = perm[to[i]]; }
-    return to;
+  // Three-piece swaps: A and X Y X' share exactly one place. Such a commutator moves no piece outside
+  // layer A and the places X takes into layer Y, so only those are followed through it.
+  const moving = (seq, list) => {
+    const moved = [], to = new Map();
+    for (const p of list) {
+      if (to.has(p)) continue;
+      let q = p;
+      for (const m of seq) q = perms[m][q];
+      to.set(p, q);
+      if (q !== p) moved.push(p);
+    }
+    return { moved, to };
   };
   for (let a = 0; a < layers.length; a++)
     for (let x = 0; x < layers.length; x++) {
@@ -102,16 +109,16 @@ function build(n) {
           if (count !== 1) continue;
           const orbit = orbits[orbitOf[hit]];
           if (orbit.type !== 'wing' && orbit.type !== 'centre') continue;
+          const back = perms[inverse(x * 3 + xa)];
+          const near = [...layerMembers[a], ...layerMembers[y].map((q) => back[q])];
           for (const aa of [0, 2])
             for (let ya = 0; ya < 3; ya++) {
               const A = a * 3 + aa, X = x * 3 + xa, Y = y * 3 + ya;
               const seq = [A, X, Y, inverse(X), inverse(A), X, inverse(Y), inverse(X)];
-              const to = compose(seq);
-              const moved = [];
-              for (let i = 0; i < P; i++) if (to[i] !== i) moved.push(i);
+              const { moved, to } = moving(seq, near);
               if (moved.length !== 3 || moved.some((p) => orbitOf[p] !== orbitOf[hit])) continue;
               const p0 = moved[0];
-              orbit.cycles.push({ places: [p0, to[p0], to[to[p0]]], seq });
+              orbit.cycles.push({ places: [p0, to.get(p0), to.get(to.get(p0))], seq });
             }
         }
       }
@@ -179,7 +186,7 @@ function tidy(moves) {
 // ms: one rotation matrix per cubie, in the order of new Cube(n).cubies.
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
 export function solveBig(n, ms) {
-  if (!Number.isInteger(n) || n < 4 || n > 12) return { ok: false, error: 'size' };
+  if (!Number.isInteger(n) || n < 4 || n > 15) return { ok: false, error: 'size' };
   const start = new Cube(n);
   if (!Array.isArray(ms) || ms.length !== start.cubies.length
     || ms.some((m) => !Array.isArray(m) || m.length !== 9 || m.some((v) => v !== 0 && v !== 1 && v !== -1)))

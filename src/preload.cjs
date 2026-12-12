@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('rcs', {
   solve: (payload) => ipcRenderer.invoke('solve', payload),
   repair: (payload) => ipcRenderer.invoke('repair', payload),
   fit: (payload) => ipcRenderer.invoke('fit', payload),
+  short: (payload) => ipcRenderer.invoke('short', payload),
   getSettings: () => ipcRenderer.invoke('settings-get'),
   setSettings: (next) => ipcRenderer.invoke('settings-set', next),
   findClis: () => ipcRenderer.invoke('clis-find'),

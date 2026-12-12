@@ -14,14 +14,14 @@ export const DEFAULT_COLORS = { U: 'W', R: 'R', F: 'G', D: 'Y', L: 'O', B: 'B' }
 export const MIRROR_LAYERS = [[13, 19, 25], [29, 19, 9], [21, 19, 17]];
 
 // Quarter turn in the positive (right-hand) sense about each axis, row-major.
-const QUARTER = [
+export const QUARTER = [
   [1, 0, 0, 0, 0, -1, 0, 1, 0],
   [0, 0, 1, 0, 1, 0, -1, 0, 0],
   [0, -1, 0, 1, 0, 0, 0, 0, 1],
 ];
-const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+export const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
-function mul(a, b) {
+export function mul(a, b) {
   const r = new Array(9);
   for (let i = 0; i < 3; i++)
     for (let j = 0; j < 3; j++)

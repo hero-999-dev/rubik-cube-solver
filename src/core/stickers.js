@@ -458,7 +458,7 @@ export function findStickers(image) {
 const SPECK = 0.12; // a find narrower than this share of the step from sticker to sticker is a speck
 const WHOLE = 0.6;  // one at least this share of it wide is a sticker seen whole
 const LARGE = 1.15; // and one wider than this share of it is several stickers run together
-const MOST = 12;    // the largest cube there is to read
+const MOST = 15;    // the largest cube there is to read
 
 // The step from one sticker to the next: the middle one of the distances from every box to the
 // nearest box that stands in line with it, across or down, and beside it rather than on it.
@@ -628,7 +628,7 @@ function faceAt(all, step) {
   return square(found);
 }
 
-// The stickers of one face of a cube of any size (2x2 to 12x12): what was found is sorted into the
+// The stickers of one face of a cube of any size (2x2 to 15x15): what was found is sorted into the
 // rows and columns it stands in, a step apart, and the largest square of them that is nearly full
 // is the face. How large it is is how large the cube looks in this photo; the caller compares the
 // six photos before it believes the number.

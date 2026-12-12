@@ -13,7 +13,7 @@ test('mergeTurns joins turns of one layer', () => {
   assert.deepEqual(mergeTurns(['U', "U'"]), []);
 });
 
-for (const n of [4, 5, 6, 7, 8, 10])
+for (const n of [4, 5, 6, 7, 8, 10, 13, 14, 15])
   test(n + 'x' + n + ' is solved piece by piece', () => {
     for (let i = 0; i < 2; i++) {
       const c = mixed(n);
@@ -25,6 +25,10 @@ for (const n of [4, 5, 6, 7, 8, 10])
       assert.equal(c.isSolved(), true);
     }
   });
+
+test('no cube bigger than 15x15 is taken', () => {
+  assert.equal(solveAny({ n: 16, cubies: new Cube(16).cubies.map((x) => x.m) }).error, 'size');
+});
 
 test('layer by layer solves the 3x3 in named stages', () => {
   for (let i = 0; i < 40; i++) {

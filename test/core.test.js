@@ -53,6 +53,21 @@ test('moves undo, wide and slice turns parse on every size', () => {
   assert.throws(() => parseMove('Q', 3));
 });
 
+test('13x13, 14x14 and 15x15: a scramble turns layers down to the middle, is a cube, and undoes', () => {
+  for (const n of [13, 14, 15]) {
+    const moves = scramble(n);
+    assert.equal(moves.length, n * 12);
+    const deepest = Math.max(...moves.map((m) => parseInt(m, 10) || 1));
+    assert.ok(deepest >= Math.floor(n / 2) - 1 && deepest <= Math.floor(n / 2), n + ': ' + deepest);
+    const cube = new Cube(n).apply(moves.join(' '));
+    assert.ok(!cube.isSolved());
+    assert.equal(cube.facelets().length, 6 * n * n);
+    assert.ok(isValid(cube.facelets(), n), 'size ' + n);
+    cube.apply(moves.reverse().map(invertMove).join(' '));
+    assert.ok(cube.isSolved(), 'size ' + n);
+  }
+});
+
 test('setFacelets round-trips', () => {
   for (const n of [2, 3, 5]) {
     const a = new Cube(n).apply(scramble(n, 30).join(' '));

@@ -61,22 +61,93 @@ function affine(ms, bs) {
 const place = (map, [x, y]) => [map[0] * x + map[1] * y + map[4], map[2] * x + map[3] * y + map[5]];
 const scaleOf = (map) => Math.sqrt(Math.abs(map[0] * map[3] - map[1] * map[2]));
 
-// The stickers found that the pattern under `map` lands on: per slot, a blob index or −1.
+// The stickers found, sorted into square cells by where they lie, so that those near a point are
+// looked at and not all of them (a big cube's photo has hundreds). Kept for each list of stickers.
+const cellsOf = new WeakMap();
+const cellKey = (cx, cy) => (cx + 32768) * 65536 + cy + 32768;
+function blobCells(blobs) {
+  if (cellsOf.has(blobs)) return cellsOf.get(blobs);
+  const side = Math.max(4, Math.sqrt(blobs.reduce((sum, b) => sum + b.area, 0) / Math.max(1, blobs.length)));
+  const cells = new Map();
+  blobs.forEach((b, i) => {
+    const key = cellKey(Math.floor(b.x / side), Math.floor(b.y / side));
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(i);
+  });
+  const out = { side, cells };
+  cellsOf.set(blobs, out);
+  return out;
+}
+
+// The stickers found that the pattern under `map` lands on: per slot, a blob index or −1. Of those
+// within reach and of about the slot's size, the nearest (the first found, of two as near).
 function landing(map, slots, blobs, step) {
   const s2 = scaleOf(map) ** 2;
+  const { side, cells } = blobCells(blobs);
   return slots.map((slot, k) => {
     const [x, y] = place(map, slot.xy);
     const reach = NEAR * Math.sqrt(s2) * step[k];
     let best = -1, bestD = reach;
-    for (let i = 0; i < blobs.length; i++) {
+    const look = (i) => {
       const b = blobs[i], d = Math.hypot(b.x - x, b.y - y);
-      if (d >= bestD) continue;
+      if (d > bestD || (d === bestD && (best < 0 || i > best)) || d >= reach) return;
       const ratio = b.area / (s2 * slot.area);
-      if (ratio < SIZE[0] || ratio > SIZE[1]) continue;
+      if (ratio < SIZE[0] || ratio > SIZE[1]) return;
       best = i; bestD = d;
-    }
+    };
+    const x0 = Math.floor((x - reach) / side), x1 = Math.floor((x + reach) / side);
+    const y0 = Math.floor((y - reach) / side), y1 = Math.floor((y + reach) / side);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) for (let i = 0; i < blobs.length; i++) look(i);
+    else for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) { const list = cells.get(cellKey(cx, cy)); if (list) for (const i of list) look(i); }
     return best;
   });
+}
+
+// The first laying of a big cube's face (slots.grid = n, an n by n grid): trying every pair of slots
+// for every pair of stickers, as layPattern does, would take minutes there. A square grid looks the
+// same from each of its stickers, so a sticker and one beside it give the grid's step and turn; every
+// sticker found then has its place on that grid, and the n by n window holding most of them, counted
+// with sums over the rows and columns, says where the face lies. Returns { count, map, hits } or null.
+function layGrid(blobs, slots, near) {
+  const n = slots.grid, area = slots[0].area, h = (n - 1) / 2, R = 2 * n, W = 2 * R + 1;
+  let best = null;
+  for (let b1 = 0; b1 < blobs.length; b1++) {
+    const p = blobs[b1];
+    for (const b2 of near[b1]) {
+      const q = blobs[b2], ar = q.x - p.x, ai = q.y - p.y, s2 = ar * ar + ai * ai;
+      if (!s2) continue;
+      const r1 = p.area / (s2 * area), r2 = q.area / (s2 * area);
+      if (r1 < SIZE[0] || r1 > SIZE[1] || r2 < SIZE[0] || r2 > SIZE[1]) continue;
+      // Each sticker's place on the grid laid from p, one step to q.
+      const at = new Uint8Array(W * W);
+      for (const b of blobs) {
+        const ratio = b.area / (s2 * area);
+        if (ratio < SIZE[0] || ratio > SIZE[1]) continue;
+        const dx = b.x - p.x, dy = b.y - p.y, u = (dx * ar + dy * ai) / s2, v = (dy * ar - dx * ai) / s2;
+        const iu = Math.round(u), iv = Math.round(v);
+        if (Math.abs(iu) > R || Math.abs(iv) > R || Math.hypot(u - iu, v - iv) >= NEAR) continue;
+        at[(iv + R) * W + iu + R] = 1;
+      }
+      const sum = new Int32Array((W + 1) * (W + 1));
+      for (let y = 0; y < W; y++)
+        for (let x = 0; x < W; x++) sum[(y + 1) * (W + 1) + x + 1] = at[y * W + x] + sum[y * (W + 1) + x + 1] + sum[(y + 1) * (W + 1) + x] - sum[y * (W + 1) + x];
+      const box = (x0, y0) => sum[(y0 + n) * (W + 1) + x0 + n] - sum[y0 * (W + 1) + x0 + n] - sum[(y0 + n) * (W + 1) + x0] + sum[y0 * (W + 1) + x0];
+      // Windows holding p: their corner from n − 1 places before it up to p itself.
+      for (let y0 = R - n + 1; y0 <= R; y0++)
+        for (let x0 = R - n + 1; x0 <= R; x0++) {
+          const count = box(x0, y0);
+          if (best && count <= best.count) continue;
+          // Slot (c, r) stands at grid place (x0 − R + c, y0 − R + r): its xy is that less o.
+          const ox = x0 - R + h, oy = y0 - R + h;
+          best = { count, map: [ar, -ai, ai, ar, p.x + ar * ox - ai * oy, p.y + ai * ox + ar * oy] };
+        }
+    }
+  }
+  if (!best) return null;
+  const step = slots.map(() => 1);
+  best.hits = landing(best.map, slots, blobs, step);
+  best.count = best.hits.filter((x) => x >= 0).length;
+  return best;
 }
 
 // Lays a face's pattern (slots of a plane) over the stickers found in a photo.
@@ -90,8 +161,8 @@ export function layPattern(blobs, slots) {
     .sort((a, b) => a[1] - b[1]).slice(0, 3).forEach(([j]) => pairs.push([i, j])));
   const near = blobs.map((b, i) => blobs.map((o, j) => [j, Math.hypot(o.x - b.x, o.y - b.y)]).filter(([j]) => j !== i)
     .sort((a, b) => a[1] - b[1]).slice(0, 6).map(([j]) => j));
-  let best = null;
-  for (let b1 = 0; b1 < blobs.length; b1++)
+  let best = slots.grid > 5 ? layGrid(blobs, slots, near) : null;
+  if (!best) for (let b1 = 0; b1 < blobs.length; b1++)
     for (const b2 of near[b1])
       for (const [k1, k2] of pairs) {
         const m1 = slots[k1].xy, m2 = slots[k2].xy, p = blobs[b1], q = blobs[b2];
@@ -848,7 +919,7 @@ function readSquare1(images, { upright = false } = {}) {
 }
 
 // Which puzzle a set of photos shows. kinds: those to weigh, each a kind the photos are read as
-// (photoModel) or a plain cube's size ('2x2' … '12x12': the stickers of a face in a square grid).
+// (photoModel) or a plain cube's size ('2x2' … '15x15': the stickers of a face in a square grid).
 // Returns { mirror, kinds: [{ kind, fit }] best first }. fit: how well the photos lie over the
 // kind's faces, each photo given to a face of its own (as many photos of each kind of face as the
 // puzzle has): 1 when every sticker of every face is found where it should be, of its shape (one
@@ -971,6 +1042,7 @@ function gridSlots(n) {
       const poly = [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
       slots.push({ xy: [x, y], poly, area: (2 * h) ** 2 });
     }
+  slots.grid = n; // layPattern lays a big grid its own quicker way
   return slots;
 }
 
