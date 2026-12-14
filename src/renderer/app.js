@@ -800,7 +800,7 @@ function mirrorFromSizes(photos) {
   const { how, again, name } = photoWords(photos, marked);
   const lost = found.map((f, i) => (f.ok ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) {
-    note(cap(t('{photos}: küpün yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
+    note(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
     return false;
   }
   const r = readMirror(found, marks);
@@ -808,7 +808,7 @@ function mirrorFromSizes(photos) {
   const off = r.ok ? r.left.map((sides) => sides.filter((e) => Math.abs(e) > 0.12).length) : [];
   if (!r.ok || r.rms > 0.14 || r.capped > r.count * 0.2) {
     const worst = off.map((n, i) => [n, i]).filter(([n]) => n >= 3).sort((x, y) => y[0] - x[0]).slice(0, 2).map(([, i]) => i).sort();
-    note(t('Etiketleri ölçtüm ama ölçüler tek bir küpte birleşmedi.')
+    note(t('Etiketler ölçüldü ama ölçüler tek bir küpte birleşmedi.')
       + (worst.length ? ' ' + t('En çok uymayan: {photos}.', { photos: worst.map(name).join(', ') }) : '') + how + again(worst.length));
     return false;
   }
@@ -822,28 +822,28 @@ function mirrorFromSizes(photos) {
   mirrorSet = photos;
   const nth = (f) => t('{n}. fotoğraf', { n: r.faces[FACES.indexOf(f)].photo + 1 });
   const lines = [
-    t(r.margin >= 2 ? 'Ayna küp fotoğraflardan kuruldu ✔' : 'Ayna küpü kurdum ama emin değilim ⚠')
+    t(r.margin >= 2 ? 'Ayna küp fotoğraflardan kuruldu ✔' : 'Ayna küp kuruldu, ama sonuç kesin değil ⚠')
       + ' ' + t('({count} kenar ölçüsünden {fit} tanesi tuttu).', { count: r.count, fit: r.count - off.reduce((x, y) => x + y, 0) }),
     t('Küpünü 3D modeldeki gibi tut: {u} üstte, {f} sana bakacak (sağda {r}, arkada {b}, solda {l}, altta {d}).',
       { u: nth('U'), f: nth('F'), r: nth('R'), b: nth('B'), l: nth('L'), d: nth('D') }),
   ];
-  if (marked && !r.marksFit) lines.push(t('İşaretlediğin yüzler ölçülere uymadı; yüzlerin yerini ölçülerden buldum.'));
+  if (marked && !r.marksFit) lines.push(t('Seçtiğin yüzler ölçülere uymadı; yüzlerin yeri ölçülere göre belirlendi.'));
   else if (r.free) lines.push(t(marks.some(Boolean)
-    ? 'Altı yüzün altısı da işaretli olmadığı için işaretleri kullanmadım; yüzlerin yerini ölçülerden buldum.'
-    : 'Yüzler işaretli olmadığı için yerlerini ölçülerden buldum.'));
+    ? 'Altı yüzün hepsi seçilmediği için seçimler kullanılmadı; yüzlerin yeri ölçülere göre belirlendi.'
+    : 'Yüzler seçilmediği için yerleri ölçülere göre belirlendi.'));
   if (r.margin < 6) {
     // The stickers whose sizes would settle it, photo by photo.
     const by = new Map();
     for (const w of r.weak) by.set(w.photo, [...(by.get(w.photo) || []), t(SPOT[w.row][w.col])]);
     const where = [...by].sort((x, y) => x[0] - y[0]).map(([photo, spots]) => name(photo) + ': ' + spots.join(', ')).join('; ');
     lines.push(t(r.margin < 2
-      ? 'Ölçüler iki ayrı dizilime neredeyse eşit uyuyor; kurduğum küp birkaç parçada yanlış olabilir.'
-      : 'Köşe ve kenarlarda tam emin değilim: başka bir dizilim de ölçülere yakın düşüyor.')
-      + (where ? ' ' + t('Kararı verecek etiketler — {where}. Bunlar gölgede ya da yarım görünüyorsa o fotoğrafı yeniden çekip parantezdeki yüz işaretiyle tek başına gönder; yerine koyup yeniden ölçerim.', { where }) : ''));
+      ? 'Ölçüler iki ayrı dizilime neredeyse eşit uyuyor; kurulan küp birkaç parçada yanlış olabilir.'
+      : 'Köşe ve kenarlar kesin değil: başka bir dizilim de ölçülere yakın.')
+      + (where ? ' ' + t('Sonucu belirleyen etiketler: {where}. Bunlar gölgede kalıyor ya da yarım görünüyorsa o fotoğrafı yeniden çek, parantezdeki yüzü seçip tek başına gönder; küp yeniden ölçülür.', { where }) : ''));
   }
   lines.push(t(r.middleMargin >= 6
-    ? 'Orta parçaların kalınlığı karşıdan görünmez; kameraya yakınlıklarından kestirdim, ölçüler bu duruşu belirgin biçimde gösteriyor.'
-    : 'Orta parçaların kalınlığı karşıdan görünmez; kameraya yakınlıklarından kestirdim ama emin değilim.')
+    ? 'Orta parçaların kalınlığı karşıdan görünmediği için kameraya uzaklıklarından tahmin edildi; ölçüler bu tahmini açıkça destekliyor.'
+    : 'Orta parçaların kalınlığı karşıdan görünmediği için kameraya uzaklıklarından tahmin edildi; bu tahmin kesin değil.')
     + ' ' + t('3D küp seninkine benzemiyorsa düğmeyle öbür {n} duruşu dene.', { n: r.middles.length - 1 }));
   lines.push(goOn(r.margin >= 2 ? 'ready' : 'same'));
   const el = note(lines.join('\n'));
@@ -931,10 +931,10 @@ async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(giv
   const marked = marks.every(Boolean) && new Set(marks).size === 6;
   const { how, again, name } = photoWords(photos, marked);
   colorSet = marked && !quiet ? photos : null;
-  const fail = (text) => note(quiet ? t('Fotoğrafları ölçerek okuyamadım; yapay zekâya soruyorum.') : text);
+  const fail = (text) => note(quiet ? t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.') : text);
   const lost = photos.map((p, i) => (p.colors.ok && p.colors.n === n ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) {
-    fail(cap(t('{photos}: küpün yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
+    fail(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
     return false;
   }
   const read = given ? { ok: true, faces: given, doubts: [] } : nameColors(photos.map((p) => p.colors.cells), photos.map((p) => p.colors.burnt));
@@ -951,8 +951,8 @@ async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(giv
     // On a big cube the corners may fit while other pieces do not: their squares are shown.
     const doubt = r.near ? r.near.bad.map(([list, cell]) => at[list] + ',' + cell) : [];
     const el = fail((r.problem === 'counts' ? t('Her renkten {want} kare olmalı; şimdi: {off}.', { want: n * n, off })
-      : t('Renkleri okudum ama parçalar gerçek bir küp vermiyor: birkaç kare yanlış okunmuş olmalı.'))
-      + ' ' + t('Aşağıda her fotoğraftan okuduğum renkler duruyor. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
+      : t('Renkler okundu ama parçalar gerçek bir küpe uymuyor; birkaç kare yanlış okunmuş olabilir.'))
+      + ' ' + t('Aşağıda her fotoğraftan okunan renkler var. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
       + (doubt.length ? ' ' + t('Çerçeveli kareler birbirine uymayan parçalarda: önce onlara bak.') : ''));
     if (!quiet) el.append(...readGrid(photos, read.faces, n, doubt));
     return false;
@@ -978,20 +978,20 @@ async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(giv
       : !r.moved && fitting.filter((way) => !way.moved).length === 1
         ? 'Küp fotoğraflardan ölçülerek kuruldu ✔ İşaretlediğin yüzlere uyan tek küp bu; bir yüz yanlış işaretlendiyse «Öbür küp» başka bir küp gösterir.'
       : r.usual === 1 ?'Küp fotoğraflardan ölçülerek kuruldu ✔ Fotoğraflar {n} küpe uyuyor; renkleri alışılmış dizilişte olan tek küp bu.'
-        : 'Küpü kurdum ama emin değilim ⚠: fotoğraflar birden çok küpe uyuyor.', { n: r.ways }),
+        : 'Küp kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla küpe uyuyor.', { n: r.ways }),
     hold(),
   ];
-  if (shown !== puzzle) lines.push(t('Fotoğraflarda {name} küp gördüm; ona geçtim.', { name: puzzle }));
+  if (shown !== puzzle) lines.push(t('Fotoğraflarda {name} küp var; o küpe geçildi.', { name: puzzle }));
   if (r.swap !== null) {
     const where = ([photo, cell]) => name(photo) + ', ' + (n === 3 ? t(SPOT[Math.floor(cell / 3)][cell % 3])
       : t('{r}. satır, {c}. sütun', { r: Math.floor(cell / n) + 1, c: cell % n + 1 }));
-    lines.push(t('Birbirine çok yakın iki rengin yerini değiştirdim ({a} ↔ {b}); ancak öyle gerçek bir küp oldu.',
+    lines.push(t('Birbirine çok yakın iki renk yer değiştirildi ({a} ↔ {b}); ancak böyle gerçek bir küp çıkıyor.',
       { a: where(read.doubts[r.swap].a), b: where(read.doubts[r.swap].b) }));
   }
-  if (marked && r.free) lines.push(t('İşaretlediğin yüzler parçalara uymadı; yüzlerin yerini parçalardan buldum.'));
+  if (marked && r.free) lines.push(t('Seçtiğin yüzler parçalara uymadı; yüzlerin yeri parçalara göre belirlendi.'));
   else if (!marked) lines.push(t(marks.some(Boolean)
-    ? 'Altı yüzün altısı da işaretli olmadığı için işaretleri kullanmadım; yüzlerin yerini parçalardan buldum.'
-    : 'Yüzler işaretli olmadığı için yerlerini parçalardan buldum.'));
+    ? 'Altı yüzün hepsi seçilmediği için seçimler kullanılmadı; yüzlerin yeri parçalara göre belirlendi.'
+    : 'Yüzler seçilmediği için yerleri parçalara göre belirlendi.'));
   lines.push(t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.') + ' ' + goOn('ready'));
   if (fitting.length > 1) lines.push(t('3D model küpüne benzemiyorsa «Öbür küp»e bas.'));
   // The other cubes the photos fit come one after another, each with a note of its own.
@@ -1127,12 +1127,12 @@ async function puzzleFromPhotos(photos, quiet) {
   label.className = 'dots';
   wait.append(label);
   const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
-  const fail = (text) => { note(quiet ? t('Fotoğrafları ölçerek okuyamadım; yapay zekâya soruyorum.') : text); return false; };
+  const fail = (text) => { note(quiet ? t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.') : text); return false; };
   const name = (i) => t('{n}. fotoğraf', { n: i + 1 });
   const how = ' ' + t('Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.');
   try {
     const model = photoModel(kind);
-    const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzünü seçemedim.', { photos: lost.map(name).join(', ') })) + how;
+    const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how;
     let r;
     if (kind === 'square1') {
       // A Square-1 in any shape: its shape is found from the photos together.
@@ -1173,11 +1173,11 @@ async function puzzleFromPhotos(photos, quiet) {
     if (!r.ok) {
       return fail(r.error === 'kinds'
         ? t('Fotoğraflardaki yüzler bu bulmacanın yüzlerine uymuyor: her yüzden bir fotoğraf olmalı.') + how
-        : t('Renkleri okudum ama parçalar gerçek bir bulmaca vermiyor: birkaç kare yanlış okunmuş olmalı.') + how);
+        : t('Renkler okundu ama parçalar gerçek bir bulmacaya uymuyor; birkaç kare yanlış okunmuş olabilir.') + how);
     }
     // A reading with many stickers that fit no piece is no reading.
     if (r.wrong.length > Math.max(3, model.planes.reduce((n, pl) => n + pl.slots.length, 0) / 8)) {
-      return fail(t('Renkleri okudum ama parçalar gerçek bir bulmaca vermiyor: birkaç kare yanlış okunmuş olmalı.') + how);
+      return fail(t('Renkler okundu ama parçalar gerçek bir bulmacaya uymuyor; birkaç kare yanlış okunmuş olabilir.') + how);
     }
     const fitting = [r.state, ...r.others];
     const put = (state) => {
@@ -1187,12 +1187,12 @@ async function puzzleFromPhotos(photos, quiet) {
       view.resetCamera();
     };
     put(r.state);
-    const lines = [t(fitting.length > 1 ? 'Bulmacayı kurdum ama emin değilim ⚠: fotoğraflar birden çok bulmacaya uyuyor.' : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
+    const lines = [t(fitting.length > 1 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.' : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
     if (r.wrong.length) {
       const by = [...new Set(r.wrong.map((w) => w.photo))].sort((a, b) => a - b);
-      lines.push(t('{n} karenin rengi parçalara uymadı ({photos}); onları parçalara göre koydum.', { n: r.wrong.length, photos: by.map(name).join(', ') }));
+      lines.push(t('{n} karenin rengi parçalara uymadı ({photos}); bu kareler parçalara göre düzeltildi.', { n: r.wrong.length, photos: by.map(name).join(', ') }));
     }
-    if (kind === 'void') lines.push(t('Boşluk küpün ortası görünmez: ortaları köşelere ve kenarlara uyacak gibi koydum.'));
+    if (kind === 'void') lines.push(t('Boşluk küpün ortaları görünmediği için köşelere ve kenarlara uyacak şekilde yerleştirildi.'));
     lines.push(t('3D modeli kendi bulmacanla karşılaştır.') + ' ' + goOn('ready'));
     if (fitting.length > 1) lines.push(t('3D model bulmacana benzemiyorsa «Öbür okuma»ya bas.'));
     let now = 0;
@@ -1282,13 +1282,13 @@ async function send() {
   // A puzzle other than a cube is read from as many photos as it has faces.
   const own = readsOwn();
   if (own && photos.length && photos.length !== own && !(await hasAi())) {
-    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bu bulmaca için her yüzden bir fotoğraf, {need} fotoğraf birlikte gerekli. Şimdi {n} fotoğraf var.', { need: own, n: photos.length })
+    note(t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need: own, n: photos.length })
       + '\n' + t(photos.length > own ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
     return;
   }
   // With no AI only six photos together can be read: others stay in the tray to be made six.
   if (!own && photos.length && photos.length !== 6 && !(await hasAi())) {
-    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.', { n: photos.length })
+    note(t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length })
       + '\n' + t(photos.length > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
     return;
   }
@@ -1298,7 +1298,7 @@ async function send() {
   growInput();
   addMessage('user', text, sent.map((p) => p.url));
   if (photos.length) lastPhotos = photos;
-  if (other) note(t('Bu fotoğraflar {was} değil, {now} gösteriyor: {now} olarak kuruyorum.', { was: maybe(PUZZLE_LABEL[was] || was), now: maybe(PUZZLE_LABEL[other] || other) }));
+  if (other) note(t('Bu fotoğraflarda {was} değil {now} var; {now} seçildi.', { was: maybe(PUZZLE_LABEL[was] || was), now: maybe(PUZZLE_LABEL[other] || other) }));
 
   if (own && photos.length === own) {
     const ai = await hasAi();
@@ -1308,7 +1308,7 @@ async function send() {
     } else if (!ai) return;
   }
   const plain = photos.length === 6 && cube.kind === 'mirror' && await plainPhotos(photos);
-  if (plain) note(t('Bu fotoğraflardaki küp renkli, ayna küp değil: düz küp olarak kuruyorum.'));
+  if (plain) note(t('Fotoğraflardaki küp renkli, ayna küp değil; normal küp olarak kuruluyor.'));
   if (photos.length === 6 && cube.kind === 'mirror' && !plain) {
     if (!(await mirrorFromPhotos(photos)) || !text) return;
     photos = [];
@@ -1318,7 +1318,7 @@ async function send() {
     const got = await cubeFromPhotos(photos, ai);
     if (got === 'mirror') {
       setPuzzle('mirror');
-      note(t('Bu fotoğraflardaki küp tek renkli: ayna küp olarak kuruyorum.'));
+      note(t('Fotoğraflardaki küp tek renkli; ayna küp olarak kuruluyor.'));
       if (!(await mirrorFromPhotos(photos)) || !text) return;
       photos = [];
     } else if (got) {
@@ -1329,7 +1329,7 @@ async function send() {
   const local = photos.length ? null : localCommand(text);
   if (local) { await local(); return; }
   if (!(await hasAi())) {
-    note(t('Yapay zekâ aracı olmadan fotoğrafları kendim ölçerim: bunun için altı yüzün altı fotoğrafı birlikte gerekli (her yüz tam karşıdan, ayrı fotoğrafta). Şimdi {n} fotoğraf var.', { n: photos.length }));
+    note(t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length }));
     return;
   }
 
@@ -1423,15 +1423,15 @@ async function loadFromFaces(name, faces) {
     note(t('Küp fotoğraflardan kuruldu ve geçerli ✔') + check + ' ' + goOn('ready'));
   } else if (r.ok) {
     note(t(r.change === 'moved'
-      ? 'Küp kuruldu. Okunan hâli gerçek bir küp olmuyordu; bazı yüzlerin yerini ve yönünü düzelterek geçerli hâle getirdim.'
-      : 'Küp kuruldu. Okunan hâli gerçek bir küp olmuyordu; bazı yüzlerin yönünü düzelterek geçerli hâle getirdim.')
+      ? 'Küp kuruldu. Okunan hâli gerçek bir küp değildi; bazı yüzlerin yeri ve yönü düzeltildi.'
+      : 'Küp kuruldu. Okunan hâli gerçek bir küp değildi; bazı yüzlerin yönü düzeltildi.')
       + (r.alternatives ? ' ' + t('Birden çok olası düzeltme vardı, bu yüzden karşılaştırman önemli.') : '')
       + check + ' ' + goOn('right'));
   } else if (r.problem === 'counts') {
     const want = n * n;
     const off = Object.entries(r.counts).filter(([, v]) => v !== want)
       .map(([c, v]) => (COLOR_NAME[c] ? t(COLOR_NAME[c]) : c) + ' ' + v).join(', ');
-    note(t('Renk sayıları tutmuyor (her renkten {want} olmalı): {off}. Küpü yine de yükledim; yanlış kareleri boyayarak düzelt ya da daha net fotoğraf gönder.', { want, off }));
+    note(t('Renk sayıları tutmuyor (her renkten {want} olmalı): {off}. Küp yine de yüklendi; yanlış kareleri boyayarak düzelt ya da daha net fotoğraf gönder.', { want, off }));
   } else {
     note(t('Renk sayıları doğru ama bu dizilim gerçek bir küpte oluşamaz; bir iki kare yanlış okunmuş.') + check);
   }
@@ -1773,12 +1773,12 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Çevrimdışı çalışıyorum: yapay zekâ aracı yok ya da kapalı. Düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan kendim ölçerim.',
-  ['1 · «Fotoğraf ekle»ye bas (sürüklemek ve Ctrl+V de olur): altı yüzün her biri için tam karşıdan bir fotoğraf, küpten farklı renkte düz bir zeminde.',
-    'İstersen her fotoğrafın altındaki listeden yüzünü seç: 3D küp o duruşta kurulur. Seçmezsen yüzlerin yerini parçalardan bulurum.',
+  'Küpünü altı fotoğraftan kur ve çöz. 2x2–15x15 küpler ve ayna küp desteklenir.',
+  ['1 · «Fotoğraf ekle» ile altı yüzün her birinden bir fotoğraf ekle. Her yüzü tam karşıdan, küpten farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır.',
+    'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
     '2 · «Küpü kur»a bas.',
-    '3 · Küp ekrana gelince küpün altındaki «Çöz» düğmesine bas (yanındaki listeden çözme yolunu seçebilirsin); adımlar solda tek tek oynar.'],
-  'Burada yazı yazılmaz: fotoğrafları ekler, küpü kurarsın. Karıştır, Sıfırla, Geri al ve İleri al küpün altında. Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle.',
+    '3 · Küp ekranda görününce altındaki «Çöz»e bas. Yanındaki listeden çözüm yolunu seçebilirsin; hamleler solda tek tek gösterilir.'],
+  'Karıştır, Sıfırla, Geri al ve İleri al düğmeleri küpün altında. Bir katmanı çevirmek için küpün üstünde sürükle.',
 ] : [
   'Küpünün fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle.',
   'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
