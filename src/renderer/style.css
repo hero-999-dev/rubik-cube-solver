@@ -470,6 +470,9 @@ code.mv.long { white-space: normal; }
 #l-alg .mv { min-width: 32px; padding: 2px 6px; text-align: center; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); font: 600 var(--fs-body)/1.3 var(--mono); }
 #l-alg .mv.done { opacity: .5; }
 #l-alg .mv.now { background: var(--ok); color: #06281a; border-color: var(--ok); opacity: 1; }
+#l-alg .grp.prep { padding-right: 12px; border-right: 2px dashed var(--line); }
+#l-alg .grp.prep .mv { border-style: dashed; background: transparent; font-weight: 500; }
+#l-alg .grp.prep .mv.now { background: var(--ok); border-style: solid; }
 #l-controls { display: flex; flex-direction: column; gap: 8px; }
 #l-player { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #l-player .inline { margin-left: 4px; }
@@ -618,6 +621,13 @@ code.mv.long { white-space: normal; }
   #l-player button { flex: 0 1 auto; min-width: 0; min-height: 40px; padding: 7px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #l-player .inline { flex: 1 1 60px; min-width: 50px; margin-left: 2px; }
   #l-player .inline span { display: none; }
+  /* Again, one move back and one move as signs only (their words stay for screen readers): the play button keeps its word. */
+  #l-again, #l-back, #l-one { flex: none; width: 46px; padding: 7px 0; font-size: 0; }
+  #l-again::before, #l-back::before, #l-one::before { font-size: 22px; line-height: 1; }
+  #l-again::before { content: "⟲"; }
+  #l-back::before { content: "↶"; }
+  #l-one::before { content: "↷"; }
+  #l-play { flex: 1 1 auto; }
   #l-speed { width: 100%; min-width: 0; }
   #l-state { font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
   #l-nav { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 8px; }

@@ -1,10 +1,11 @@
 // The lessons: the «Eğitim» button at the top left (beside the puzzle box and the timer) turns the main
 // area into a step-by-step beginner lesson for the puzzle chosen in the puzzle box (core/lessons). Each
-// step has its words and, on the stage above, the puzzle set up to a typical case of the step, its
-// algorithm played turn by turn (play, pause, one turn, again, speed; the move being made lit in the
-// written algorithm), then the result. İleri / Geri (and the arrow keys) go from step to step; the step
+// step has its words and, on the stage above, a typical case of the step: the puzzle solved, the setup
+// moves that build the case, then its algorithm, played turn by turn (play, pause, one move, one move
+// back, again, speed; the move being made lit in the written moves), so a learner can follow on a real
+// puzzle. İleri / Geri (and the arrow keys) go from step to step; the step
 // reached is kept per puzzle on this device (localStorage), so a lesson left goes on where it was.
-import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, startOf, parseOn, textKeys } from '../core/lessons/index.js';
+import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys } from '../core/lessons/index.js';
 import { lessonText } from '../core/lessons/words.js';
 import { t, getLang, missingIn } from './i18n.js';
 
@@ -18,7 +19,15 @@ export function createLearn(host) {
   const learn = { on: false };
   let lesson = null, name = '', at = 0, caseAt = 0;
   let shown = null; // the puzzle on the stage
-  let moves = [], done = 0; // the case's algorithm, and how many of its moves are made
+  let moves = [], done = 0, prep = 0; // the setup moves then the case's algorithm, how many are made, how many set up
+  // Turns are made one after another: one asked for while another turns waits for it, so the count of
+  // moves made always matches the puzzle (a setup again waits for the turn under way too).
+  let busy = 0, chain = Promise.resolve();
+  const serial = (fn) => {
+    const runIt = async () => { busy++; try { await fn(); } catch (err) { console.error(err); } finally { busy--; } };
+    chain = busy ? chain.then(runIt) : runIt();
+    return chain;
+  };
   let playing = false, run = 0; // run: bumped whenever what plays is dropped
   let autoplay = 0;
 
@@ -79,11 +88,15 @@ export function createLearn(host) {
   }
 
   // ---------- the puzzle on the stage ----------
-  // The case's start, put on the puzzle shown (a new one only when the puzzle changes, so the camera stays).
+  // The solved puzzle, put on the one shown (a new one only when the puzzle changes, so the camera stays),
+  // and the moves to play: the setup that builds the case, then its algorithm.
   function setUp() {
     stop();
+    return serial(build);
+  }
+  function build() {
     const s = step(), c = theCase();
-    const start = startOf(name, s, c);
+    const { start, setup } = demoOf(name, s, c);
     if (!shown || shown.constructor !== start.constructor || shown.kind !== start.kind || shown.n !== start.n || shown.name !== start.name) {
       shown = start;
       host.show(shown);
@@ -92,7 +105,8 @@ export function createLearn(host) {
     const focus = FOCUS[c.focus || s.focus || 'all'];
     host.view.focus = (cubie) => focus(cubie, shown.n);
     host.view.sync();
-    moves = expand(c.alg);
+    moves = [...setup.map((move) => ({ move, group: 'prep', prep: true })), ...expand(c.alg)];
+    prep = setup.length;
     done = 0;
     renderAlg();
     status();
@@ -103,28 +117,45 @@ export function createLearn(host) {
     clearTimeout(autoplay);
     $('l-play').textContent = t('▶ Oynat');
   }
-  // One move made, shown turning.
-  async function one(ms) {
-    if (done >= moves.length) return;
-    const token = run, move = moves[done].move;
-    markNow(done);
-    await host.view.dragDone;
-    if (token !== run || !learn.on) return;
-    await host.view.animate(parseOn(shown, move), ms);
-    if (token !== run) return;
-    done++;
-    renderAlg();
-    status();
+  // One move made, shown turning (a setup move a little faster).
+  const speedOf = (i) => pace() * (i < prep ? 0.55 : 0.75);
+  function one(ms = speedOf(done)) {
+    return serial(async () => {
+      if (done >= moves.length || !learn.on) return;
+      markNow(done);
+      await host.view.dragDone;
+      if (!learn.on) return;
+      await host.view.animate(parseOn(shown, moves[done].move), ms);
+      done++;
+      renderAlg();
+      status();
+    });
+  }
+  // The last move made taken back, shown turning the other way.
+  function back(ms = speedOf(done - 1)) {
+    return serial(async () => {
+      if (done <= 0 || !learn.on) return;
+      markNow(done - 1);
+      await host.view.dragDone;
+      if (!learn.on) return;
+      await host.view.animate(parseOn(shown, inverse(moves[done - 1].move, name)[0]), ms);
+      done--;
+      renderAlg();
+      status();
+      markNow(-1);
+    });
   }
   async function play() {
-    if (done >= moves.length) setUp();
+    if (done >= moves.length) await setUp();
     playing = true;
     $('l-play').textContent = t('⏸ Duraklat');
     const token = run;
     while (playing && token === run && done < moves.length && learn.on) {
-      await one(pace() * 0.75);
+      await one();
       if (token !== run) return;
-      await new Promise((r) => setTimeout(r, Math.max(60, pace() * 0.35)));
+      // A longer rest once the case is built, before its algorithm.
+      const gap = prep && done === prep ? Math.max(900, pace() * 2) : Math.max(60, pace() * (done < prep ? 0.2 : 0.35));
+      await new Promise((r) => setTimeout(r, gap));
     }
     if (token === run) stop();
   }
@@ -139,10 +170,16 @@ export function createLearn(host) {
       groups.get(m.group).items.push(i);
     });
     const parts = [];
-    for (const g of groups.values()) {
+    for (const [key, g] of groups) {
       const span = document.createElement('span');
       span.className = 'grp';
-      if (g.of > 1) {
+      if (key === 'prep') {
+        span.classList.add('prep');
+        const n = document.createElement('small');
+        n.textContent = t('Hazırlık') + ':';
+        n.title = t('Çözülmüş bulmacadan bu durumu kuran hamleler');
+        span.append(n);
+      } else if (g.of > 1) {
         const n = document.createElement('small');
         n.textContent = g.rep + '/' + g.of;
         n.title = t('{n}. tekrar ({of} kez)', { n: g.rep, of: g.of });
@@ -159,6 +196,7 @@ export function createLearn(host) {
     }
     box.replaceChildren(...parts);
     $('l-one').disabled = done >= moves.length;
+    $('l-back').disabled = done <= 0;
   }
   function markNow(i) {
     for (const el of $('l-alg').querySelectorAll('.mv')) el.classList.toggle('now', Number(el.dataset.i) === i);
@@ -176,8 +214,11 @@ export function createLearn(host) {
     const s = step();
     let text;
     if (!moves.length) text = '';
+    else if (done === 0 && prep) text = t('Bulmaca çözülmüş: önce hazırlık hamleleri durumu kurar, sonra algoritma gelir. ▶ Oynat ya da «Bir hamle» ile izle.');
     else if (done === 0) text = t('Başlangıç: ▶ Oynat ya da «Bir hamle» ile izle.');
-    else if (done < moves.length) text = t('{n} / {total}. hamle: {move}', { n: done, total: moves.length, move: moves[done - 1].move });
+    else if (done < prep) text = t('Hazırlık {n} / {total}: {move}', { n: done, total: prep, move: moves[done - 1].move });
+    else if (done === prep) text = t('Durum kuruldu. Şimdi algoritma: ▶ Oynat ya da «Bir hamle».');
+    else if (done < moves.length) text = t('{n} / {total}. hamle: {move}', { n: done - prep, total: moves.length - prep, move: moves[done - 1].move });
     else if (s.goal && GOALS[s.goal] && s.goal !== 'centresStay') text = GOALS[s.goal](shown) ? t('Bitti: bu adımın hedefine ulaşıldı ✓') : t('Bitti.');
     else text = t('Bitti.');
     $('l-state').textContent = text;
@@ -270,8 +311,9 @@ export function createLearn(host) {
   $('l-prev').addEventListener('click', () => learn.prev());
   $('l-next').addEventListener('click', () => learn.next());
   $('l-play').addEventListener('click', () => learn.togglePlay());
-  $('l-one').addEventListener('click', () => { stop(); one(pace() * 0.75); });
-  $('l-again').addEventListener('click', () => { setUp(); play(); });
+  $('l-one').addEventListener('click', () => { stop(); one(); });
+  $('l-back').addEventListener('click', () => { stop(); back(); });
+  $('l-again').addEventListener('click', () => { setUp().then(play); });
   $('l-close').addEventListener('click', () => learn.close());
   window.addEventListener('keydown', (e) => {
     if (!learn.on || !lesson || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -308,23 +350,27 @@ export function createLearn(host) {
   learn.toggle = () => (learn.on ? learn.close() : learn.open());
   learn.puzzleChanged = () => { if (learn.on) begin(); };
   learn.relabel = () => { if (learn.on && lesson) { render(); renderAlg(); status(); } else if (learn.on) begin(); };
-  // For the self-test and its pictures.
+  // For the self-test and its pictures: done and moves count the algorithm's moves, prepDone and prep the setup's.
   learn.state = () => ({
-    puzzle: name, step: at, steps: steps().length, case: caseAt, cases: lesson ? step().cases.length : 0, done, moves: moves.length, playing, shown,
+    puzzle: name, step: at, steps: steps().length, case: caseAt, cases: lesson ? step().cases.length : 0,
+    done: Math.max(0, done - prep), moves: moves.length - prep, prepDone: Math.min(done, prep), prep, playing, shown,
     goalName: lesson ? step().goal : null, goal: !!(lesson && shown && step().goal && GOALS[step().goal] && GOALS[step().goal](shown)),
   });
   // Every text of every lesson asked for once in the language chosen (the self-test's untranslated check).
   learn.checkWords = () => { for (const l of Object.values(LESSONS)) for (const key of textKeys(l)) say(key); };
+  // A case with its setup made and then made moves of its algorithm.
   learn.pose = async (i, c = 0, made = 0) => {
     if (!lesson) return;
     go(i);
     clearTimeout(autoplay);
     caseAt = c;
     renderCases();
-    setUp();
+    await setUp();
+    while (done < prep) await one(0);
     for (let k = 0; k < made && done < moves.length; k++) await one(0);
-    if (made && done < moves.length) markNow(done);
+    if (done < moves.length) markNow(done);
   };
   learn.play = play;
+  learn.back = back;
   return learn;
 }

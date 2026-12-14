@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  LESSONS, GOALS, expand, flat, inverse, puzzleOf, play, startOf, looks, turnsLayer, turnsPart, textKeys, frame, centreTurn,
+  LESSONS, GOALS, expand, flat, inverse, puzzleOf, play, startOf, demoOf, looks, turnsLayer, turnsPart, textKeys, frame, centreTurn,
 } from '../src/core/lessons/index.js';
 import { LESSON_WORDS, lessonText } from '../src/core/lessons/words.js';
 import { LANGS } from '../src/renderer/i18n.js';
@@ -37,6 +37,32 @@ for (const [name, lesson] of Object.entries(LESSONS)) {
     }
   });
 }
+
+// The player starts from the solved puzzle, builds the case with its setup moves, then plays the algorithm.
+test('every case as the player shows it: solved, set up, then the algorithm reaches the goal (and solved again)', () => {
+  const key = (p) => JSON.stringify(p.cubies.map((q) => q.m ?? q.r));
+  let back = 0, all = 0;
+  for (const [name, lesson] of Object.entries(LESSONS)) {
+    for (const step of lesson.steps) {
+      for (const c of step.cases) {
+        const where = `${name} / ${step.id} / ${c.id}`;
+        const { start, setup } = demoOf(name, step, c);
+        const solved = key(start);
+        assert.equal(solved, key(startOf(name, step, { pre: step.notation ? c.pre : '', alg: '' })), where + ' (starts solved)');
+        if (step.notation) { assert.equal(setup.length, 0, where); continue; }
+        play(start, setup);
+        assert.equal(key(start), key(startOf(name, step, setup.length === inverse(c.alg, name).length ? { alg: c.alg } : c)), where + ' (the case)');
+        const goal = goalOf(name, step, c);
+        if (goal && step.goal !== 'centresStay') assert.ok(!goal(start), where + ' (goal not met before the algorithm)');
+        play(start, flat(c.alg));
+        if (goal) assert.ok(goal(start), where + ' (goal reached)');
+        all++;
+        if (setup.length === inverse(c.alg, name).length) { back++; assert.equal(key(start), solved, where + ' (solved again)'); }
+      }
+    }
+  }
+  assert.ok(back / all > 0.85, `solved again in ${back} of ${all} cases`);
+});
 
 test('the 3x3 steps follow one another: each goal holds once the next step starts', () => {
   const steps = LESSONS['3x3'].steps.filter((s) => s.keep);

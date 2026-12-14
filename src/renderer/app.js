@@ -2648,9 +2648,15 @@ async function learnSelfTest() {
   $('l-speed').value = speed;
   // Another case, and a single move.
   $('l-cases').children[1].click();
-  out.caseChosen = learn.state().case === 1 && learn.state().done === 0 && !learn.state().goal;
+  // The case starts from the solved puzzle: its setup moves first, none made yet.
+  out.caseChosen = learn.state().case === 1 && learn.state().prep > 0 && learn.state().prepDone === 0 && learn.state().done === 0 && $('l-back').disabled;
+  const shownKey = () => JSON.stringify(learn.state().shown.cubies.map((p) => p.m ?? p.r));
+  const atStart = shownKey();
   $('l-one').click();
-  out.oneMove = await until(() => learn.state().done === 1) && !learn.state().playing;
+  out.oneMove = await until(() => learn.state().prepDone === 1) && !learn.state().playing && !$('l-back').disabled;
+  // One move back: the puzzle is as it was.
+  $('l-back').click();
+  out.moveBack = await until(() => learn.state().prepDone === 0) && $('l-back').disabled && shownKey() === atStart;
   // Pieces that do not matter in the cross step are grey.
   out.dimmed = !!view.focus && view.cube.cubies.some((p) => !view.focus(p)) && view.cube.cubies.some((p) => view.focus(p));
   // The step is kept: closed and opened again, the lesson goes on where it was.

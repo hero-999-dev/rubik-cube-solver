@@ -88,6 +88,25 @@ export function play(puzzle, moves) {
 export function startOf(name, step, c) {
   return play(puzzleOf(name), [...flat(step.hold), ...flat(c.pre), ...inverse(c.alg, name)]);
 }
+// What the lesson's player shows for a case: the puzzle solved (held as the step says), the setup moves
+// that build the case turn by turn, then the case's algorithm, which takes it back to solved; a learner
+// can do the same on a real puzzle. The case's own mix (pre) is played too only where it is needed: a
+// Square-1 whose slash needs a shape first, a case that would otherwise already meet the step's goal,
+// not look as its text says, or look like another case of its step. A notation move is shown on the
+// solved puzzle.
+export function demoOf(name, step, c) {
+  if (step.notation) return { start: startOf(name, step, { pre: c.pre, alg: '' }), setup: [] };
+  const start = startOf(name, step, {});
+  const short = inverse(c.alg, name), mixed = [...flat(c.pre), ...short];
+  if (!flat(c.pre).length) return { start, setup: short };
+  if (step.cases.some((o) => o !== c && o.alg === c.alg)) return { start, setup: mixed };
+  let p;
+  try { p = startOf(name, step, { alg: c.alg }); } catch { return { start, setup: mixed }; }
+  const goal = GOALS[step.goal];
+  if (goal && step.goal !== 'centresStay' && goal(p)) return { start, setup: mixed };
+  if (c.look && !looks(p, c.look)) return { start, setup: mixed };
+  return { start, setup: short };
+}
 
 // ---------- what the pieces are ----------
 const same = (a, b) => a.every((v, i) => v === b[i]);
