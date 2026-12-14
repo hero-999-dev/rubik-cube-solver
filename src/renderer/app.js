@@ -61,10 +61,15 @@ const NET_NOTE = {
   mirror: 'İki parçaya sırayla tıkla: yer değiştirirler. Aynı parçaya iki kez tıkla: yerinde döner. Açık renk = yüksek parça.',
   void: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
   super: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+  twisty: 'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.',
+  shape: 'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.',
+  metal: 'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.',
+  square1: 'Üstte: üst katman yukarıdan, alt katman aşağıdan bakılarak. Altta: yanlar bir şerit hâlinde, arkadan başlayıp soldan, önden ve sağdan dolaşarak.',
 };
 const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
+const noteOf = (c) => (c.twisty ? (c.def.square1 ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
 function drawNet() {
   const can = hasNet(cube), mode = can ? shown : '3d';
   $('stage').dataset.view = mode;
@@ -75,7 +80,7 @@ function drawNet() {
   }
   $('net').hidden = mode === '3d';
   if (mode === '3d') return;
-  $('net-note').textContent = t(NET_NOTE[cube.kind]);
+  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]);
   net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
 }
 
@@ -2111,6 +2116,11 @@ window.selftest = async (options = {}) => {
     { name: 'app-net', puzzle: '3x3', moves, view: 'both' },
     { name: 'app-net-mirror', puzzle: 'mirror', moves: "R U F' L2 D B'", view: 'both' },
     { name: 'app-net-only', puzzle: '5x5', moves: "R U 2F' D2 2R B'", view: 'net' },
+    { name: 'app-net-pyraminx', puzzle: 'pyraminx', moves: "U R' l B u", view: 'both' },
+    { name: 'app-net-megaminx', puzzle: 'megaminx', moves: "R U F'", view: 'both' },
+    { name: 'app-net-square1', puzzle: 'square1', moves: '', view: 'both' },
+    { name: 'app-net-barrel', puzzle: 'barrel', moves: "R U F'", view: 'net' },
+    { name: 'app-net-axis-light', puzzle: 'axis', moves: "R U F'", view: 'both', theme: 'light' },
     ...(report.dropped ? [{ name: 'app-dropped', keep: true }] : []),
     { name: 'photo-front', puzzle: '3x3', moves, canvasOnly: true },
     { name: 'photo-back', puzzle: '3x3', moves, canvasOnly: true, back: true },
@@ -2285,8 +2295,9 @@ async function netSelfTest() {
 
   setView('net');
   out.alone = getComputedStyle($('view3d')).visibility === 'hidden' && $('net').getBoundingClientRect().width > all.width - 2;
+  // Every puzzle unfolds: a Pyraminx into its four faces of nine stickers.
   setPuzzle('pyraminx');
-  out.none = $('net').hidden && $('stage').dataset.view === '3d' && $('views').children[1].disabled && !$('views').children[0].disabled;
+  out.pyraminx = !$('net').hidden && $('net-svg').querySelectorAll('polygon.cell').length === 36 && !$('views').children[1].disabled;
   setPuzzle('void');
   out.void = !$('net').hidden && $('net-svg').querySelectorAll('rect[data-i]').length === 48;
   setView('3d');

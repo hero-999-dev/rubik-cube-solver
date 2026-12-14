@@ -3,14 +3,16 @@
 import { FACES, NORMALS, faceCell, rot } from '../core/cube.js';
 import { COLOR_HEX } from './view3d.js';
 import { t, getLang } from './i18n.js';
+import { unfolds, netOf } from '../core/unfold.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const AT = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 const NAME = { U: 'Üst', F: 'Ön', R: 'Sağ', B: 'Arka', L: 'Sol', D: 'Alt' };
 const GOLD = [217, 178, 74];
 
-// Puzzles that unfold into six square faces.
-export const hasNet = (cube) => !cube.twisty && ['nxn', 'void', 'super', 'mirror'].includes(cube.kind);
+// Cubes with six square faces are drawn here; every other puzzle is unfolded by core/unfold.js.
+const SQUARE = ['nxn', 'void', 'super', 'mirror'];
+export const hasNet = (cube) => (!cube.twisty && SQUARE.includes(cube.kind)) || unfolds(cube);
 
 const axisOf = (f) => NORMALS[f].findIndex((v) => v !== 0);
 const faceletIndex = (n) => {
@@ -84,7 +86,25 @@ export class NetView {
     };
     const label = (f, x, y, size) => el('text', { x, y, 'font-size': size, class: 'face-name' }, t(NAME[f]));
     let width, height;
-    if (mirror) {
+    if (!SQUARE.includes(cube.kind) || cube.twisty) {
+      const flat = netOf(cube);
+      ({ width, height } = flat);
+      const line = (points) => points.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ');
+      if (flat.strip) {
+        const [[x0, y0], [x1, y1]] = flat.strip;
+        const clip = document.createElementNS(SVG, 'clipPath');
+        clip.setAttribute('id', 'net-strip');
+        const r = document.createElementNS(SVG, 'rect');
+        for (const [k, v] of Object.entries({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 })) r.setAttribute(k, v);
+        clip.append(r);
+        parts.push(clip);
+      }
+      for (const f of flat.faces) el('polygon', { points: line(f), class: 'face-box' });
+      for (const st of flat.stickers) {
+        const fill = st.light !== undefined ? 'rgb(' + GOLD.map((v) => Math.round(v * st.light)).join(',') + ')' : hex(COLOR_HEX[st.color] ?? COLOR_HEX.X);
+        el('polygon', { points: line(st.points), fill, class: 'cell', ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}) });
+      }
+    } else if (mirror) {
       // A piece is as wide as its own layer is thick and grows outwards from the middle layer, so
       // a face of a scrambled cube has a ragged rim; the taller a piece stands, the lighter it is.
       const reach = 9.5 + Math.max(...cube.layers.flat()), pad = 13, box = 2 * reach + pad;

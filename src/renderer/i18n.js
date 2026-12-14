@@ -377,6 +377,42 @@ export const WORDS = {
     'As seis faces do cubo planificadas; mudam conforme você gira o cubo.',
     'Le sei facce del cubo stese in piano; cambia mentre giri il cubo.',
     'Die sechs Seiten des Würfels flach ausgelegt; ändert sich, wenn du den Würfel drehst.'],
+  'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.': [
+    'The puzzle’s faces laid out flat; it changes as you turn the puzzle.',
+    'Ściany łamigłówki rozłożone płasko; zmieniają się, gdy obracasz łamigłówkę.',
+    'Les faces du casse-tête mises à plat ; elles changent quand vous tournez le casse-tête.',
+    'Las caras del rompecabezas extendidas en plano; cambian al girar el rompecabezas.',
+    'As faces do quebra-cabeça abertas no plano; mudam quando você gira o quebra-cabeça.',
+    'Le facce del rompicapo stese in piano; cambiano quando giri il rompicapo.',
+    'Die Seiten des Puzzles flach ausgebreitet; sie ändern sich, wenn du das Puzzle drehst.',
+  ],
+  'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.': [
+    'The faces of the solved shape laid out flat. When the puzzle changes shape, each place shows the colour of the piece now there that faces that way; grey = a place the piece does not cover.',
+    'Ściany ułożonej łamigłówki rozłożone płasko. Gdy łamigłówka zmienia kształt, każde miejsce pokazuje kolor elementu, który tam teraz stoi, zwrócony w tę stronę; szary = miejsce, którego element nie zakrywa.',
+    'Les faces de la forme résolue mises à plat. Quand le casse-tête change de forme, chaque emplacement montre la couleur de la pièce qui s’y trouve, tournée dans ce sens ; gris = un endroit que la pièce ne couvre pas.',
+    'Las caras de la forma resuelta extendidas en plano. Cuando el rompecabezas cambia de forma, cada lugar muestra el color de la pieza que está ahí, orientado hacia ese lado; gris = un lugar que la pieza no cubre.',
+    'As faces da forma resolvida abertas no plano. Quando o quebra-cabeça muda de forma, cada lugar mostra a cor da peça que está ali, voltada para esse lado; cinza = um lugar que a peça não cobre.',
+    'Le facce della forma risolta stese in piano. Quando il rompicapo cambia forma, ogni posto mostra il colore del pezzo che ora si trova lì, rivolto da quella parte; grigio = un posto che il pezzo non copre.',
+    'Die Seiten der gelösten Form flach ausgebreitet. Wenn das Puzzle seine Form ändert, zeigt jede Stelle die Farbe des Teils, das jetzt dort steht und in diese Richtung zeigt; grau = eine Stelle, die das Teil nicht bedeckt.',
+  ],
+  'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.': [
+    'The puzzle’s faces laid out flat; lighter = a taller piece.',
+    'Ściany łamigłówki rozłożone płasko; jaśniejszy = wyższy element.',
+    'Les faces du casse-tête mises à plat ; plus clair = pièce plus haute.',
+    'Las caras del rompecabezas extendidas en plano; más claro = pieza más alta.',
+    'As faces do quebra-cabeça abertas no plano; mais claro = peça mais alta.',
+    'Le facce del rompicapo stese in piano; più chiaro = pezzo più alto.',
+    'Die Seiten des Puzzles flach ausgebreitet; heller = höheres Teil.',
+  ],
+  'Üstte: üst katman yukarıdan, alt katman aşağıdan bakılarak. Altta: yanlar bir şerit hâlinde, arkadan başlayıp soldan, önden ve sağdan dolaşarak.': [
+    'Above: the top layer seen from above and the bottom layer seen from below. Below: the sides as one strip, starting at the back and going round by the left, the front and the right.',
+    'Na górze: górna warstwa widziana z góry, dolna widziana od spodu. Na dole: boki jako jeden pasek, od tyłu przez lewą stronę, przód i prawą stronę.',
+    'En haut : la couche du dessus vue d’en haut et celle du dessous vue d’en bas. En bas : les côtés en une seule bande, depuis l’arrière en passant par la gauche, l’avant et la droite.',
+    'Arriba: la capa superior vista desde arriba y la inferior vista desde abajo. Abajo: los lados en una sola tira, desde atrás pasando por la izquierda, el frente y la derecha.',
+    'Em cima: a camada de cima vista de cima e a de baixo vista de baixo. Embaixo: os lados numa única faixa, começando atrás e passando pela esquerda, pela frente e pela direita.',
+    'Sopra: lo strato superiore visto dall’alto e quello inferiore visto dal basso. Sotto: i lati in un’unica striscia, dal retro passando per sinistra, fronte e destra.',
+    'Oben: die obere Ebene von oben und die untere von unten gesehen. Unten: die Seiten als ein Streifen, von hinten über links, vorne und rechts herum.',
+  ],
 
   // ---- one turn in words ----
   'yarım tur çevir (180°)': [
