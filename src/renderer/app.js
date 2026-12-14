@@ -1659,6 +1659,20 @@ const toolOf = (id) => settings.clis.find((c) => c.id === id);
 const effortsOf = (tool, modelId) => (tool.models.find((m) => m.id === modelId) || {}).efforts || tool.efforts || [];
 // Whether there is an AI tool to ask. Without one the chat still does what the app can do itself.
 const hasAi = async () => { await ready; return !!toolOf(settings.cli); };
+// The tool, its model and its thinking, each in its own span so a narrow chat breaks the line between
+// them; the text reads the same as one line joined with " · ".
+function showCliName(parts) {
+  const box = $('cli-name');
+  box.replaceChildren();
+  parts.filter(Boolean).forEach((part, i) => {
+    if (i) box.append(' · ');
+    const span = document.createElement('span');
+    span.textContent = part;
+    box.append(span);
+  });
+  box.title = box.textContent;
+}
+
 function showChoice(s) {
   settings = s;
   const tool = toolOf(s.cli);
@@ -1667,15 +1681,12 @@ function showChoice(s) {
   growInput();
   if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
   if (!tool) {
-    $('cli-name').textContent = t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı') + ' · ' + t('çevrimdışı');
-    $('cli-name').title = $('cli-name').textContent; // cut short in a narrow window
+    showCliName([t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı'), t('çevrimdışı')]);
     return;
   }
   const model = tool.models.find((m) => m.id === s.model);
-  $('cli-name').textContent = [tool.name, model && bare(modelName(model.label)),
-    s.effort && t('düşünme: {level}', { level: bare(effortName(s.effort)).toLocaleLowerCase(getLang()) })]
-    .filter(Boolean).join(' · ');
-  $('cli-name').title = $('cli-name').textContent;
+  showCliName([tool.name, model && bare(modelName(model.label)),
+    s.effort && t('düşünme: {level}', { level: bare(effortName(s.effort)).toLocaleLowerCase(getLang()) })]);
 }
 
 const options = (select, list, value) => {

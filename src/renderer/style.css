@@ -265,6 +265,10 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 #get-app a { color: var(--accent); font-weight: 600; }
 #get-app a:hover { text-decoration: underline; }
 #chat header small { color: var(--muted); font-size: var(--fs-small); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+/* Tool, model and thinking: in a narrow chat the line breaks between them, never inside one; a part
+   wider than the whole chat alone is cut short (the full text is the title). */
+#cli-name { white-space: normal; text-overflow: clip; }
+#cli-name > span { display: inline-block; max-width: 100%; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The update notice: a quiet line under the chat header. */
 #update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--soft); }
 #update[hidden] { display: none; }
