@@ -1,0 +1,683 @@
+// Las lecciones de los otros puzles en español (claves: core/lessons/twisty.js; formato: core/lessons/words.js).
+export default {
+  // ---------- Pyraminx ----------
+  'pyraminx.method': 'Método para principiantes: puntas, centros, las aristas amarillas, las tres últimas aristas',
+  'pyraminx.intro.title': 'Las piezas del Pyraminx',
+  'pyraminx.intro.text': `El Pyraminx es una pirámide de cuatro caras: aquí verde al frente, azul a la derecha, rojo a la izquierda y amarillo abajo. Elige una clase de pieza abajo y mira los giros: esa clase conserva sus colores y el resto se ve gris.
+
+- Puntas (4): las pequeñas pirámides de cada vértice. Cada una gira por sí sola y nunca deja su vértice.
+- Centros (4): las piezas de tres colores justo debajo de cada punta. También se quedan en su vértice; solo giran ahí.
+- Aristas (6): dos colores cada una, entre dos vértices. Son las piezas que de verdad cambian de sitio.
+
+El plan: girar las puntas para que coincidan, alinear los centros alrededor de la cara amarilla, colocar las tres aristas amarillas y luego resolver las tres últimas aristas de arriba.`,
+  'pyraminx.intro.tips': 'Puntas',
+  'pyraminx.intro.axials': 'Centros',
+  'pyraminx.intro.edges': 'Aristas',
+  'pyraminx.notation.title': 'Cómo se escriben los movimientos',
+  'pyraminx.notation.text': `Sujeta el Pyraminx con la cara amarilla abajo y una cara hacia ti. Cada vértice tiene una letra: \`U\` el de arriba, \`L\` el izquierdo, \`R\` el derecho, \`B\` el de atrás.
+
+- Una mayúscula gira ese vértice con dos capas (la punta y el centro, con las aristas que los rodean) un tercio de vuelta, en sentido horario mirando el vértice desde fuera.
+- Una minúscula gira solo la punta: \`u\`, \`l\`, \`r\`, \`b\`.
+- Un ' gira en el otro sentido: \`U'\`.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.pyraminx.U': '`U`: el vértice de arriba con sus dos capas, en sentido horario visto desde arriba. Las tres aristas de arriba giran hacia la derecha.',
+  'move.pyraminx.Ui': "`U'`: la misma parte de arriba en el otro sentido. `U` y luego `U'` lo dejan todo como estaba.",
+  'move.pyraminx.u': '`u`: solo la punta de arriba, en sentido horario. No se mueve nada más, así que las puntas se arreglan cuando quieras.',
+  'move.pyraminx.L': '`L`: el vértice izquierdo con sus dos capas, en sentido horario mirando ese vértice.',
+  'move.pyraminx.R': '`R`: el vértice derecho con sus dos capas, en sentido horario mirando ese vértice.',
+  'move.pyraminx.B': '`B`: el vértice de atrás con sus dos capas, en sentido horario mirándolo desde atrás.',
+
+  'pyraminx.tips.title': '1. Las puntas',
+  'pyraminx.tips.text': `Objetivo: cada punta muestra los mismos colores que el centro justo debajo de ella.
+
+Mira un vértice: el centro bajo la punta tiene tres colores. Gira la punta (\`u\`, \`l\`, \`r\` o \`b\`, o lo mismo con ') hasta que sus colores continúen los del centro. Una punta nunca necesita más de un giro hacia un lado o el otro.
+
+Es el paso más fácil y nunca se deshace después: los giros grandes llevan la punta y el centro juntos.`,
+  'pyraminx.tips.one': 'Punta de arriba',
+  'pyraminx.tips.one.text': 'La punta de arriba está girada respecto a su centro: `u` la devuelve.',
+  'pyraminx.tips.back': 'Punta de atrás',
+  'pyraminx.tips.back.text': "La punta de atrás está desalineada: `b'` la gira en sentido antihorario hasta que coincide con su centro.",
+  'pyraminx.tips.all': 'Las cuatro',
+  'pyraminx.tips.all.text': "Las cuatro puntas están desalineadas. Hazlas una tras otra: `u`, `l'`, `r` y `b`.",
+
+  'pyraminx.centres.title': '2. Los centros alrededor de la cara amarilla',
+  'pyraminx.centres.text': `Objetivo: los tres centros que tocan la cara amarilla (izquierdo, derecho y de atrás) muestran todos el amarillo hacia abajo, y sus otros colores coinciden entre sí.
+
+Cada centro solo puede estar de tres maneras. Gira \`L\`, \`R\` o \`B\` hasta que el amarillo de ese centro mire hacia abajo. Las puntas se mueven con ellos y siguen coincidiendo. El vértice de arriba aún no importa.
+
+Mira desde abajo: la cara amarilla muestra ahora un triángulo amarillo en el medio de cada vértice, y cada cara lateral muestra el mismo color en sus dos centros de abajo.`,
+  'pyraminx.centres.one': 'Un centro mal girado',
+  'pyraminx.centres.one.text': 'Solo el centro izquierdo está mal girado: `L` lo lleva a su sitio, junto con su punta.',
+  'pyraminx.centres.two': 'Dos centros mal girados',
+  'pyraminx.centres.two.text': "El centro derecho y el de atrás están mal girados: `R'` y luego `B`, uno cada vez.",
+
+  'pyraminx.layer.title': '3. Las aristas amarillas',
+  'pyraminx.layer.text': `Objetivo: toda la cara amarilla y, en cada lado, la fila de abajo de un solo color. Esa es la primera capa.
+
+Busca una arista con amarillo. Su otro color indica adónde va: al lado cuyos centros muestran ese color. Gira \`U\` hasta que la arista esté arriba de ese lado, mira hacia dónde apunta su amarillo y usa el caso. Los casos mostrados llevan a su sitio la arista del frente (verde y amarillo); para las demás aristas, sujeta el puzle con ese lado al frente.
+
+Una arista ya abajo pero mal colocada: sácala con uno de los casos y vuelve a meterla.`,
+  'pyraminx.layer.left': 'Arriba, amarillo a la izquierda',
+  'pyraminx.layer.left.text': "La arista está arriba a la izquierda del frente, verde al frente y amarillo en la cara izquierda: `R U' R'`.",
+  'pyraminx.layer.right': 'Arriba, amarillo a la derecha',
+  'pyraminx.layer.right.text': "La arista está arriba a la derecha del frente, verde al frente y amarillo en la cara derecha: `L' U L`.",
+  'pyraminx.layer.front': 'Arriba, amarillo al frente',
+  'pyraminx.layer.front.text': "La arista está arriba a la derecha con el amarillo al frente: `U R U' R'`.",
+
+  'pyraminx.last.title': '4. Las tres últimas aristas',
+  'pyraminx.last.text': `Objetivo: el puzle resuelto.
+
+Solo queda la parte de arriba: su centro y las tres aristas de arriba. Primero gira \`U\` hasta que el centro de arriba coincida con las caras (el caso "Arriba girado"). Luego mira las aristas de arriba de las caras laterales:
+
+- cada cara muestra arriba el color de la cara de su derecha: las aristas giran en un sentido;
+- cada cara muestra el color de la cara de su izquierda: giran en el otro sentido;
+- las aristas están en su sitio pero dos están volteadas: el caso de las aristas volteadas.
+
+Si dos aristas están volteadas y además fuera de su sitio, haz primero uno de los ciclos y vuelve a mirar.`,
+  'pyraminx.last.right': 'Ciclo, color de la derecha',
+  'pyraminx.last.right.text': "Cada lado muestra en su arista de arriba el color de la cara de su derecha: `R U R' U R U R'`.",
+  'pyraminx.last.left': 'Ciclo, color de la izquierda',
+  'pyraminx.last.left.text': "Cada lado muestra en su arista de arriba el color de la cara de su izquierda: `R' U' R U' R' U' R`.",
+  'pyraminx.last.flip': 'Dos aristas volteadas',
+  'pyraminx.last.flip.text': "Las dos aristas de arriba del frente están en su sitio pero al revés: `R' L R L' U L' U' L`.",
+  'pyraminx.last.turn': 'Arriba girado',
+  'pyraminx.last.turn.text': 'El centro de arriba y sus aristas están un tercio desplazados: `U` devuelve la parte de arriba a su sitio.',
+
+  // ---------- Skewb ----------
+  'skewb.method': 'Método para principiantes: la cara amarilla, los centros, las esquinas',
+  'skewb.intro.title': 'Las piezas del Skewb',
+  'skewb.intro.text': `El Skewb parece un cubo, pero gira alrededor de sus esquinas: cada giro mueve la mitad del puzle, cortada en diagonal. Elige una clase de pieza abajo para verla moverse.
+
+- Esquinas (8): tres colores cada una.
+- Centros (6): el cuadrado del medio de cada cara, de un color. También se mueven, a diferencia del 3x3.
+
+Colores: blanco arriba, amarillo abajo, verde al frente, rojo a la derecha. El plan: primero la cara amarilla (su centro y sus cuatro esquinas), luego los otros cinco centros y luego las esquinas de arriba.`,
+  'skewb.intro.corners': 'Esquinas',
+  'skewb.intro.centres': 'Centros',
+  'skewb.notation.title': 'Cómo se escriben los movimientos',
+  'skewb.notation.text': `Un giro se nombra por la esquina alrededor de la cual gira: \`UFR\` es la esquina de arriba-frente-derecha, \`DBL\` la de abajo-atrás-izquierda, y así con todas. El giro mueve la mitad del puzle que rodea esa esquina un tercio de vuelta, en sentido horario mirando la esquina de frente. Un ' gira en el otro sentido.
+
+Otras guías dan a cuatro de las esquinas una sola letra (R, U, L, B); aquí cada esquina conserva su nombre completo, así que un movimiento siempre dice exactamente qué esquina sujetar.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.skewb.UFR': '`UFR`: la mitad alrededor de la esquina de arriba-frente-derecha, en sentido horario vista desde esa esquina. Las tres caras de la esquina pasan de una a otra.',
+  'move.skewb.UFRi': "`UFR'`: la misma mitad en el otro sentido. `UFR` y luego `UFR'` dejan el puzle como estaba.",
+  'move.skewb.UBL': '`UBL`: la mitad alrededor de la esquina de arriba-atrás-izquierda.',
+  'move.skewb.DFR': '`DFR`: la mitad alrededor de la esquina de abajo-frente-derecha; mueve parte de la cara amarilla.',
+
+  'skewb.layer.title': '1. La cara amarilla',
+  'skewb.layer.text': `Objetivo: la cara amarilla completa (su centro y sus cuatro esquinas), y los colores laterales de cada esquina iguales a los centros de al lado.
+
+Empieza con el centro amarillo abajo. Una esquina amarilla va entre los dos centros de sus otros colores. La mayoría de las esquinas entran con uno o dos giros: lleva la esquina encima de su sitio y luego bájala con un giro. Vigila las otras esquinas amarillas: un giro que levante una de ellas hay que deshacerlo.
+
+Los casos muestran la última esquina (rojo-amarillo-verde, abajo delante a la derecha).`,
+  'skewb.layer.left': 'Arriba, delante a la izquierda',
+  'skewb.layer.left.text': "La esquina está arriba-frente-izquierda con el amarillo hacia la izquierda: `UFR'` la baja a su sitio.",
+  'skewb.layer.back': 'Arriba, atrás a la derecha',
+  'skewb.layer.back.text': 'La esquina está arriba-atrás-derecha con el amarillo hacia atrás: `UFR` la baja.',
+  'skewb.layer.twisted': 'En su sitio, girada',
+  'skewb.layer.twisted.text': "La esquina está en su sitio con el amarillo al frente: `UFL UFR UFL' UFR'` la orienta bien.",
+  'skewb.layer.up': 'Arriba, amarillo arriba',
+  'skewb.layer.up.text': "La esquina está arriba-atrás-derecha con el amarillo arriba: `UFR' UFL UFR' UFL'`.",
+
+  'skewb.centres.title': '2. Los centros',
+  'skewb.centres.text': `Objetivo: los seis centros en su sitio, con la cara amarilla todavía completa.
+
+Mantén el amarillo abajo. Los cuatro centros laterales y el de arriba pueden estar mezclados; las esquinas no importan en este paso. La herramienta es el sledgehammer \`UFR' UFL UFR UFL'\` y su espejo: dos de ellos desde dos lados hacen un ciclo de tres centros y dejan la cara amarilla como estaba.
+
+Busca tres centros que giren en ciclo (cada uno en el sitio del siguiente) y usa un caso. Si hay dos parejas intercambiadas, usa el último caso.`,
+  'skewb.centres.right': 'Arriba, frente y atrás',
+  'skewb.centres.right.text': "El azul está arriba, el blanco al frente y el verde atrás: `UBR UBL' UBR' UBL UFL UFR' UFL' UFR`.",
+  'skewb.centres.left': 'En el otro sentido',
+  'skewb.centres.left.text': "El azul al frente, el blanco atrás y el verde arriba: `UFR' UFL UFR UFL' UBL' UBR UBL UBR'`.",
+  'skewb.centres.pairs': 'Dos parejas intercambiadas',
+  'skewb.centres.pairs.text': "Frente y atrás intercambiados, izquierda y derecha intercambiadas: `(UBL UBR UFL' UFR')x2 UFL UFR UBR UFL UBR' UFL' UBR' UFR'`.",
+
+  'skewb.corners.title': '3. Las esquinas de arriba',
+  'skewb.corners.text': `Objetivo: el puzle resuelto.
+
+Ahora solo quedan las cuatro esquinas de arriba. Con la cara amarilla y los centros en su sitio, siempre están en su sitio; solo pueden estar giradas (sin el blanco arriba). El sledgehammer hecho dos veces, \`(UFR' UFL UFR UFL')x2\`, gira las cuatro esquinas de arriba y nada más.
+
+Mira hacia dónde apuntan las pegatinas blancas de las esquinas de arriba y elige el caso. Si el tuyo no aparece, haz el primer caso una vez y vuelve a mirar.`,
+  'skewb.corners.four': 'Cuatro giradas',
+  'skewb.corners.four.text': "Ninguna esquina de arriba muestra el blanco arriba, como en la imagen: `(UFR' UFL UFR UFL')x2`.",
+  'skewb.corners.other': 'Cuatro giradas, en el otro sentido',
+  'skewb.corners.other.text': "Las cuatro están giradas en el otro sentido: `(UFL UFR' UFL' UFR)x2`.",
+  'skewb.corners.two': 'Dos giradas',
+  'skewb.corners.two.text': "Solo dos esquinas opuestas (delante a la derecha y atrás a la izquierda) están giradas: dos sledgehammers dobles, `(UFR' UFL UFR UFL')x2 (UBR' UFR UBR UFR')x2`.",
+
+  // ---------- Skewb Diamond ----------
+  'diamond.method': 'Método para principiantes: tres esquinas, las otras tres y luego los triángulos libres',
+  'diamond.intro.title': 'Las piezas del Skewb Diamond',
+  'diamond.intro.text': `El Skewb Diamond es un octaedro: ocho caras triangulares, cada una de su color. Gira como un Skewb: la mitad del puzle gira un tercio de vuelta alrededor del centro de una cara.
+
+Este método solo gira cuatro caras: naranja (arriba, frente, izquierda), roja (arriba, atrás, derecha), verde (abajo, frente, derecha) y amarilla (abajo, atrás, izquierda). Ninguna pareja de ellas comparte una arista.
+
+- Esquinas (6): las puntas, de cuatro colores cada una. Deben ir a su sitio y quedar del derecho.
+- Triángulos fijos (4): los centros de las cuatro caras que giras. Solo giran sobre sí mismos, así que nunca se van: muestran adónde va cada color.
+- Triángulos libres (4): los centros de las otras cuatro caras (blanca, morada, azul y rosa). Viajan de cara en cara.
+
+El plan: las esquinas de arriba, de la izquierda y de atrás; luego las de delante, de la derecha y de abajo; luego los cuatro triángulos libres.`,
+  'diamond.intro.corners': 'Esquinas',
+  'diamond.intro.fixed': 'Triángulos fijos',
+  'diamond.intro.free': 'Triángulos libres',
+  'diamond.notation.title': 'Cómo se escriben los movimientos',
+  'diamond.notation.text': `Un giro se nombra por la cara alrededor de la cual gira: \`UBR\` es la cara roja de arriba-atrás-derecha, \`DFR\` la cara verde de abajo-frente-derecha. La mitad del puzle que rodea esa cara gira un tercio de vuelta, en sentido horario mirando la cara de frente. Un ' gira en el otro sentido.
+
+Esta lección solo gira cuatro caras: \`UFL\` (naranja), \`UBR\` (roja), \`DFR\` (verde) y \`DBL\` (amarilla). Pulsa cada movimiento de abajo para verlo.`,
+  'move.diamond.UBR': '`UBR`: la mitad alrededor de la cara roja (arriba, atrás, derecha), en sentido horario vista desde esa cara.',
+  'move.diamond.UBRi': "`UBR'`: la misma mitad en el otro sentido.",
+  'move.diamond.UFL': '`UFL`: la mitad alrededor de la cara naranja (arriba, frente, izquierda).',
+  'move.diamond.DFR': '`DFR`: la mitad alrededor de la cara verde (abajo, frente, derecha).',
+  'move.diamond.DBL': '`DBL`: la mitad alrededor de la cara amarilla (abajo, atrás, izquierda).',
+
+  'diamond.top.title': '1. Las esquinas de arriba, de la izquierda y de atrás',
+  'diamond.top.text': `Objetivo: las tres esquinas alrededor de la cara morada (las puntas de arriba, de la izquierda y de atrás) en su sitio y del derecho. Una esquina está bien cuando cada uno de sus cuatro colores queda en la cara de ese color; los triángulos fijos muestran adónde va cada color.
+
+Llena un sitio cada vez. Sujeta el puzle de modo que el sitio que llenas sea la punta de arriba: girar todo el puzle alrededor de la cara verde lleva allí la punta de la izquierda o la de atrás. Busca la esquina entre las de delante, derecha y abajo, y llévala a la punta de abajo con \`DFR\`. Tres movimientos la suben; cuáles, depende de cómo esté: \`UBR' DFR' UBR\` o \`UFL DFR UFL'\`. Si llega del revés, \`UBR' DBL DFR' UBR UFL'\` le da la vuelta en su sitio. Si la esquina que necesitas está en un sitio de arriba equivocado, sube antes allí cualquier esquina de abajo para sacarla.
+
+Las esquinas de delante, derecha y abajo y los triángulos libres pueden mezclarse: vienen después.`,
+  'diamond.top.right': 'Rojo sobre amarillo',
+  'diamond.top.right.text': "La esquina está en la punta de abajo, con su pegatina roja (el color de la cara derecha) en la cara amarilla: `UBR' DFR' UBR`.",
+  'diamond.top.left': 'Rojo sobre verde',
+  'diamond.top.left.text': "Mismo sitio, con su pegatina roja en la cara verde: `UFL DFR UFL'`.",
+  'diamond.top.turn': 'En la punta derecha',
+  'diamond.top.turn.text': "La esquina está en la punta derecha: `DFR` la lleva a la punta de abajo, luego `UBR' DFR' UBR`.",
+  'diamond.top.flip': 'Del revés',
+  'diamond.top.flip.text': "La esquina está en la punta de arriba, pero del revés: `UBR' DBL DFR' UBR UFL'`.",
+
+  'diamond.bottom.title': '2. Las esquinas de delante, de la derecha y de abajo',
+  'diamond.bottom.text': `Objetivo: las seis esquinas en su sitio y del derecho.
+
+Las tres esquinas que quedan están todas alrededor de la cara verde, así que \`DFR\` las mueve sin tocar las demás. Gírala hasta que estén en su sitio. Entonces ninguna o dos están del revés, nunca una. \`DFR UFL' DBL UBR DBL' UFL\` da la vuelta a la esquina de delante y a la de la derecha y conserva las demás esquinas: sujeta el puzle de modo que las dos que hay que girar estén delante y a la derecha (gíralo alrededor de la cara verde).`,
+  'diamond.bottom.turn': 'Un giro',
+  'diamond.bottom.turn.text': 'Las tres esquinas giran en ciclo: `DFR`.',
+  'diamond.bottom.back': 'En el otro sentido',
+  'diamond.bottom.back.text': "Giran en el otro sentido: `DFR'`.",
+  'diamond.bottom.twist': 'Dos del revés',
+  'diamond.bottom.twist.text': "Todas en su sitio, la esquina de delante y la de la derecha del revés: `DFR UFL' DBL UBR DBL' UFL`.",
+
+  'diamond.centres.title': '3. Los triángulos libres',
+  'diamond.centres.text': `Objetivo: el puzle resuelto.
+
+Solo quedan los cuatro triángulos libres (blanco, morado, azul y rosa); las secuencias de abajo no mueven nada más. Si uno ya está en su cara, sujeta el puzle de modo que quede arriba-atrás-izquierda (enfrente de la cara verde, girando siempre las mismas cuatro caras). \`(UFL UBR' UFL' UBR')x2\` hace girar los otros tres en un sentido, \`(UBR UFL UBR UFL')x2\` en el otro.
+
+Si ninguno está en su cara, están intercambiados en dos parejas: sujeta el puzle de modo que los triángulos de arriba-atrás-izquierda y arriba-frente-derecha formen una pareja y usa \`UBR DFR UBR DFR UBR DBL' UFL' DBL' UFL' DBL'\`.`,
+  'diamond.centres.anti': 'Tres giran',
+  'diamond.centres.anti.text': "El morado está bien; el blanco, el azul y el rosa giran: `(UFL UBR' UFL' UBR')x2`.",
+  'diamond.centres.clock': 'En el otro sentido',
+  'diamond.centres.clock.text': "El morado está bien; los otros tres giran en el otro sentido: `(UBR UFL UBR UFL')x2`.",
+  'diamond.centres.swap': 'Dos parejas',
+  'diamond.centres.swap.text': "Ninguno está bien: el morado y el blanco están intercambiados, y también el azul y el rosa: `UBR DFR UBR DFR UBR DBL' UFL' DBL' UFL' DBL'`.",
+
+  // ---------- Dino ----------
+  'dino.method': 'Método para principiantes: tres aristas alrededor de una esquina, las seis de al lado, las tres últimas',
+  'dino.intro.title': 'Las piezas del Dino Cube',
+  'dino.intro.text': `El Dino Cube solo tiene aristas: doce piezas de dos colores cada una. Un giro hace girar una esquina y las tres aristas que la rodean un tercio de vuelta. Los colores son como en un 3x3: blanco arriba, amarillo abajo, verde delante, rojo a la derecha.
+
+Como no hay centros, son las aristas las que deciden adónde va cada color. Una arista nunca puede estar volteada en su propio sitio: si parece volteada, está en un sitio equivocado.
+
+El plan: las tres aristas alrededor de la esquina de abajo-atrás-izquierda, las seis aristas de al lado y luego las tres últimas alrededor de la esquina de arriba-frente-derecha.`,
+  'dino.intro.first': 'Las tres primeras',
+  'dino.intro.middle': 'Las seis del medio',
+  'dino.intro.last': 'Las tres últimas',
+  'dino.notation.title': 'Cómo se escriben los movimientos',
+  'dino.notation.text': `Un giro se nombra por su esquina: \`UFR\` arriba-frente-derecha, \`DFR\` abajo-frente-derecha. Hace girar las tres aristas alrededor de esa esquina un tercio de vuelta, en sentido horario mirando la esquina. Un ' gira en el otro sentido.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.dino.UFR': '`UFR`: las tres aristas alrededor de la esquina de arriba-frente-derecha giran en ciclo, en sentido horario vistas desde la esquina.',
+  'move.dino.UFRi': "`UFR'`: las mismas tres aristas en el otro sentido.",
+  'move.dino.UFL': '`UFL`: las tres aristas alrededor de la esquina de arriba-frente-izquierda.',
+  'move.dino.UBL': '`UBL`: las tres aristas alrededor de la esquina de arriba-atrás-izquierda.',
+  'move.dino.DFR': '`DFR`: las tres aristas alrededor de la esquina de abajo-frente-derecha.',
+
+  'dino.first.title': '1. Tres aristas alrededor de una esquina',
+  'dino.first.text': `Objetivo: las tres aristas alrededor de la esquina de abajo-atrás-izquierda: amarillo-azul (abajo atrás), amarillo-naranja (abajo izquierda) y azul-naranja (atrás izquierda).
+
+Se colocan a ojo, una a una, con giros de esquinas que no tocan las ya colocadas. Comprueba que el amarillo, el azul y el naranja van alrededor de esa esquina en el mismo orden que en un cubo resuelto; en el orden de espejo, las últimas aristas no encajarán.
+
+Los casos muestran la última de las tres, la azul-naranja.`,
+  'dino.first.back': 'Arriba detrás',
+  'dino.first.back.text': "La azul-naranja está arriba detrás, con el azul hacia arriba: `UBL'`.",
+  'dino.first.left': 'Arriba a la izquierda',
+  'dino.first.left.text': 'Está arriba a la izquierda, con el naranja hacia arriba: `UBL`.',
+  'dino.first.far': 'Delante a la izquierda',
+  'dino.first.far.text': 'Está delante a la izquierda, con el naranja a la izquierda: `UFL` la sube, luego `UBL`.',
+
+  'dino.middle.title': '2. Las seis de al lado',
+  'dino.middle.text': `Objetivo: las seis aristas que tocan a las tres primeras: abajo delante, abajo derecha, delante izquierda, arriba izquierda, arriba atrás y atrás derecha.
+
+Cada una entra con tres giros, y las tres primeras aristas no se mueven nunca. Gira una esquina del sitio que llenas para que la arista equivocada que hay allí pase junto a una esquina libre; gira la esquina libre hasta que la arista correcta quede en ese sitio compartido; deshaz el giro de la primera esquina. Hacia el final, la esquina libre es la de arriba-frente-derecha (sus tres aristas aún no están resueltas):
+- arriba izquierda: \`UFL\`, luego \`UFR\` o \`UFR'\`, luego \`UFL'\`;
+- abajo delante: \`DFR\`, luego \`UFR\` o \`UFR'\`, luego \`DFR'\`.
+Mientras quedan más sitios libres, una arista suele entrar con un solo giro.
+
+Los casos muestran la última de las seis.`,
+  'dino.middle.side': 'Desde delante a la derecha',
+  'dino.middle.side.text': "La naranja-blanco (arriba izquierda) está delante a la derecha, con el naranja hacia ti: `UFL UFR UFL'`.",
+  'dino.middle.top': 'Desde arriba a la derecha',
+  'dino.middle.top.text': "La naranja-blanco está arriba a la derecha, con el blanco hacia arriba: `UFL UFR' UFL'`.",
+  'dino.middle.down': 'Abajo delante',
+  'dino.middle.down.text': "La amarillo-verde (abajo delante) está arriba delante, con el amarillo hacia arriba: `DFR UFR' DFR'`.",
+
+  'dino.last.title': '3. Las tres últimas',
+  'dino.last.text': `Objetivo: el puzle resuelto.
+
+Solo quedan las tres aristas alrededor de la esquina de arriba-frente-derecha. Con todas las demás en su sitio, o están bien o están a un giro de esa esquina: \`UFR\` o \`UFR'\`. Si no encajan, las tres primeras aristas se pusieron en orden de espejo (mira el paso 1).`,
+  'dino.last.clock': 'En un sentido',
+  'dino.last.clock.text': 'Las tres giran en ciclo: `UFR`.',
+  'dino.last.anti': 'En el otro sentido',
+  'dino.last.anti.text': "Giran en el otro sentido: `UFR'`.",
+
+  // ---------- 2x2x3 ----------
+  'tower.method': 'Método para principiantes: la capa amarilla, el medio, la capa blanca',
+  'tower.intro.title': 'Las piezas del 2x2x3',
+  'tower.intro.text': `El 2x2x3 es un 2x2 con una capa del medio añadida. Arriba y abajo giran de cuarto en cuarto de vuelta; los cuatro lados solo media vuelta, o el puzle cambiaría de forma.
+
+- Esquinas de abajo (4) con amarillo, esquinas de arriba (4) con blanco.
+- Piezas del medio (4): dos colores cada una, entre las esquinas de arriba y las de abajo.
+
+Como los lados solo giran media vuelta, el blanco o el amarillo de una esquina siempre mira hacia arriba o hacia abajo. El plan: la capa amarilla, luego el medio y luego las esquinas blancas.`,
+  'tower.intro.bottom': 'Capa amarilla',
+  'tower.intro.middle': 'Medio',
+  'tower.intro.top': 'Capa blanca',
+  'tower.notation.title': 'Cómo se escriben los movimientos',
+  'tower.notation.text': `Como en un 3x3: \`U\` gira la capa de arriba un cuarto de vuelta en sentido horario visto desde arriba, \`D\` la de abajo (en sentido horario vista desde abajo), ' en el otro sentido. Los lados solo giran media vuelta: \`R2\`, \`L2\`, \`F2\`, \`B2\` (media vuelta de la mitad derecha, y así con las demás).
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.tower.U': '`U`: la capa de arriba un cuarto de vuelta, en sentido horario vista desde arriba.',
+  'move.tower.Ui': "`U'`: la capa de arriba en el otro sentido.",
+  'move.tower.D': '`D`: la capa de abajo un cuarto de vuelta, en sentido horario vista desde abajo.',
+  'move.tower.R2': '`R2`: toda la mitad derecha (arriba, medio y abajo) media vuelta: las esquinas de arriba a la derecha bajan y las de abajo suben.',
+  'move.tower.F2': '`F2`: la mitad frontal media vuelta.',
+
+  'tower.bottom.title': '1. La capa amarilla',
+  'tower.bottom.text': `Objetivo: las cuatro esquinas amarillas abajo, cada una entre los colores correctos.
+
+Coloca las primeras esquinas de forma intuitiva con medias vueltas. Para la última, llévala con \`U\` a la capa de arriba justo encima de su sitio y usa el caso: baja sin mover las otras esquinas amarillas.
+
+Los casos muestran la última esquina, rojo-amarillo-verde (delante a la derecha, abajo).`,
+  'tower.bottom.above': 'Justo encima',
+  'tower.bottom.above.text': "La esquina está justo encima de su sitio, con el amarillo arriba: `R2 U R2 U' R2`.",
+  'tower.bottom.back': 'Atrás',
+  'tower.bottom.back.text': "Está arriba, atrás a la derecha: `U` la lleva encima de su sitio y luego `R2 U R2 U' R2`.",
+
+  'tower.middle.title': '2. El medio',
+  'tower.middle.text': `Objetivo: las cuatro piezas del medio en su sitio, con la capa amarilla todavía completa.
+
+Una pieza del medio va entre los dos lados de sus colores. Dos algoritmos cortos conservan la capa amarilla: uno intercambia las dos piezas del medio de la derecha y el otro hace un ciclo de tres. Pueden mezclar la capa de arriba; eso viene después.`,
+  'tower.middle.swap': 'Dos intercambiadas',
+  'tower.middle.swap.text': 'Las dos piezas del lado derecho están intercambiadas: `R2 U2 R2 U2 R2 U2`.',
+  'tower.middle.cycle': 'Tres en ciclo',
+  'tower.middle.cycle.text': "Las piezas de delante a la derecha, atrás a la derecha y delante a la izquierda giran en ciclo: `R2 D' U F2 D U'`.",
+
+  'tower.top.title': '3. La capa blanca',
+  'tower.top.text': `Objetivo: el puzle resuelto.
+
+Gira \`U\` hasta que al menos una esquina blanca esté en su sitio. Si entonces encajan las cuatro, has terminado; si no, tres giran en ciclo. Sujeta el puzle de forma que la bien colocada quede donde la muestra la imagen y usa el caso.`,
+  'tower.top.turn': 'Capa de arriba girada',
+  'tower.top.turn.text': 'Las esquinas blancas están en orden pero la capa de arriba está desplazada un cuarto de vuelta: `U`.',
+  'tower.top.right': 'Bien colocada atrás a la derecha',
+  'tower.top.right.text': "Solo la esquina de atrás a la derecha está bien colocada; las demás giran en ciclo: `F2 U F2 R2 D R2 D' R2 U R2`.",
+  'tower.top.left': 'Bien colocada delante a la izquierda',
+  'tower.top.left.text': "Solo la esquina de delante a la izquierda está bien colocada: `R2 U' F2 D R2 D' R2 U F2 R2`.",
+
+  // ---------- Floppy ----------
+  'floppy.method': 'Método para principiantes: la fila de atrás pieza a pieza, la arista derecha y luego el frente',
+  'floppy.intro.title': 'Las piezas del Floppy Cube',
+  'floppy.intro.text': `El Floppy Cube es una sola capa de un 3x3: blanco arriba, amarillo abajo. Cada fila lateral solo gira media vuelta, lo que le da la vuelta.
+
+- Esquinas (4): pasan de un sitio a otro.
+- Aristas (4): cada una se queda en su lado; un giro solo la voltea (blanco arriba o abajo).
+- La pieza del medio nunca se mueve.
+
+El plan: la esquina de atrás a la izquierda, las aristas de atrás y de la izquierda, la esquina de atrás a la derecha, la arista derecha y por último la fila del frente.`,
+  'floppy.intro.corners': 'Esquinas',
+  'floppy.intro.edges': 'Aristas',
+  'floppy.notation.title': 'Cómo se escriben los movimientos',
+  'floppy.notation.text': `\`R2\` da la vuelta a la fila derecha, \`L2\` a la izquierda, \`F2\` a la del frente y \`B2\` a la de atrás. Cada uno es media vuelta; no hay otros giros.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.floppy.R2': '`R2`: la fila derecha media vuelta. Sus dos esquinas se intercambian y se dan la vuelta, y su arista se voltea.',
+  'move.floppy.L2': '`L2`: la fila izquierda media vuelta.',
+  'move.floppy.F2': '`F2`: la fila del frente media vuelta.',
+  'move.floppy.B2': '`B2`: la fila de atrás media vuelta.',
+
+  'floppy.corner.title': '1. La esquina de atrás a la izquierda',
+  'floppy.corner.text': `Objetivo: la esquina naranja-azul atrás a la izquierda.
+
+Aún no hay nada resuelto, así que vale cualquier giro: media vuelta de una fila intercambia sus dos esquinas. Cuando la esquina está atrás a la izquierda siempre muestra el blanco arriba, y sus lados naranja y azul coinciden con las aristas de la izquierda y de atrás.`,
+  'floppy.corner.left': 'Delante a la izquierda',
+  'floppy.corner.left.text': 'La esquina está delante a la izquierda, con el amarillo arriba: `L2`.',
+  'floppy.corner.back': 'Atrás a la derecha',
+  'floppy.corner.back.text': 'Está atrás a la derecha: `B2`.',
+  'floppy.corner.across': 'Delante a la derecha',
+  'floppy.corner.across.text': 'Está delante a la derecha: `F2` la lleva delante a la izquierda, luego `L2`.',
+
+  'floppy.edges.title': '2. Las aristas de atrás y de la izquierda',
+  'floppy.edges.text': `Objetivo: las aristas de atrás y de la izquierda con el blanco arriba, y la esquina de atrás a la izquierda aún en su sitio.
+
+Una arista nunca deja su lado; solo puede estar al revés (amarillo arriba). Una sola media vuelta la voltearía pero también movería la esquina, así que usa tres: \`L2 B2 L2\` voltea la arista de atrás, \`B2 L2 B2\` la de la izquierda. La esquina de atrás a la izquierda vuelve cada vez; la derecha y el frente pueden mezclarse, vienen después.`,
+  'floppy.edges.back': 'Arista de atrás',
+  'floppy.edges.back.text': 'La arista de atrás muestra el amarillo: `L2 B2 L2`.',
+  'floppy.edges.left': 'Arista izquierda',
+  'floppy.edges.left.text': 'La arista de la izquierda muestra el amarillo: `B2 L2 B2`.',
+  'floppy.edges.both': 'Las dos',
+  'floppy.edges.both.text': 'Las dos muestran el amarillo: una tras otra, `L2 B2 L2 B2 L2 B2`.',
+
+  'floppy.corner2.title': '3. La esquina de atrás a la derecha',
+  'floppy.corner2.text': `Objetivo: también la esquina rojo-azul atrás a la derecha.
+
+Ahora está delante a la derecha o delante a la izquierda. Desde delante a la derecha, \`R2\` la mete; desde delante a la izquierda, \`F2\` la lleva antes delante a la derecha, así que \`F2 R2\`. Ninguno toca la esquina de atrás a la izquierda ni las aristas de atrás y de la izquierda.`,
+  'floppy.corner2.front': 'Delante a la derecha',
+  'floppy.corner2.front.text': 'La esquina está delante a la derecha, con el amarillo arriba: `R2`.',
+  'floppy.corner2.left': 'Delante a la izquierda',
+  'floppy.corner2.left.text': 'Está delante a la izquierda, con el blanco arriba: `F2 R2`.',
+
+  'floppy.right.title': '4. La arista derecha',
+  'floppy.right.text': `Objetivo: también la arista derecha con el blanco arriba.
+
+Si muestra el amarillo, \`R2 F2 R2 F2 R2\` la voltea y conserva toda la fila de atrás. Solo cambia la fila del frente.`,
+  'floppy.right.flip': 'Arista derecha volteada',
+  'floppy.right.flip.text': 'La arista derecha muestra el amarillo: `R2 F2 R2 F2 R2`.',
+
+  'floppy.front.title': '5. La fila del frente',
+  'floppy.front.text': `Objetivo: el puzle resuelto.
+
+Solo queda la fila del frente: su arista y sus dos esquinas. Quedan bien juntas: o ya lo están, o \`F2\` arregla las tres a la vez (la arista se voltea y las dos esquinas se intercambian a su sitio).`,
+  'floppy.front.flip': 'Fila del frente',
+  'floppy.front.flip.text': 'La arista del frente muestra el amarillo y las esquinas del frente están intercambiadas: `F2`.',
+
+  // ---------- FTO ----------
+  'fto.method': 'Método para principiantes: esquinas, aristas y luego centros con conmutadores',
+  'fto.intro.title': 'Las piezas del FTO',
+  'fto.intro.text': `El FTO (Face-Turning Octahedron, octaedro de caras giratorias) tiene ocho caras triangulares; cada cara gira un tercio de vuelta.
+
+- Esquinas (6): las puntas, de cuatro colores cada una.
+- Aristas (12): dos colores, entre dos caras.
+- Centros (24): pequeños triángulos de un color, tres en cada cara.
+
+El plan: colocar bien las esquinas con simples giros de cara, luego hacer ciclos de aristas de tres en tres y luego de centros de tres en tres. Cada ciclo deja todo lo demás intacto, así que lo hecho se queda hecho.`,
+  'fto.intro.corners': 'Esquinas',
+  'fto.intro.edges': 'Aristas',
+  'fto.intro.centres': 'Centros',
+  'fto.notation.title': 'Cómo se escriben los movimientos',
+  'fto.notation.text': `Sujeta el FTO con la cara blanca arriba y la roja al frente. \`U\` es la cara de arriba, \`F\` la del frente, \`BR\` y \`BL\` las caras superiores de atrás a la derecha y atrás a la izquierda; \`R\`, \`L\` y \`B\` son las caras inferiores de la derecha, la izquierda y atrás, y \`D\` la de abajo. Una letra gira esa cara un tercio de vuelta en sentido horario mirándola de frente; ' en el otro sentido.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.fto.U': '`U`: la cara de arriba un tercio de vuelta, en sentido horario vista desde arriba.',
+  'move.fto.Ui': "`U'`: la cara de arriba en el otro sentido.",
+  'move.fto.F': '`F`: la cara del frente, en sentido horario tal como la ves.',
+  'move.fto.R': '`R`: la cara inferior derecha.',
+  'move.fto.BR': '`BR`: la cara superior de atrás a la derecha.',
+
+  'fto.corners.title': '1. Las esquinas',
+  'fto.corners.text': `Objetivo: las seis esquinas en su sitio y bien orientadas. Las aristas y los centros aún no importan.
+
+Un giro de cara mueve en ciclo las tres esquinas de esa cara, así que la mayoría de las esquinas llegan a su sitio con uno o dos giros: lleva una esquina junto a su sitio y métela con un giro. Una esquina en su sitio pero girada se arregla junto con otra.`,
+  'fto.corners.turn': 'Arriba girada',
+  'fto.corners.turn.text': 'Las tres esquinas de arriba giran en ciclo: `U`.',
+  'fto.corners.cycle': 'Tres esquinas',
+  'fto.corners.cycle.text': "Dos esquinas de arriba y una de abajo giran en ciclo: `U F' U'`.",
+  'fto.corners.twist': 'Dos giradas',
+  'fto.corners.twist.text': "Dos esquinas de arriba están en su sitio pero giradas: `R U R' F' U'`.",
+
+  'fto.edges.title': '2. Las aristas',
+  'fto.edges.text': `Objetivo: las esquinas y las doce aristas en su sitio.
+
+\`F U F U' F' U'\` mueve tres aristas en ciclo y deja cada esquina donde estaba. Úsalo una y otra vez: coloca una arista cada vez. Para llegar a aristas de otras zonas, gira una cara para que las aristas queden donde actúa el algoritmo, hazlo y devuelve la cara.`,
+  'fto.edges.right': 'Tres aristas',
+  'fto.edges.right.text': "Tres aristas cerca del frente y arriba giran en ciclo: `F U F U' F' U'`.",
+  'fto.edges.left': 'En el otro sentido',
+  'fto.edges.left.text': "Las mismas tres aristas en el otro sentido: `U F U F' U' F'`.",
+
+  'fto.centres.title': '3. Los centros',
+  'fto.centres.text': `Objetivo: el puzle resuelto.
+
+Los centros se mueven con un conmutador: primero una serie corta de movimientos lleva un centro adonde otro giro de cara puede recogerlo, luego ese giro, luego se deshace la serie y luego se deshace el giro. Todas las esquinas y aristas vuelven a su sitio; solo tres centros cambian de lugar.
+
+\`U F R F' U' L U F R' F' U' L'\` está construido así: (\`U F R F' U'\`) \`L\` (\`U F R' F' U'\`) \`L'\`.`,
+  'fto.centres.right': 'Tres centros',
+  'fto.centres.right.text': "Tres centros giran en ciclo: `U F R F' U' L U F R' F' U' L'`.",
+  'fto.centres.left': 'En el otro sentido',
+  'fto.centres.left.text': "Los mismos tres centros en el otro sentido: `L U F R F' U' L' U F R' F' U'`.",
+
+  // ---------- Megaminx ----------
+  'megaminx.method': 'Método para principiantes: capa por capa, como un 3x3',
+  'megaminx.intro.title': 'Las piezas del Megaminx',
+  'megaminx.intro.text': `El Megaminx es un dodecaedro: doce caras de cinco lados, cada una de un color. Se resuelve como un 3x3, capa por capa, solo que con más piezas.
+
+- Centros (12): nunca cambian de sitio; indican el color de cada cara.
+- Aristas (30): dos colores.
+- Esquinas (20): tres colores.
+
+Empezamos con la cara gris abajo y subimos hasta la cara blanca de arriba: la estrella gris, las esquinas grises, las capas intermedias y luego la cara blanca en cuatro pasos que quizá ya conozcas del 3x3.`,
+  'megaminx.intro.centres': 'Centros',
+  'megaminx.intro.edges': 'Aristas',
+  'megaminx.intro.corners': 'Esquinas',
+  'megaminx.notation.title': 'Cómo se escriben los movimientos',
+  'megaminx.notation.text': `Sujétalo con el blanco arriba y el verde al frente. \`U\` es la cara de arriba, \`F\` la del frente; \`R\` (roja) y \`L\` (morada) son las caras superiores a los lados del frente, \`BR\` y \`BL\` las caras superiores de atrás. Debajo de ellas, \`DR\` (naranja) y \`DL\` (celeste) quedan bajo las esquinas inferiores del frente; \`D\` es la de abajo.
+
+- Una letra gira la cara un quinto de vuelta, en sentido horario mirándola de frente.
+- ' la gira en el otro sentido; 2 la gira dos quintos: \`U2\`, y \`U2'\` dos quintos en el otro sentido.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.megaminx.U': '`U`: la cara de arriba un quinto de vuelta, en sentido horario vista desde arriba.',
+  'move.megaminx.Ui': "`U'`: la cara de arriba un quinto en el otro sentido.",
+  'move.megaminx.U2': '`U2`: la cara de arriba dos quintos de vuelta.',
+  'move.megaminx.R': '`R`: la cara roja, arriba a la derecha del frente, en sentido horario mirándola de frente.',
+  'move.megaminx.F': '`F`: la cara del frente.',
+  'move.megaminx.DR': '`DR`: la cara naranja, debajo y a la derecha del frente.',
+
+  'megaminx.star.title': '1. La estrella gris',
+  'megaminx.star.text': `Objetivo: las cinco aristas grises alrededor del centro gris de abajo, cada una con su otro color igual al centro de al lado. Vista desde abajo es una estrella.
+
+Busca una arista gris; su otro color indica a qué cara pertenece. Llévala a esa cara y gira la cara para bajar la arista, con el gris hacia abajo. Los casos muestran la arista gris-naranja.`,
+  'megaminx.star.side': 'En la cara naranja',
+  'megaminx.star.side.text': "La arista está en la cara naranja, arriba a la izquierda junto al frente, con el naranja aún en la cara naranja: `DR2'` la baja.",
+  'megaminx.star.between': 'Entre el frente y la derecha',
+  'megaminx.star.between.text': "Está entre el frente y la cara roja, con el gris hacia el frente: `F` la lleva a la cara naranja y luego `DR2'`.",
+  'megaminx.star.top': 'Arriba',
+  'megaminx.star.top.text': "Está arriba al frente, con el naranja arriba: `F2` la baja a la cara naranja y luego `DR2'`.",
+
+  'megaminx.corners.title': '2. Las esquinas grises',
+  'megaminx.corners.text': `Objetivo: toda la cara gris y, a su alrededor, una fila del color correcto en cada cara inferior.
+
+Una esquina gris va entre las caras de sus otros dos colores. Llévala a la esquina justo encima de su sitio (aquí la esquina más baja de la cara del frente) y usa el caso según hacia dónde mire su gris. Son los algoritmos de esquinas del 3x3, con las caras inferiores como lados.`,
+  'megaminx.corners.right': 'Gris a la derecha',
+  'megaminx.corners.right.text': "La esquina está justo encima de su sitio con el gris hacia la cara naranja de la derecha: `DR F DR'`.",
+  'megaminx.corners.left': 'Gris a la izquierda',
+  'megaminx.corners.left.text': "El gris mira hacia la cara celeste de la izquierda: `DL' F' DL`.",
+  'megaminx.corners.front': 'Gris al frente',
+  'megaminx.corners.front.text': "El gris mira hacia ti: `DR F2 DR' F' DR F DR'`.",
+  'megaminx.corners.twisted': 'En su sitio, girada',
+  'megaminx.corners.twisted.text': "En su sitio pero girada: `DR F2 DR' F2' DR F DR'`.",
+
+  'megaminx.layers.title': '3. Las capas hasta arriba',
+  'megaminx.layers.text': `Objetivo: todo menos la cara blanca.
+
+Sube cara a cara como en las dos primeras capas de un 3x3: para cada hueco, primero su esquina y luego su arista. Una esquina entra desde arriba con tres movimientos; una arista entre dos caras, con los algoritmos de la capa del medio del 3x3. Los casos muestran el último hueco bajo la cara blanca (delante a la derecha): la esquina verde-rojo-naranja y la arista verde-rojo. Para cualquier otro hueco, sujeta el puzle con ese hueco al frente.`,
+  'megaminx.layers.cornerRight': 'Esquina, desde la derecha',
+  'megaminx.layers.cornerRight.text': "La esquina está arriba, encima de su hueco, con el color de su cara inferior (naranja) hacia la derecha: `R U R'`.",
+  'megaminx.layers.cornerFront': 'Esquina, desde el frente',
+  'megaminx.layers.cornerFront.text': "Arriba, encima de su hueco, con el naranja hacia el frente: `F' U' F`.",
+  'megaminx.layers.edgeRight': 'Arista a la derecha',
+  'megaminx.layers.edgeRight.text': "La arista verde-rojo está arriba, con el verde igual al frente y el rojo indicando que va a la derecha: `U R U' R' U' F' U F`.",
+  'megaminx.layers.edgeLeft': 'Arista a la izquierda',
+  'megaminx.layers.edgeLeft.text': "Para el hueco de la izquierda (verde-morado): `U' L' U L U F U' F'`.",
+
+  'megaminx.eo.title': '4. Las aristas blancas hacia arriba',
+  'megaminx.eo.text': `Objetivo: arriba, las cinco aristas blancas muestran el blanco hacia arriba (una estrella blanca), en cualquier orden.
+
+Están mal orientadas de dos en dos. Busca las dos mal orientadas y sujétalas como en el caso: una al lado de la otra o separadas. Si hay cuatro mal orientadas, haz un caso y vuelve a mirar.`,
+  'megaminx.eo.next': 'Dos juntas',
+  'megaminx.eo.next.text': "Las aristas del frente y de la derecha no muestran blanco arriba: `F U R U' R' F'`.",
+  'megaminx.eo.apart': 'Dos separadas',
+  'megaminx.eo.apart.text': "La arista del frente y la de atrás a la derecha están mal orientadas: `F R U R' U' F'`.",
+
+  'megaminx.ep.title': '5. Las aristas blancas en su sitio',
+  'megaminx.ep.text': `Objetivo: la estrella blanca con cada arista igual a la cara de debajo.
+
+Gira \`U\` hasta que encajen dos aristas vecinas. Sujétalas a la derecha y atrás a la derecha; las otras tres giran en ciclo en un sentido o en el otro.`,
+  'megaminx.ep.right': 'Tres en ciclo',
+  'megaminx.ep.right.text': "La arista del frente muestra el color de la cara izquierda (morado): `R U R' U R U2' R' U`.",
+  'megaminx.ep.left': 'En el otro sentido',
+  'megaminx.ep.left.text': "La arista del frente muestra el color de atrás a la izquierda (amarillo): `U' R U2 R' U' R U' R'`.",
+
+  'megaminx.cp.title': '6. Las esquinas blancas en su sitio',
+  'megaminx.cp.text': `Objetivo: cada esquina de arriba en su sitio, entre las tres caras correctas (aún puede estar girada).
+
+Busca esquinas que ya estén en su sitio. Sujeta dos bien colocadas delante a la derecha y las otras tres giran en ciclo; elige el caso según el sentido en que giran.`,
+  'megaminx.cp.right': 'Bien colocadas al frente',
+  'megaminx.cp.right.text': "Las dos esquinas de delante a la derecha están en su sitio; las de la izquierda y de atrás giran en ciclo: `L' U2 R U2' L U2 R' U2'`.",
+  'megaminx.cp.left': 'Bien colocadas a la izquierda',
+  'megaminx.cp.left.text': "Las dos esquinas de la izquierda están en su sitio; la de la derecha y la de atrás a la derecha giran en ciclo: `R U2' L' U2 R' U2' L U2`.",
+
+  'megaminx.co.title': '7. Orientar las esquinas blancas',
+  'megaminx.co.text': `Objetivo: el puzle resuelto.
+
+Como en un 3x3: sujeta una esquina girada delante a la derecha y repite \`R' DR' R DR\` hasta que su blanco quede arriba. Mientras lo haces el puzle parece mezclado; no te preocupes. Luego gira solo \`U\` para traer la siguiente esquina girada delante a la derecha, y repite. Al final gira \`U\` para devolver la capa de arriba a su sitio.`,
+  'megaminx.co.two': 'Dos giradas',
+  'megaminx.co.two.text': "La esquina de delante a la derecha y la que está detrás de ella: `(R' DR' R DR)x2 U (R' DR' R DR)x4 U'`.",
+  'megaminx.co.three': 'Tres giradas',
+  'megaminx.co.three.text': "Tres esquinas seguidas, cada una dos veces: `(R' DR' R DR)x2 U (R' DR' R DR)x2 U (R' DR' R DR)x2 U2'`.",
+
+  // ---------- Kilominx ----------
+  'kilominx.method': 'Método para principiantes: esquinas capa por capa, como un 2x2',
+  'kilominx.intro.title': 'Las piezas del Kilominx',
+  'kilominx.intro.text': `El Kilominx es un Megaminx con solo esquinas: veinte piezas de tres colores. No hay centros, así que son las propias esquinas las que indican adónde va cada color.
+
+Empezamos con la cara gris abajo, llenamos las capas de encima y luego colocamos y orientamos las esquinas blancas, como en un 2x2 o un Megaminx.`,
+  'kilominx.intro.first': 'Cara gris',
+  'kilominx.intro.lower': 'Capas inferiores',
+  'kilominx.intro.top': 'Cara blanca',
+  'kilominx.notation.title': 'Cómo se escriben los movimientos',
+  'kilominx.notation.text': `Las mismas letras que en un Megaminx: \`U\` la de arriba, \`F\` la del frente, \`R\` y \`L\` las caras superiores a los lados del frente, \`DR\` y \`DL\` debajo de ellas, \`D\` la de abajo. Una letra gira la cara un quinto de vuelta en sentido horario; ' en el otro sentido; 2, dos quintos.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.kilominx.U': '`U`: la cara de arriba un quinto de vuelta, en sentido horario vista desde arriba.',
+  'move.kilominx.Ui': "`U'`: la cara de arriba en el otro sentido.",
+  'move.kilominx.U2': '`U2`: dos quintos de vuelta.',
+  'move.kilominx.R': '`R`: la cara roja.',
+  'move.kilominx.DR': '`DR`: la cara naranja, debajo de la parte derecha del frente.',
+  'kilominx.first.title': '1. La cara gris',
+  'kilominx.first.text': `Objetivo: las cinco esquinas grises abajo, con sus colores laterales coincidiendo.
+
+Coloca la primera esquina gris en cualquier sitio; esa esquina determina el sitio de cada color. Luego lleva cada esquina siguiente a la esquina justo encima de su sitio y usa un caso según hacia dónde mire su gris.`,
+  'kilominx.layers.title': '2. Las capas hasta arriba',
+  'kilominx.layers.text': `Objetivo: todas las esquinas menos las blancas.
+
+Llena las capas una a una, cada esquina desde arriba, como en un 2x2. Los casos muestran la última esquina bajo la cara blanca, verde-rojo-naranja (delante a la derecha).`,
+  'kilominx.cp.title': '3. Las esquinas blancas en su sitio',
+  'kilominx.cp.text': `Objetivo: cada esquina blanca en su sitio (aún puede estar girada).
+
+Busca dos esquinas vecinas que ya estén en su sitio, sujétalas delante a la derecha y haz un ciclo con las otras tres.`,
+  'kilominx.co.title': '4. Orientar las esquinas blancas',
+  'kilominx.co.text': `Objetivo: el puzle resuelto.
+
+Sujeta una esquina girada delante a la derecha y repite \`R' DR' R DR\` hasta que el blanco quede arriba; gira solo \`U\` para traer la siguiente a ese sitio. Al final gira \`U\` para devolver la capa de arriba a su sitio.`,
+
+  // ---------- Square-1 ----------
+  'square1.method': 'Método para principiantes: primero la forma de cubo, luego colores, esquinas, aristas y paridad',
+  'square1.intro.title': 'Las piezas del Square-1',
+  'square1.intro.text': `El Square-1 tiene una capa de arriba, una de abajo y un medio delgado. Sus capas están cortadas en cuñas, así que al girarlo cambia de forma.
+
+- Esquinas (8): cuñas anchas (60°).
+- Aristas (8): cuñas estrechas (30°).
+- El medio: dos mitades.
+
+El plan: primero recuperar la forma de cubo (la forma importa antes que cualquier color), luego las piezas blancas arriba y las amarillas abajo, luego las esquinas, las aristas y un último arreglo (la paridad) si quedan dos aristas.`,
+  'square1.intro.corners': 'Esquinas',
+  'square1.intro.edges': 'Aristas',
+  'square1.intro.middle': 'Medio',
+  'square1.notation.title': 'Cómo se escriben los movimientos',
+  'square1.notation.text': `\`(1,0)\` gira la capa de arriba un paso de 30° (el ancho de una arista estrecha), en sentido horario visto desde arriba. \`(0,1)\` gira la de abajo un paso, en sentido horario visto desde abajo. El signo menos gira en el otro sentido, y las dos pueden girar a la vez: \`(3,0)\` es un cuarto de vuelta de la capa de arriba.
+
+\`/\` da la vuelta a la mitad derecha del puzle (180°). Solo funciona si ninguna pieza queda atravesando el corte, así que a menudo antes hay que girar las capas.
+
+Pulsa cada movimiento de abajo para verlo.`,
+  'move.square1.u1': '`(1,0)`: la capa de arriba un paso (30°), en sentido horario vista desde arriba.',
+  'move.square1.d1': '`(0,1)`: la capa de abajo un paso, en sentido horario vista desde abajo.',
+  'move.square1.u3': '`(3,0)`: la capa de arriba un cuarto de vuelta (tres pasos).',
+  'move.square1.slash': '`/`: la mitad derecha da la vuelta; las piezas de arriba y de abajo de la derecha cambian de capa.',
+  'move.square1.ud': '`(-1,0)`: la capa de arriba un paso en el otro sentido.',
+
+  'square1.known.title': '1. A una forma conocida',
+  'square1.known.text': `Objetivo: una forma desde la que conoces el camino al cubo. Los colores aún no importan, solo la forma.
+
+Nombra cada capa por sus esquinas (piezas anchas) y aristas (piezas estrechas):
+- Seis esquinas: la estrella. La otra capa tiene entonces dos esquinas y ocho aristas.
+- Cuatro esquinas: cuadrado (esquina, arista, esquina, arista … todo alrededor), cometa, barril (dos pares de esquinas), concha (cuatro esquinas juntas), escudo, seta, puño y pata.
+- Cinco esquinas: sus dos aristas juntas (emparejadas) o separadas (perpendiculares, paralelas).
+
+Hay dos formas conocidas: la estrella en la capa de abajo (paso siguiente), o las dos capas iguales como cuadrado, cometa, barril o concha (el paso de después). Si tienes una, sigue.
+
+Si no, junta esquinas abajo. \`/\` intercambia las mitades derechas de las dos capas. Una mitad mide seis pasos: tres esquinas, o dos esquinas y dos aristas, o una esquina y cuatro aristas, o seis aristas. Gira la capa de arriba para que su mitad derecha tenga más esquinas que la mitad derecha de abajo, y luego \`/\`: abajo gana esquinas. Repite hasta tener seis esquinas abajo. Los casos muestran tres comienzos típicos.`,
+  'square1.known.three': 'Tres esquinas juntas arriba',
+  'square1.known.three.text': 'Cinco esquinas abajo (sus dos aristas juntas) y tres esquinas juntas arriba. Gira arriba para que las tres esquinas llenen su mitad derecha, y abajo para que sus dos aristas queden en su mitad derecha, y luego slash: `(-4,0) /`. La estrella está abajo.',
+  'square1.known.four': 'Cuatro y cuatro',
+  'square1.known.four.text': 'Un escudo arriba y un puño abajo. El primer `/` solo los reordena, de modo que tres esquinas de arriba quedan juntas (una pata). Luego, con esas tres en la mitad derecha de arriba y solo una esquina en la mitad derecha de abajo, el segundo `/` las manda abajo: `(4,-2) / (-4,-2) /`.',
+  'square1.known.starUp': 'La estrella arriba',
+  'square1.known.starUp.text': 'Las seis esquinas están arriba. `/` baja tres de ellas, las dos capas dan media vuelta y `/` trae las otras tres: `/ (6,6) /`. (Con el puzle de verdad también puedes simplemente darle la vuelta.)',
+
+  'square1.star.title': '2. De la estrella al cubo',
+  'square1.star.text': `Objetivo: la forma de cubo: las dos capas cuadradas y el medio un rectángulo.
+
+Abajo está la estrella; arriba hay dos esquinas y ocho aristas. Cuenta las aristas por el camino más corto entre las dos esquinas de arriba: 0, 1, 2, 3 o 4. Cada número tiene su secuencia. Gira arriba para que sus esquinas queden como en el 3D, abajo para que \`/\` sea posible, y hazla. Si el medio acaba doblado, el último caso del paso siguiente lo endereza.`,
+  'square1.star.e0': 'Esquinas juntas',
+  'square1.star.e0.text': 'No hay ninguna arista entre las dos esquinas de arriba. Están juntas delante, una a cada lado del corte: `/ (2,4) / (1,2) / (3,3) /`.',
+  'square1.star.e1': 'Una arista en medio',
+  'square1.star.e1.text': 'Una arista entre ellas. Las dos esquinas en la mitad derecha, la arista entre ellas a la derecha: `/ (-2,2) / (3,4) / (-4,3) / (5,4) / (-6,3) /`.',
+  'square1.star.e2': 'Dos aristas en medio',
+  'square1.star.e2.text': 'Dos aristas entre ellas, detrás; el corte pasa entre esas dos aristas: `/ (4,2) / (1,-4) / (3,0) /`.',
+  'square1.star.e3': 'Tres aristas en medio',
+  'square1.star.e3.text': 'Tres aristas entre ellas, de la derecha hacia atrás; la segunda esquina queda justo pasado el corte: `/ (4,0) / (-5,-4) / (-2,3) / (5,4) / (-6,3) /`.',
+  'square1.star.e4': 'Cuatro y cuatro',
+  'square1.star.e4.text': 'Cuatro aristas a cada lado: las dos esquinas una frente a otra, a la derecha y a la izquierda: `/ (-2,-2) / (0,1) / (-3,-3) /`.',
+
+  'square1.twins.title': '3. De capas gemelas al cubo',
+  'square1.twins.text': `Objetivo: la forma de cubo, como en el paso anterior.
+
+Cuando las dos capas tienen la misma forma, un \`/\` en el sitio justo acerca las dos una forma al cuadrado: las conchas se vuelven barriles, los barriles cometas, las cometas cuadrados. Gira las dos capas para que el corte las cruce igual (como en el 3D) y luego \`/\`. Si las dos capas son cuadradas pero el medio está doblado, el último caso lo endereza.`,
+  'square1.twins.kite': 'Dos cometas',
+  'square1.twins.kite.text': 'Las dos capas son cometas. Alinéalas y slash: `(1,0) /`.',
+  'square1.twins.barrel': 'Dos barriles',
+  'square1.twins.barrel.text': '`/` hace dos cometas, `(-3,-3)` las alinea, `/` hace dos cuadrados: `/ (-3,-3) /`.',
+  'square1.twins.scallop': 'Dos conchas',
+  'square1.twins.scallop.text': 'Conchas, barriles, cometas, cuadrados: un `/` para cada paso: `/ (-2,-1) / (-3,-3) /`.',
+  'square1.twins.middle': 'Medio doblado',
+  'square1.twins.middle.text': 'Arriba y abajo son cuadradas pero el medio no: `/ (6,0) / (6,0) /`.',
+
+  'square1.split.title': '4.Blanco arriba, amarillo abajo',
+  'square1.split.text': `Objetivo: las ocho piezas blancas en la capa de arriba y todas las amarillas en la de abajo, sin perder la forma de cubo.
+
+Gira las capas para que la mitad derecha contenga las piezas blancas que están abajo y las amarillas que están arriba, con la misma forma; entonces \`/\` las intercambia. Los casos muestran dos de estos intercambios.`,
+  'square1.split.corner': 'Una esquina y una arista',
+  'square1.split.corner.text': 'Una esquina blanca y una arista blanca están abajo: `/ (0,-3) / (0,-1)`.',
+  'square1.split.edges': 'Dos aristas',
+  'square1.split.edges.text': 'Dos aristas blancas están abajo y dos amarillas arriba: `/ (1,1) / (0,-1)`.',
+
+  'square1.corners.title': '5.Las esquinas',
+  'square1.corners.text': `Objetivo: todas las esquinas en su sitio en las dos capas (las aristas aún pueden estar mal).
+
+Gira una capa hasta que al menos una esquina encaje. Entonces tres esquinas de esa capa giran en ciclo con un algoritmo; hay una versión para abajo y otra para arriba. También mueve algunas aristas de esa capa; esas vienen después.`,
+  'square1.corners.down': 'Esquinas de abajo',
+  'square1.corners.down.text': 'Tres esquinas de abajo giran en ciclo (la de delante a la izquierda está bien): `/ (3,-3) / (0,3) / (-3,0) / (3,0) / (-3,0) /`.',
+  'square1.corners.up': 'Esquinas de arriba',
+  'square1.corners.up.text': 'Tres esquinas de arriba giran en ciclo (la de atrás a la izquierda está bien): `/ (-3,3) / (3,0) / (0,-3) / (0,3) / (0,-3) /`.',
+
+  'square1.edges.title': '6.Las aristas',
+  'square1.edges.text': `Objetivo: el puzle resuelto.
+
+Con las esquinas hechas, las aristas se intercambian de dos en dos: este algoritmo intercambia las aristas del frente y de la derecha de arriba y las mismas dos de abajo. Úsalo, girando las capas antes y después, hasta que encajen todas las aristas. Si solo quedan intercambiadas dos aristas de una capa, eso es la paridad: el paso siguiente.`,
+  'square1.edges.swap': 'Dos parejas',
+  'square1.edges.swap.text': 'Arriba, la arista del frente y la de la derecha intercambiadas, y lo mismo abajo: `(0,-2) / (0,3) / (-1,-1) / (1,-2) / (0,2)`.',
+
+  'square1.parity.title': '7.Paridad',
+  'square1.parity.text': `Objetivo: el puzle resuelto.
+
+A veces solo están intercambiadas dos aristas de una capa. Ningún algoritmo corto hace solo eso: es la paridad del Square-1. Sujeta las dos aristas al frente y atrás de la capa de arriba y haz despacio el algoritmo largo de abajo; al final todo lo demás vuelve a su sitio.`,
+  'square1.parity.two': 'Dos aristas intercambiadas',
+  'square1.parity.two.text': 'Las aristas de arriba al frente y de arriba atrás están intercambiadas: `/ (-3,-3) / (-1,0) / (2,2) / (-2,0) / (-2,-2) / (1,0) / (3,3) / (2,0) / (-3,-3) / (-3,0) / (1,1) / (3,0) / (-1,-1) / (4,3)`.',
+};

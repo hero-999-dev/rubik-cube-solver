@@ -14,6 +14,8 @@ import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
 import { LANGS, getLang, setLang, t, maybe, translatePage, missingIn } from './i18n.js';
+import { createTimer } from './timer.js';
+import { createLearn } from './learn.js';
 
 const rcs = window.rcs;
 const $ = (id) => document.getElementById(id);
@@ -49,6 +51,8 @@ let lastNote = '';
 let testing = false; // the self-test is running: the user's own keys and clicks are left out
 let shown = ['net', 'both'].includes(localStorage.getItem('view')) ? localStorage.getItem('view') : '3d'; // what the stage shows
 let picked = null; // mirror cube laid flat: the facelet clicked first, whose piece is the chosen one
+let timer = null; // the speedcubing timer (timer.js); while it is open the stage shows its scrambled puzzle
+let learn = null; // the lessons (learn.js); while one is open the stage shows the lesson's puzzle
 
 // ---------- the cube laid flat ----------
 
@@ -122,11 +126,14 @@ net.onPick = (i) => {
 
 // ---------- cube ----------
 
+// A puzzle of the kind named, solved.
+const freshPuzzle = (name) => (TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10)));
+
 // made: a cube kept by undo, put back as it is (and not kept again).
 function setPuzzle(name, made) {
   if (cube && !made) remember();
   puzzle = name;
-  cube = made || (TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10)));
+  cube = made || freshPuzzle(name);
   queue = Promise.resolve();
   picked = null;
   view.setCube(cube);
@@ -143,6 +150,8 @@ function setPuzzle(name, made) {
   $('layer').replaceChildren(...Array.from({ length: half }, (_, i) => new Option(String(i + 1), String(i + 1))));
   $('wide').checked = false;
   layerHelp();
+  if (timer) timer.puzzleChanged();
+  if (learn) learn.puzzleChanged();
 }
 
 // The line under Katman / geniş: what the turn keys do now, with R as the example.
@@ -216,7 +225,10 @@ function turn(text, ms = pace() * 0.6) {
   const target = cube;
   queue = queue.then(() => {
     if (cube !== target) return undefined;
-    return view.animate(target.twisty ? target.parse(text) : parseMove(text, target.n), ms);
+    const move = target.twisty ? target.parse(text) : parseMove(text, target.n);
+    // The timer's puzzle is on the stage: the turn is made on the cube alone, seen when the timer closes.
+    if (view.cube !== target) { if (!target.allowed || target.allowed(move)) target.applyParsed(move); return undefined; }
+    return view.animate(move, ms);
   }).catch((err) => console.error(err));
   return queue;
 }
@@ -1443,8 +1455,9 @@ for (const name of PUZZLES) {
   $('puzzles').appendChild(b);
 }
 
-// On a phone the puzzles are one box with the name of the one chosen (style.css): tapped, it opens
-// the same buttons as a list, and a puzzle picked there, a tap beside it or Escape closes it again.
+// The puzzles are one box at the top left with the name of the one chosen (style.css), on the desktop
+// and on a phone alike: pressed, it opens the same buttons as a grid, and a puzzle picked there, a
+// press beside it, Escape or Tab out of it closes it again. The arrow keys move through the grid.
 function namePick() {
   $('puzzle-name').textContent = maybe(PUZZLE_LABEL[puzzle] || puzzle);
 }
@@ -1462,7 +1475,23 @@ $('puzzles').addEventListener('click', (e) => {
   $('puzzle-pick').focus();
 });
 $('puzzles').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $('bar').classList.contains('open')) { puzzleMenu(false); $('puzzle-pick').focus(); }
+  if (!$('bar').classList.contains('open')) return;
+  if (e.key === 'Escape') { puzzleMenu(false); $('puzzle-pick').focus(); return; }
+  const items = [...$('puzzles').children], i = items.indexOf(document.activeElement);
+  const cols = getComputedStyle($('puzzles')).gridTemplateColumns.split(' ').length || 1;
+  const go = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+  let to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : go != null && i >= 0 ? i + go : null;
+  if (to == null) return;
+  e.preventDefault();
+  to = Math.max(0, Math.min(items.length - 1, to));
+  items[to].focus();
+});
+$('puzzles').addEventListener('focusout', (e) => {
+  if (e.relatedTarget && !e.relatedTarget.closest('#puzzle-pick, #puzzles')) puzzleMenu(false);
+});
+$('puzzle-pick').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' && !$('bar').classList.contains('open')) { e.preventDefault(); puzzleMenu(true); }
+  if (e.key === 'Escape' && $('bar').classList.contains('open')) puzzleMenu(false);
 });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#puzzle-pick, #puzzles')) puzzleMenu(false); });
 
@@ -1492,14 +1521,14 @@ function namePalette() {
 }
 namePalette();
 view.onStickerClick = (ci, si) => {
-  if (!paint || cube.kind !== 'nxn') return;
+  if (!paint || cube.kind !== 'nxn' || view.cube !== cube) return;
   closeSolution();
   if (cube.cubies[ci].stickers[si].color !== paint) remember();
   cube.cubies[ci].stickers[si].color = paint;
   view.sync();
 };
 // A layer pulled round with the mouse is a turn like any other: the shown solution no longer fits.
-view.canTurn = () => !playing;
+view.canTurn = () => !playing && view.cube === cube;
 view.beforeDragTurn = () => remember();
 view.onDragTurn = () => closeSolution();
 for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'wheel'])
@@ -1563,6 +1592,34 @@ window.addEventListener('drop', (e) => {
   addFiles([...(e.dataTransfer?.files || [])]);
 });
 for (const b of $('views').children) b.addEventListener('click', () => setView(b.dataset.view));
+// ---------- update notice (desktop only; main asks GitHub, the web build has no onUpdate) ----------
+let updateNow = null; // the state main sent last: null, or { phase, version, how, got, total, code, detail }
+function showUpdate() {
+  const u = updateNow;
+  $('update').hidden = !u;
+  if (!u) return;
+  const why = {
+    network: t('indirme yarıda kaldı'),
+    verify: t('indirilen dosya doğrulanamadı'),
+    write: t('program klasörüne yazılamadı'),
+    start: t('yeni sürüm başlatılamadı'),
+  };
+  $('update').classList.toggle('error', u.phase === 'error');
+  $('update-text').textContent = u.phase === 'download' ? t('Güncelleme indiriliyor: {v} · %{p}', { v: u.version, p: Math.floor((100 * u.got) / (u.total || 1)) })
+    : u.phase === 'restart' ? t('Yeni sürüm başlatılıyor…')
+      : u.phase === 'error' ? t('Güncellenemedi ({why}). Bu sürüm olduğu gibi çalışmaya devam ediyor.', { why: why[u.code] || u.detail || u.code })
+        : t('Güncelleme var: {v}', { v: u.version });
+  $('update-text').title = u.phase === 'error' && u.detail ? u.detail : '';
+  $('update-bar').hidden = u.phase !== 'download';
+  if (u.phase === 'download') $('update-bar').value = u.total ? u.got / u.total : 0;
+  $('update-go').closest('.update-row').hidden = u.phase === 'download' || u.phase === 'restart';
+  $('update-go').textContent = t(u.phase === 'error' ? 'Tekrar dene' : 'Güncelle');
+  $('update-go').title = u.how === 'page' ? t('İndirme sayfası tarayıcıda açılır') : t('Yeni sürüm indirilir, bu dosyanın yerine geçer ve yeniden başlar');
+}
+if (window.rcs && rcs.onUpdate) rcs.onUpdate((state) => { updateNow = state; showUpdate(); });
+$('update-go').addEventListener('click', () => rcs.updateGo());
+$('update-later').addEventListener('click', () => rcs.updateLater());
+
 $('new-chat').addEventListener('click', async () => {
   if (busy) return;
   await rcs.newChat();
@@ -1571,7 +1628,7 @@ $('new-chat').addEventListener('click', async () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.closest?.('input, textarea, select, dialog')) return;
+  if (timer.on || learn.on || e.target.closest?.('input, textarea, select, dialog')) return;
   // Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z put back.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
     e.preventDefault();
@@ -1787,10 +1844,68 @@ function relabel() {
     renderSolution();
   }
   renderTray();
+  showUpdate();
+  timer.relabel();
+  learn.relabel();
   if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
   if (settings) showChoice(settings);
   else $('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
 }
+
+// ---------- the speedcubing timer ----------
+// Its button stands beside the puzzle box. While it is open the stage shows the timer's scrambled
+// puzzle, not the solver's, which is put back as it was (with the camera where it stood) on closing.
+let solverCamera = null;
+// Another puzzle on the stage (the timer's or a lesson's), or the solver's own again (null).
+function showOnStage(shown) {
+  if (shown) {
+    if (!solverCamera || solverCamera.cube !== cube) solverCamera = { cube, at: view.camera.position.clone(), up: view.camera.up.clone(), target: view.controls.target.clone() };
+    view.setCube(shown);
+    return;
+  }
+  view.setCube(cube);
+  if (solverCamera && solverCamera.cube === cube) {
+    view.camera.position.copy(solverCamera.at);
+    view.camera.up.copy(solverCamera.up);
+    view.controls.target.copy(solverCamera.target);
+    view.controls.update();
+  }
+  solverCamera = null;
+}
+const stageChanged = (on) => {
+  if (on) { playing = false; puzzleMenu(false); if (solution) renderSolution(); }
+};
+timer = createTimer({
+  puzzle: () => puzzle,
+  puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
+  scramble: () => {
+    const mixed = freshPuzzle(puzzle);
+    const moves = mixed.twisty ? mixed.scramble() : scramble(mixed.n);
+    for (const m of moves) mixed.applyParsed(mixed.twisty ? mixed.parse(m) : parseMove(m, mixed.n));
+    return { moves, cube: mixed };
+  },
+  show: showOnStage,
+  changed: stageChanged,
+});
+// The lessons: the same stage, the lesson's puzzle on it; the timer and a lesson are never open together.
+learn = createLearn({
+  puzzle: () => puzzle,
+  puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
+  view,
+  show: showOnStage,
+  changed: stageChanged,
+});
+// Turns still running finish on the solver's cube before the stage changes over.
+$('timer-pick').addEventListener('click', async () => {
+  if (!timer.on) { playing = false; await queue; await view.dragDone; }
+  learn.close();
+  timer.toggle();
+});
+$('learn-pick').addEventListener('click', async () => {
+  if (!learn.on) { playing = false; await queue; await view.dragDone; }
+  timer.close();
+  learn.toggle();
+});
 
 $('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
 const ready = rcs.getSettings().then(showChoice);
@@ -1958,17 +2073,20 @@ window.selftest = async (options = {}) => {
   report.mirrorPhotos = await mirrorSelfTest();
   report.colorPhotos = await colorSelfTest();
   if (options.photos) report.dropped = await droppedTest(options.photos);
+  report.timer = await timerSelfTest();
+  report.learn = await learnSelfTest();
 
   report.ok = Object.values(report.sizes).every((s) => s.cubies === s.groups && s.scrambled)
     && Object.values(report.solved).every((s) => s.found && s.solved)
     && Object.values(report.ways).every((w) => w.found && w.good)
-    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
+    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
   // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
   // the texts that were found without their words.
   for (const lang of Object.keys(LANGS).filter((code) => code !== 'tr')) {
     setLang(lang);
     relabel();
     for (const p of PUZZLES) setPuzzle(p);
+    learn.checkWords();
   }
   setLang('tr');
   relabel();
@@ -2020,6 +2138,13 @@ window.selftest = async (options = {}) => {
     { name: 'app-light', puzzle: '3x3', moves, theme: 'light' },
     { name: 'app-settings-light', puzzle: '3x3', moves, dialog: 'settings', theme: 'light' },
     { name: 'app-white', puzzle: '3x3', moves, theme: 'white' },
+    { name: 'app-puzzles', puzzle: '3x3', moves, puzzles: true },
+    { name: 'app-puzzles-light', puzzle: '3x3', moves, puzzles: true, theme: 'light' },
+    { name: 'app-puzzles-white', puzzle: '3x3', moves, puzzles: true, theme: 'white' },
+    { name: 'app-4x4-light', puzzle: '4x4', moves: "R U 2F' D2 2R B'", theme: 'light' },
+    { name: 'app-4x4-white', puzzle: '4x4', moves: "R U 2F' D2 2R B'", theme: 'white' },
+    { name: 'app-update', puzzle: '3x3', moves, update: '0.11.0' },
+    { name: 'app-update-light', puzzle: '3x3', moves, update: '0.11.0', theme: 'light' },
     { name: 'app-en', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'en' },
     { name: 'app-pl', puzzle: '3x3', moves, solve: 'layers', steps: 3, view: 'both', lang: 'pl' },
     { name: 'app-settings-en', puzzle: '3x3', moves, dialog: 'settings', lang: 'en' },
@@ -2032,7 +2157,49 @@ window.selftest = async (options = {}) => {
       { name: 'app-settings-' + lang, puzzle: '3x3', moves, dialog: 'settings', lang },
     ]),
     { name: 'app-offline-de', puzzle: '3x3', moves, offline: true, lang: 'de' },
+    { name: 'app-puzzles-de', puzzle: '4x4', moves: "R U 2F' D2 2R B'", puzzles: true, lang: 'de' },
     { name: 'app-fr-megaminx', puzzle: 'megaminx', moves: "R U F'", lang: 'fr' },
+    // The timer: empty, timing, asking whether the puzzle was solved, and with a list of times.
+    ...['dark', 'light'].flatMap((theme) => ['idle', 'run', 'ask', 'list'].map((state) => (
+      { name: 'app-timer-' + state + (theme === 'dark' ? '' : '-light'), puzzle: '3x3', moves: '', timer: state, theme }))),
+    { name: 'app-timer-list-white', puzzle: '3x3', moves: '', timer: 'list', theme: 'white' },
+    { name: 'app-timer-list-de', puzzle: '3x3', moves: '', timer: 'list', lang: 'de' },
+    { name: 'app-timer-ask-de', puzzle: '3x3', moves: '', timer: 'ask', lang: 'de' },
+    { name: 'app-timer-pl-pyraminx', puzzle: 'pyraminx', moves: '', timer: 'list', lang: 'pl' },
+    // The lessons: a step with its case half played, in each theme, another language, other puzzles.
+    { name: 'app-learn-cross', puzzle: '3x3', moves: '', learn: { step: 2, case: 3, made: 2 } },
+    { name: 'app-learn-cross-light', puzzle: '3x3', moves: '', learn: { step: 2, case: 3, made: 2 }, theme: 'light' },
+    { name: 'app-learn-middle-white', puzzle: '3x3', moves: '', learn: { step: 4, case: 0, made: 5 }, theme: 'white' },
+    { name: 'app-learn-notation', puzzle: '3x3', moves: '', learn: { step: 1, case: 1, made: 0 } },
+    { name: 'app-learn-ycross-de', puzzle: '3x3', moves: '', learn: { step: 5, case: 1, made: 4 }, lang: 'de' },
+    { name: 'app-learn-turned-fr', puzzle: '3x3', moves: '', learn: { step: 8, case: 0, made: 99 }, lang: 'fr', theme: 'light' },
+    { name: 'app-learn-2x2', puzzle: '2x2', moves: '', learn: { step: 2, case: 1, made: 3 } },
+    { name: 'app-learn-super-en', puzzle: 'super', moves: '', learn: { step: 9, case: 1, made: 8 }, lang: 'en' },
+    { name: 'app-learn-fisher', puzzle: 'fisher', moves: '', learn: { step: 0, case: 0, made: 0 } },
+    { name: 'app-learn-morphix', puzzle: 'morphix', moves: '', learn: { step: 3, case: 0, made: 1 }, theme: 'light' },
+    { name: 'app-learn-void-pl', puzzle: 'void', moves: '', learn: { step: 9, case: 0, made: 6 }, lang: 'pl' },
+    // Big cubes: the reduction method, each size its own lesson.
+    { name: 'app-learn-4x4-centre', puzzle: '4x4', moves: '', learn: { step: 2, case: 0, made: 1 } },
+    { name: 'app-learn-4x4-oll-light', puzzle: '4x4', moves: '', learn: { step: 9, case: 0, made: 6 }, theme: 'light' },
+    { name: 'app-learn-5x5-edges-en', puzzle: '5x5', moves: '', learn: { step: 6, case: 0, made: 1 }, lang: 'en', theme: 'white' },
+    { name: 'app-learn-7x7-flip-fr', puzzle: '7x7', moves: '', learn: { step: 7, case: 2, made: 4 }, lang: 'fr', theme: 'light' },
+    { name: 'app-learn-14x14-pll-de', puzzle: '14x14', moves: '', learn: { step: 10, case: 0, made: 4 }, lang: 'de' },
+    { name: 'app-learn-15x15-notation', puzzle: '15x15', moves: '', learn: { step: 1, case: 6, made: 0 } },
+    // Part 3: the twisty puzzles' lessons (g3-), desktop, dark and light, other languages.
+    { name: 'g3-learn-megaminx-layers', puzzle: 'megaminx', moves: '', learn: { step: 4, case: 2, made: 4 } },
+    { name: 'g3-learn-megaminx-co-light', puzzle: 'megaminx', moves: '', learn: { step: 8, case: 0, made: 9 }, theme: 'light' },
+    { name: 'g3-learn-pyraminx-last', puzzle: 'pyraminx', moves: '', learn: { step: 5, case: 0, made: 3 } },
+    { name: 'g3-learn-pyraminx-notation-en', puzzle: 'pyraminx', moves: '', learn: { step: 1, case: 2, made: 0 }, lang: 'en' },
+    { name: 'g3-learn-skewb-centres-light', puzzle: 'skewb', moves: '', learn: { step: 3, case: 0, made: 4 }, theme: 'light' },
+    { name: 'g3-learn-diamond-placed-de', puzzle: 'diamond', moves: '', learn: { step: 3, case: 0, made: 3 }, lang: 'de' },
+    { name: 'g3-learn-dino-top-white', puzzle: 'dino', moves: '', learn: { step: 4, case: 0, made: 2 }, theme: 'white' },
+    { name: 'g3-learn-tower-middle-fr', puzzle: 'tower', moves: '', learn: { step: 3, case: 1, made: 3 }, lang: 'fr', theme: 'light' },
+    { name: 'g3-learn-floppy-edges', puzzle: 'floppy', moves: '', learn: { step: 3, case: 0, made: 2 } },
+    { name: 'g3-learn-fto-centres-es', puzzle: 'fto', moves: '', learn: { step: 4, case: 0, made: 5 }, lang: 'es' },
+    { name: 'g3-learn-kilominx-intro-pt', puzzle: 'kilominx', moves: '', learn: { step: 0, case: 2, made: 0 }, lang: 'pt' },
+    { name: 'g3-learn-square1-shape', puzzle: 'square1', moves: '', learn: { step: 2, case: 1, made: 1 } },
+    { name: 'g3-learn-square1-parity-it-light', puzzle: 'square1', moves: '', learn: { step: 6, case: 0, made: 10 }, lang: 'it', theme: 'light' },
+    { name: 'g3-learn-skewb-layer-pl', puzzle: 'skewb', moves: '', learn: { step: 2, case: 2, made: 1 }, lang: 'pl' },
   ];
   return report;
 };
@@ -2318,6 +2485,223 @@ async function droppedTest(list) {
   return out;
 }
 
+// The timer, worked as a user would: opened beside the puzzle box, Space held until green and let go,
+// stopped with a key, «Çözüldü mü?» answered +2; a finger on a phone, kept at once; Escape keeping
+// nothing; inspection giving +2; a result changed in the list, one time deleted, then the puzzle's
+// times, asked first; another puzzle with times of its own; closed, the solver's cube is back. The
+// clock is the test's own, so the times are exact.
+async function timerSelfTest() {
+  const out = {};
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await wait(20); return ok(); };
+  const key = (type, k = ' ', code = 'Space') => document.body.dispatchEvent(new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true }));
+  setPuzzle('3x3');
+  for (const m of ['R', 'U']) turn(m, 0);
+  await queue;
+  const before = stateKey(), solverCube = cube;
+  let clock = 1000;
+  timer.now = () => clock;
+  timer.phone = false;
+  $('t-inspect').checked = false;
+  $('timer-pick').click();
+  out.opened = await until(() => timer.on) && !$('timer').hidden && view.cube === timer.shownCube() && view.cube !== cube
+    && timer.scramble().length > 10 && $('timer-pick').getAttribute('aria-pressed') === 'true';
+  timer.seed('3x3', []);
+  const firstScramble = timer.scramble();
+  // A letter does not turn the solver's cube, nor the timer's.
+  key('keydown', 'r', 'KeyR');
+  key('keyup', 'r', 'KeyR');
+  await queue;
+  out.noLeak = stateKey() === before;
+  key('keydown');
+  out.held = timer.state === 'hold';
+  await wait(380);
+  out.ready = timer.state === 'ready';
+  key('keyup');
+  out.running = timer.state === 'run';
+  clock += 12345;
+  out.shown = await until(() => $('t-time').textContent === '00:12.34');
+  key('keydown');
+  const early = $('t-ask').open;
+  key('keyup');
+  out.asked = !early && $('t-ask').open && timer.state === 'ask';
+  $('t-ask').querySelector('button[value="+2"]').click();
+  await until(() => !$('t-ask').open && timer.state === 'idle');
+  const first = timer.solves();
+  out.saved = first.length === 1 && first[0].t === 12345 && first[0].p === '+2' && $('t-list').children.length === 1 && $('t-list').textContent.includes('14.34+');
+  out.newScramble = timer.scramble() !== firstScramble;
+  // Escape drops a solve under way.
+  key('keydown');
+  await wait(380);
+  key('keyup');
+  clock += 5000;
+  key('keydown', 'Escape', 'Escape');
+  key('keyup', 'Escape', 'Escape');
+  out.escape = timer.state === 'idle' && timer.solves().length === 1 && !$('t-ask').open;
+  // A phone: a finger held on the time and lifted starts it, a tap anywhere stops it, kept as solved.
+  timer.phone = true;
+  const box = $('t-pad').getBoundingClientRect();
+  const finger = (el, type) => el.dispatchEvent(new PointerEvent(type, {
+    pointerId: 9, pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+    clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, cancelable: true,
+  }));
+  finger($('t-pad'), 'pointerdown');
+  await wait(380);
+  finger($('t-pad'), 'pointerup');
+  out.touchRun = timer.state === 'run';
+  clock += 9870;
+  finger(document.body, 'pointerdown');
+  finger(document.body, 'pointerup');
+  const phoneTime = timer.solves()[1];
+  out.phoneKept = !$('t-ask').open && timer.state === 'idle' && !!phoneTime && phoneTime.t === 9870 && phoneTime.p === '';
+  timer.phone = false;
+  // Inspection: a press and release starts it; started after 16 s, the solve has +2.
+  $('t-inspect').checked = true;
+  key('keydown');
+  key('keyup');
+  out.inspecting = timer.state === 'inspect';
+  clock += 16000;
+  key('keydown');
+  await wait(380);
+  key('keyup');
+  out.inspectRun = timer.state === 'run';
+  clock += 10000;
+  key('keydown');
+  key('keyup');
+  $('t-ask-yes').click();
+  await until(() => !$('t-ask').open);
+  out.inspectPlus2 = timer.solves().length === 3 && timer.solves()[2].p === '+2' && timer.solves()[2].t === 10000;
+  $('t-inspect').checked = false;
+  const st = timer.statsNow();
+  out.stats = st.count === 3 && st.best === 9870 && st.worst === 14345 && $('t-stats').textContent.includes('9.87');
+  // The list, newest on top: a result changed, then a time deleted.
+  const pick = $('t-list').querySelector('li[data-at="1"] select');
+  pick.value = 'DNF';
+  pick.dispatchEvent(new Event('change'));
+  out.penalty = timer.solves()[1].p === 'DNF' && JSON.parse(localStorage.getItem('timer-times')).puzzles['3x3'][1].p === 'DNF';
+  $('t-list').querySelector('li[data-at="0"] .del').click();
+  out.deleted = timer.solves().length === 2 && $('t-list').children.length === 2;
+  // All the puzzle's times: asked first, and Vazgeç keeps them.
+  $('t-clear').click();
+  out.confirm = $('t-confirm').open;
+  $('t-confirm-no').click();
+  await until(() => !$('t-confirm').open);
+  out.kept = timer.solves().length === 2;
+  $('t-clear').click();
+  $('t-confirm').querySelector('button[value="yes"]').click();
+  await until(() => !$('t-confirm').open);
+  out.cleared = timer.solves().length === 0 && !$('t-list').children.length && !$('t-empty').hidden;
+  // The solver's cube was left as it stood, behind the timer's.
+  out.solverKept = cube === solverCube && stateKey() === before;
+  // Each puzzle has its own times; the puzzle box works with the timer open.
+  timer.seed('2x2', [{ t: 3000, p: '', s: 'R', d: 1 }]);
+  setPuzzle('2x2');
+  out.perPuzzle = timer.on && timer.solves().length === 1 && view.cube === timer.shownCube() && view.cube.n === 2 && $('t-puzzle').textContent === '2x2';
+  $('t-clear-all').click();
+  $('t-confirm').querySelector('button[value="yes"]').click();
+  await until(() => !$('t-confirm').open);
+  out.clearedAll = !Object.keys(JSON.parse(localStorage.getItem('timer-times')).puzzles).length;
+  setPuzzle('3x3');
+  $('timer-pick').click();
+  out.closed = await until(() => !timer.on) && view.cube === cube && $('timer').hidden && !document.documentElement.dataset.mode;
+  timer.now = () => performance.now();
+  timer.phone = null;
+  return out;
+}
+
+window.selftestTimer = timerSelfTest;
+
+// The lessons, worked as a user would: opened beside the timer, İleri and the arrow key, a case played to
+// its end on the stage with its goal reached, a case chosen and one move made, the step kept when the
+// lesson is closed and opened again, the puzzle box switching lessons; then every case of every lesson
+// played on the stage, each reaching its step's goal; closed, the solver's cube is back.
+async function learnSelfTest() {
+  const out = {};
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (ok, tries = 100) => { for (let i = 0; i < tries && !ok(); i++) await wait(20); return ok(); };
+  setPuzzle('3x3');
+  for (const m of ['R', 'U']) turn(m, 0);
+  await queue;
+  const before = stateKey(), solverCube = cube;
+  localStorage.removeItem('lesson-steps');
+  learn.noAutoplay = true;
+  $('learn-pick').click();
+  out.opened = await until(() => learn.on) && !$('learn').hidden && view.cube !== solverCube && learn.state().step === 0
+    && $('learn-pick').getAttribute('aria-pressed') === 'true' && document.documentElement.dataset.mode === 'learn';
+  out.timerClosed = !timer.on;
+  $('l-next').click();
+  out.next = learn.state().step === 1 && $('l-count').textContent.includes('2') && $('l-cases').children.length === 8;
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+  out.arrow = learn.state().step === 2 && $('l-title').textContent.length > 3 && $('l-text').children.length > 1;
+  // A letter does not turn the solver's cube while a lesson is open.
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }));
+  await queue;
+  out.keysLeft = stateKey() === before;
+  // The case played: the move being made lit, then the step's goal reached.
+  const speed = $('l-speed').value;
+  $('l-speed').value = 900;
+  $('l-cases').children[3].click();
+  const playing = learn.play();
+  out.lit = await until(() => !!$('l-alg').querySelector('.mv.now'));
+  await playing;
+  out.played = learn.state().done === learn.state().moves && learn.state().goal && $('l-state').classList.contains('ok');
+  $('l-speed').value = speed;
+  // Another case, and a single move.
+  $('l-cases').children[1].click();
+  out.caseChosen = learn.state().case === 1 && learn.state().done === 0 && !learn.state().goal;
+  $('l-one').click();
+  out.oneMove = await until(() => learn.state().done === 1) && !learn.state().playing;
+  // Pieces that do not matter in the cross step are grey.
+  out.dimmed = !!view.focus && view.cube.cubies.some((p) => !view.focus(p)) && view.cube.cubies.some((p) => view.focus(p));
+  // The step is kept: closed and opened again, the lesson goes on where it was.
+  await learn.pose(4);
+  $('learn-pick').click();
+  out.closed = !learn.on && $('learn').hidden && view.cube === solverCube && stateKey() === before && !view.focus && !document.documentElement.dataset.mode;
+  $('learn-pick').click();
+  out.remembered = await until(() => learn.on) && learn.state().step === 4;
+  // The puzzle box switches lessons; each puzzle keeps its own step.
+  setPuzzle('2x2');
+  out.perPuzzle = learn.on && learn.state().puzzle === '2x2' && learn.state().step === 0 && view.cube.n === 2 && $('l-puzzle').textContent === '2x2';
+  // Every case of every lesson, played on the stage at once, reaches its step's goal.
+  const failed = [];
+  for (const name of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), '4x4', '5x5', '6x6', '7x7', '13x13', ...Object.keys(TWISTY)]) {
+    setPuzzle(name);
+    for (let i = 0; i < learn.state().steps; i++) {
+      await learn.pose(i);
+      for (let c = 0; c < learn.state().cases; c++) {
+        await learn.pose(i, c, 999);
+        const s = learn.state();
+        if (s.done !== s.moves || (s.goalName && !['turnsLayer', 'turnsPart'].includes(s.goalName) && !s.goal)) failed.push(name + ' ' + i + '/' + c);
+      }
+    }
+  }
+  out.allCases = !failed.length;
+  if (failed.length) console.error('lesson cases not reaching their goal: ' + failed.join(', '));
+  // Every puzzle of the box has its lesson now: the twisty ones too (a Megaminx: nine steps, its own notation).
+  setPuzzle('megaminx');
+  out.twisty = learn.on && $('l-none').hidden && !$('learn').classList.contains('none') && learn.state().puzzle === 'megaminx'
+    && learn.state().steps === 9 && /Megaminx/.test($('l-puzzle').textContent);
+  await learn.pose(1, 2, 0);
+  out.twistyNotation = $('l-cases').children[2].textContent === 'U2' && $('l-case-text').textContent.length > 10;
+  // A twisty case played on the stage reaches its goal (Square-1: cube shape from a mixed shape).
+  setPuzzle('square1');
+  await learn.pose(2, 0, 999);
+  out.square1 = learn.state().done === learn.state().moves && learn.state().goal;
+  // The timer opened closes the lesson.
+  setPuzzle('3x3');
+  $('timer-pick').click();
+  out.timerTakesOver = await until(() => timer.on) && !learn.on && $('learn').hidden;
+  $('timer-pick').click();
+  await until(() => !timer.on);
+  learn.noAutoplay = false;
+  localStorage.removeItem('lesson-steps');
+  return out;
+}
+
+// Times for the pictures of the timer's list: a dozen and more, a +2 and a DNF among them.
+const SHOT_TIMES = [13.52, 11.87, 15.03, 12.41, 10.96, 14.2, 12.05, 11.33, 16.78, 12.9, 11.02, 13.37, 10.44, 12.66]
+  .map((s, i) => ({ t: Math.round(s * 1000), p: i === 4 ? '+2' : i === 8 ? 'DNF' : '', s: "R U R' U' F2 D L2 B' U2 R", d: Date.UTC(2026, 11, 12, 10, i) }));
+
 window.selftestShot = async (step) => {
   if (step.keep) { await new Promise((r) => setTimeout(r, 400)); return true; }
   for (const open of document.querySelectorAll('dialog[open]')) open.close();
@@ -2343,11 +2727,31 @@ window.selftestShot = async (step) => {
   view.resetCamera(!!step.back);
   $('tip').hidden = !!step.canvasOnly;
   $('views').hidden = !!step.canvasOnly;
+  // The list of puzzles open, as a press on the puzzle box leaves it.
+  puzzleMenu(!!step.puzzles);
   if (step.dialog === 'settings') { fillLang(); fillSettings(); $('settings').showModal(); }
   if (step.dialog === 'guide') { $('guide-text').textContent = await rcs.getGuide(); $('guide').showModal(); }
+  // The update notice as main shows it when a newer release is out; the next shot takes it away.
+  if (step.update || shotUpdate) { updateNow = step.update ? { phase: 'offer', version: step.update, how: 'replace' } : null; showUpdate(); }
+  shotUpdate = !!step.update;
+  // The timer open, in one of its states, its clock standing still at 7.42 s.
+  if (step.timer) {
+    timer.open();
+    timer.seed(step.puzzle, step.timer === 'idle' ? [] : SHOT_TIMES);
+    timer.pose(step.timer === 'list' ? 'idle' : step.timer, 7420);
+  } else timer.close();
+  // A lesson open at a step, its case played up to a move, standing still there.
+  if (step.learn) {
+    learn.noAutoplay = true;
+    if (!learn.on) learn.open(); else learn.puzzleChanged();
+    await learn.pose(step.learn.step, step.learn.case, step.learn.made);
+  } else learn.close();
   await new Promise((r) => setTimeout(r, 400));
   return true;
 };
+let shotUpdate = false;
+// The update test (main --selftest-update) shoots the notice in both themes; nothing is saved.
+window.selftestTheme = (theme) => setTheme(theme);
 window.selftestMissing = () => Object.fromEntries(Object.keys(LANGS).filter((code) => code !== 'tr').map((code) => [code, [...(missingIn[code] || [])]]));
 
 // What the eye checks on another system's fonts: text cut off or spilling out, controls off the
@@ -2374,10 +2778,16 @@ window.selftestLayout = () => {
     }
     return r;
   };
+  // The lines of its words only: an icon beside them (the puzzle box's arrow) is not a line.
   const lines = (el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return new Set([...range.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size;
+    const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || n.parentElement.closest('svg')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const q of range.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top));
+    }
+    return tops.size;
   };
   // Inside a box that scrolls, lying past the window is the box's business.
   const scrolls = (el) => {
@@ -2404,7 +2814,8 @@ window.selftestLayout = () => {
     }
     if (control) {
       // A badge laid over another control on purpose (a photo's × ) is not two controls colliding.
-      if (s.position !== 'absolute') controls.push({ el, r });
+      // So is the list of puzzles, opened over the cube on purpose.
+      if (s.position !== 'absolute' && !el.closest('#puzzles')) controls.push({ el, r });
       // A phone's tab shows its icon over its name on purpose.
       if (el.tagName === 'BUTTON' && !el.closest('#tabs') && el.textContent.trim().length > 2 && lines(el) > 1) {
         found.push({ kind: 'wraps', el: name(el), width: Math.round(r.width), height: Math.round(r.height) });
@@ -2419,7 +2830,7 @@ window.selftestLayout = () => {
   }
   // The cube itself must keep room to be seen and turned.
   const stage = shown($('stage'));
-  if (top === document.body && stage && stage.height < 170) found.push({ kind: 'cramped', el: 'div#stage', height: Math.round(stage.height) });
+  if (top === document.body && stage && stage.height < (timer.on ? 100 : 170)) found.push({ kind: 'cramped', el: 'div#stage', height: Math.round(stage.height) });
   for (let i = 0; i < controls.length; i++) {
     for (let j = i + 1; j < controls.length; j++) {
       const a = controls[i], b = controls[j];

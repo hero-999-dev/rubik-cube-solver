@@ -80,7 +80,7 @@ function ask({ cli, launch, model, effort, cwd, sessionId, text, photos = [], st
     });
     let child;
     try {
-      child = spawn(launch.file, [...launch.pre, ...turn.args], { cwd, windowsHide: true });
+      child = spawn(launch.file, [...launch.pre, ...turn.args], { cwd, windowsHide: true, env: turn.env ? { ...process.env, ...turn.env } : process.env });
     } catch (err) {
       reject(new Error('CLI could not be started: ' + err.message));
       return;

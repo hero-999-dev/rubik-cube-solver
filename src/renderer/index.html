@@ -20,9 +20,15 @@
 <div id="app">
   <main id="left">
     <header id="bar">
-      <!-- On a phone the row of puzzles is folded into one box: tapped, it opens the same buttons as a list. -->
+      <!-- The puzzles are one box at the top left: pressed, it opens all of them as a list (app.js: puzzleMenu). -->
       <button type="button" id="puzzle-pick" aria-haspopup="true" aria-expanded="false" aria-controls="puzzles" title="Küp türü" data-i18n="title"><span id="puzzle-name"></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <div id="puzzles" role="tablist" aria-label="Küp türü" data-i18n="aria"></div>
+      <!-- The speedcubing timer (timer.js): pressed, the main area becomes a timer for the puzzle chosen
+           beside it; pressed again, the solver is back as it was. -->
+      <button type="button" id="timer-pick" aria-pressed="false" aria-controls="timer" title="Süre ölçer: karıştır, çöz, sürelerini sakla" aria-label="Süre ölçer" data-i18n="title aria"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M12 2.5v3.5M18.5 6.5l1.3-1.3"/></svg><span data-i18n="text">Süre ölçer</span></button>
+      <!-- The lessons (learn.js): pressed, the main area becomes a step-by-step beginner lesson for the
+           puzzle chosen beside it, played on the stage; pressed again, the solver is back as it was. -->
+      <button type="button" id="learn-pick" aria-pressed="false" aria-controls="learn" title="Eğitim: bu bulmacayı adım adım çözmeyi öğren" aria-label="Eğitim" data-i18n="title aria"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 12 4l9.5 4.5L12 13Z"/><path d="M6.5 10.5v5c0 1.6 2.5 3 5.5 3s5.5-1.4 5.5-3v-5"/><path d="M21.5 8.5v5"/></svg><span data-i18n="text">Eğitim</span></button>
     </header>
 
     <div id="stage" data-view="3d">
@@ -40,6 +46,73 @@
         <button data-view="both" role="radio" aria-checked="false" data-i18n="text">İkisi</button>
       </div>
     </div>
+
+    <!-- The timer: the scramble, the big time (held Space or a held finger starts it), the times of the
+         puzzle chosen with their averages, and what can be deleted. -->
+    <section id="timer" hidden aria-label="Süre ölçer" data-i18n="aria" data-state="idle">
+      <div id="t-head">
+        <div id="t-scramble-box">
+          <span class="muted"><strong id="t-puzzle"></strong> · <span data-i18n="text">Karıştırma</span></span>
+          <code id="t-scramble" tabindex="0"></code>
+        </div>
+        <button type="button" id="t-new" title="Bu bulmaca için başka bir karıştırma" data-i18n="text title">Yeni karıştırma</button>
+        <button type="button" id="t-close" class="ghost" title="Süre ölçeri kapat, çözücüye dön" data-i18n="text title">Kapat</button>
+      </div>
+      <div id="t-pad">
+        <div id="t-time">00:00.00</div>
+        <div id="t-hint"></div>
+      </div>
+      <div id="t-said" class="sr-only" role="status" aria-live="polite"></div>
+      <div id="t-side">
+        <dl id="t-stats"></dl>
+        <ol id="t-list" aria-label="Süreler" data-i18n="aria"></ol>
+        <p id="t-empty" class="muted" data-i18n="text">Bu bulmaca için henüz süre yok.</p>
+        <div id="t-opts">
+          <label class="toggle" title="Başlamadan önce 15 saniye bakma süresi: 15 saniyeyi geçerse +2, 17 saniyeyi geçerse DNF" data-i18n="title"><input id="t-inspect" type="checkbox"><span data-i18n="text">WCA inceleme (15 sn)</span></label>
+          <button type="button" id="t-clear" data-i18n="text">Bu bulmacanın sürelerini sil</button>
+          <button type="button" id="t-clear-all" data-i18n="text">Bütün süreleri sil</button>
+          <p class="muted" data-i18n="text">Süreler yalnızca bu cihazda saklanır.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- A lesson: where it is (step n of all), the step's words, its cases, the algorithm played on the
+         stage above with the move being made lit, and Geri / İleri. -->
+    <section id="learn" hidden aria-label="Eğitim" data-i18n="aria">
+      <div id="l-head">
+        <div id="l-where">
+          <span class="muted"><strong id="l-puzzle"></strong> · <span id="l-method"></span></span>
+          <h2 id="l-title"></h2>
+        </div>
+        <button type="button" id="l-close" class="ghost" title="Eğitimi kapat, çözücüye dön" data-i18n="text title">Kapat</button>
+      </div>
+      <p id="l-none" class="muted" hidden></p>
+      <div id="l-body">
+        <div id="l-text" tabindex="0"></div>
+        <div id="l-demo">
+          <div id="l-cases" role="tablist" aria-label="Durumlar" data-i18n="aria"></div>
+          <div id="l-case-text"></div>
+          <div id="l-controls">
+            <div id="l-alg" aria-label="Algoritma" data-i18n="aria"></div>
+            <div id="l-player">
+              <button type="button" id="l-again" title="Durumu baştan kur ve yeniden oynat" data-i18n="text title">⟲ Baştan</button>
+              <button type="button" id="l-play" class="primary" title="Oynat / duraklat (boşluk)" data-i18n="title">▶ Oynat</button>
+              <button type="button" id="l-one" title="Yalnızca bir sonraki hamleyi yap" data-i18n="text title">Bir hamle</button>
+              <label class="inline"><span data-i18n="text">Hız</span>
+                <input id="l-speed" type="range" min="120" max="900" step="20" value="480" title="Sağa doğru hızlanır" data-i18n="title">
+              </label>
+            </div>
+            <p id="l-state" class="muted" aria-live="polite"></p>
+            </div>
+        </div>
+      </div>
+      <div id="l-said" class="sr-only" role="status" aria-live="polite"></div>
+      <nav id="l-nav" aria-label="Adımlar" data-i18n="aria">
+        <button type="button" id="l-prev" title="Önceki adım (←)" data-i18n="title"><span aria-hidden="true">◀</span> <span data-i18n="text">Geri</span></button>
+        <div id="l-steps"><span id="l-count"></span><div id="l-dots"></div></div>
+        <button type="button" id="l-next" class="primary" title="Sonraki adım (→)" data-i18n="title"><span data-i18n="text">İleri</span> <span aria-hidden="true">▶</span></button>
+      </nav>
+    </section>
 
     <section id="solution" hidden aria-label="Çözüm adımları" data-i18n="aria">
       <div id="step-line">
@@ -69,7 +142,7 @@
             <label class="inline" title="Tuşların kaçıncı katmanı çevireceği: 1 dış yüz, büyüdükçe içe doğru" data-i18n="title"><span data-i18n="text">Katman</span>
               <select id="layer"></select>
             </label>
-            <label class="inline" title="Dış yüzden seçilen katmana kadar hepsi birlikte döner" data-i18n="title"><input id="wide" type="checkbox"><span data-i18n="text">geniş</span></label>
+            <label class="toggle" title="Dış yüzden seçilen katmana kadar hepsi birlikte döner" data-i18n="title"><input id="wide" type="checkbox"><span data-i18n="text">geniş</span></label>
           </div>
           <div id="palette" aria-label="Boyama rengi" data-i18n="aria"></div>
         </div>
@@ -97,6 +170,12 @@
         <span id="lang-menu" role="menu" hidden></span></span>
       <button id="open-settings" class="icon" title="Ayarlar" aria-label="Ayarlar" data-i18n="title aria"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.9"/><path d="M10.52 5.57L10.58 2.51L13.42 2.51L13.48 5.57A6.6 6.6 0 0 1 15.50 6.40L17.71 4.28L19.72 6.29L17.60 8.50A6.6 6.6 0 0 1 18.43 10.52L21.49 10.58L21.49 13.42L18.43 13.48A6.6 6.6 0 0 1 17.60 15.50L19.72 17.71L17.71 19.72L15.50 17.60A6.6 6.6 0 0 1 13.48 18.43L13.42 21.49L10.58 21.49L10.52 18.43A6.6 6.6 0 0 1 8.50 17.60L6.29 19.72L4.28 17.71L6.40 15.50A6.6 6.6 0 0 1 5.57 13.48L2.51 13.42L2.51 10.58L5.57 10.52A6.6 6.6 0 0 1 6.40 8.50L4.28 6.29L6.29 4.28L8.50 6.40A6.6 6.6 0 0 1 10.52 5.57Z"/></svg></button>
     </header>
+    <!-- Desktop only: a newer release is out (main asks GitHub). Calm, never in the way of the chat. -->
+    <div id="update" role="status" hidden>
+      <span id="update-text"></span>
+      <progress id="update-bar" max="1" value="0" hidden></progress>
+      <span class="update-row"><button type="button" id="update-go" class="primary" data-i18n="text">Güncelle</button><button type="button" id="update-later" class="ghost" data-i18n="text">Sonra</button></span>
+    </div>
     <div id="messages" aria-live="polite"></div>
     <div id="tray" hidden></div>
     <div id="offline" role="group" aria-label="Çevrimdışı menü" data-i18n="aria" hidden>
@@ -153,6 +232,8 @@
       <select id="set-effort"></select>
     </label>
     <p class="muted" id="set-tools" data-i18n="text">Uygulama, bu bilgisayarda kurulu araçları kendisi bulur. Hangisini seçersen seç aynı uygulama rehberini alır ve yalnızca okuyabilir: dosya yazamaz, komut çalıştıramaz. Fotoğraflar bu bilgisayarda kalır; yalnızca seçtiğin araç okur.</p>
+    <p class="muted" id="set-times" data-i18n="text">Süre ölçerin süreleri yalnızca bu cihazda saklanır; süre ölçerin içinden tek tek ya da hepsi birden silinebilir.</p>
+    <p class="muted" id="set-private" data-i18n="text">Sohbetler saklanmaz: mesajlar, fotoğraflar ve aracın bu sohbet için yazdığı kayıtlar «Yeni»ye basınca ya da uygulama kapanınca silinir; yarıda kalan bir sohbetin kalıntıları bir sonraki açılışta temizlenir. Yazdıkların ve fotoğrafların yine de seçtiğin aracın sağlayıcısına gider.</p>
     <div class="row">
       <button type="button" id="show-guide" class="ghost" data-i18n="text">Rehberi göster</button>
       <span class="gap"></span>
@@ -184,6 +265,29 @@
     <pre id="guide-text" tabindex="0"></pre>
     <div class="row">
       <button value="close" class="primary" data-i18n="text">Kapat</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="t-ask" aria-labelledby="t-ask-title" aria-describedby="t-ask-time">
+  <form method="dialog">
+    <h2 id="t-ask-title" data-i18n="text">Çözüldü mü?</h2>
+    <p id="t-ask-time"></p>
+    <div class="row">
+      <button id="t-ask-yes" value="ok" class="primary" data-i18n="text">Evet</button>
+      <button value="+2" title="İki saniye ceza" data-i18n="title">+2</button>
+      <button value="DNF" data-i18n="text">Hayır (DNF)</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="t-confirm" aria-labelledby="t-confirm-title" aria-describedby="t-confirm-text">
+  <form method="dialog">
+    <h2 id="t-confirm-title"></h2>
+    <p id="t-confirm-text"></p>
+    <div class="row">
+      <button id="t-confirm-no" value="no" class="ghost" data-i18n="text">Vazgeç</button>
+      <button value="yes" class="danger" data-i18n="text">Sil</button>
     </div>
   </form>
 </dialog>

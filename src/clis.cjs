@@ -170,7 +170,9 @@ function cursorModels(out) {
 // guide:  'system' the tool takes the app's guide as its own instructions
 //         'first'  no such door: the guide opens the first message of a conversation
 // photos: 'attach' pictures go along with the message, 'read' the tool opens the files itself
-// turn(): the arguments of one turn; stdin true = the message is written to its input
+// turn(): the arguments of one turn; stdin true = the message is written to its input; env = more
+//         environment for the tool
+// What each tool keeps of a conversation on disk is cleared by forget.cjs (the app keeps no history).
 // Every tool is held to reading: none may write files or run commands from the chat.
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const pair = (flag, value) => (value ? [flag, value] : []);
@@ -202,9 +204,10 @@ const CLIS = [
   {
     id: 'copilot', name: 'GitHub Copilot', bins: ['copilot'], guide: 'first', photos: 'attach', efforts: LEVELS,
     models: async (run) => copilotModels((await run(['help', 'config'])).out),
-    turn: ({ model, effort, session, photos }) => ({
+    // No log of its own: --log-level none, and should it write one all the same, into the chat folder.
+    turn: ({ model, effort, session, photos, cwd }) => ({
       args: ['-s', '--output-format', 'json', '--available-tools', 'view', '--no-custom-instructions', '--no-ask-user',
-        '--disable-builtin-mcps', '--no-auto-update', '--no-color',
+        '--disable-builtin-mcps', '--no-auto-update', '--no-color', '--log-level', 'none', '--log-dir', path.join(cwd, 'logs'),
         ...pair('--model', model), ...pair('--reasoning-effort', effort), ...pair('--resume', session),
         ...photos.flatMap((p) => ['--attachment', p])],
       stdin: true,
@@ -227,7 +230,10 @@ const CLIS = [
       const read = (name) => { try { return fs.readFileSync(path.join(os.homedir(), '.vibe', name), 'utf8'); } catch { return ''; } };
       return vibeModels(read('config.toml'), read('model_catalog_cache.json'));
     },
+    // Its session log goes into the chat folder (VIBE_SESSION_LOGGING__SAVE_DIR), where the app clears it:
+    // switching the log off would also take away --resume.
     turn: ({ model, effort, session, guideFile, cwd }) => ({
+      env: { VIBE_SESSION_LOGGING__SAVE_DIR: path.join(cwd, 'vibe-sessions') },
       args: ['-p', '--output', 'json', '--trust', '--workdir', cwd, '--system-prompt-file', guideFile,
         '--enabled-tools', 'read_file', '--max-turns', '12',
         // A conversation keeps the model it was begun with: Vibe refuses --model on a later turn.
@@ -240,8 +246,10 @@ const CLIS = [
     id: 'agy', name: 'Antigravity', bins: ['agy'], guide: 'first', photos: 'read', efforts: [],
     models: async (run) => agyModels((await run(['models'], 30000)).out),
     // Plan mode is its reading-only mode. The message is the word after -p, whatever that word is.
-    turn: ({ model, session, prompt }) => ({
-      args: ['--output-format', 'json', '--mode', 'plan', ...pair('--model', model), ...pair('--conversation', session), '-p', prompt],
+    // Its log, which names the folder and the conversation, is written into the chat folder.
+    turn: ({ model, session, prompt, cwd }) => ({
+      args: ['--output-format', 'json', '--mode', 'plan', '--log-file', path.join(cwd, 'agy.log'),
+        ...pair('--model', model), ...pair('--conversation', session), '-p', prompt],
     }),
     read: readAgy,
   },

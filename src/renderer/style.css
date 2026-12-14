@@ -17,6 +17,14 @@
   /* Each system its own: Segoe UI on Windows, San Francisco on macOS, Ubuntu, Cantarell or Noto on Linux. */
   --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", sans-serif;
   --mono: Consolas, Menlo, "SF Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+  /* One type scale for every text: --sans everywhere, --mono only for move notation (turn keys, the
+     solution's moves). Small for notes, hints and captions; body for every label, control and message;
+     head for dialog titles and the preview arrows; big for the move being played. */
+  --fs-small: 12px;
+  --fs-body: 14px;
+  --fs-head: 16px;
+  --fs-big: 20px;
+  --ctl-h: 34px; /* the height of a button, a select and a toggle side by side */
 }
 /* Light: warm, like paper in sunlight, so a long look does not tire the eyes. */
 :root[data-theme=light] {
@@ -60,10 +68,14 @@ html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 var(--sans);
+  font: var(--fs-body)/1.45 var(--sans);
   overflow: hidden;
   user-select: none;
 }
+/* On the web site every text can be selected and copied; controls and the cube itself stay unselectable so
+   a drag still turns the cube and a long press on a button does not start a selection. */
+html.web body { -webkit-user-select: text; user-select: text; }
+html.web :is(button, select, #stage, #views, nav) { -webkit-user-select: none; user-select: none; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button {
   background: var(--panel-2);
@@ -84,29 +96,94 @@ button.ghost:hover { background: var(--panel-2); }
 button.icon { width: 34px; height: 34px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--soft); }
 button.icon:hover { color: var(--text); border-color: var(--accent); }
 button.icon svg { pointer-events: none; }
-select, input[type=text], textarea {
+input[type=text], textarea {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 8px;
 }
-.muted { color: var(--muted); font-size: 12px; }
+/* Selects look like the buttons beside them, with a chevron drawn in the theme's colour. */
+select {
+  -webkit-appearance: none; appearance: none;
+  min-height: var(--ctl-h); padding: 6px 28px 6px 10px;
+  background-color: var(--panel-2);
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+select:hover:not(:disabled) { border-color: var(--hover-line); background-color: var(--hover); }
+select:disabled { opacity: .45; cursor: default; }
+option { background: var(--panel); color: var(--text); }
+/* Checkboxes: a box in the theme's lines, filled with the accent and a white tick when on. */
+input[type=checkbox] {
+  -webkit-appearance: none; appearance: none;
+  flex: none; width: 18px; height: 18px; margin: 0; display: inline-grid; place-content: center;
+  background: var(--bg); border: 1.5px solid var(--hover-line); border-radius: 5px; cursor: pointer;
+}
+input[type=checkbox]::after {
+  content: ""; width: 9px; height: 5px; margin-top: -3px;
+  border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0); transition: transform .1s;
+}
+input[type=checkbox]:checked { background: var(--accent-2); border-color: var(--accent); }
+input[type=checkbox]:checked::after { transform: rotate(-45deg) scale(1); }
+input[type=checkbox]:hover:not(:disabled) { border-color: var(--accent); }
+input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+/* A checkbox and its words as one control of a button's height (geniş, beside Katman). */
+label.toggle {
+  display: inline-flex; align-items: center; gap: 8px; height: var(--ctl-h); padding: 0 12px 0 10px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); cursor: pointer; white-space: nowrap;
+}
+label.toggle:hover { border-color: var(--hover-line); background: var(--hover); }
+label.toggle:has(input:checked) { border-color: var(--accent); }
+label.toggle:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.toggle input:focus-visible { outline: none; }
+/* The speed slider: a thin track in the theme's lines, a round thumb in the accent. */
+input[type=range] { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; accent-color: var(--accent); }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel); }
+progress { accent-color: var(--accent); }
+.muted { color: var(--muted); font-size: var(--fs-small); }
 .inline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 
 #app { display: flex; height: 100%; }
 #left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-#bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; gap: 10px; }
-#puzzles { display: flex; gap: 6px; flex-wrap: wrap; }
+#bar { display: flex; align-items: center; justify-content: flex-start; padding: 10px 14px; gap: 10px; position: relative; z-index: 5; }
+/* The puzzles: one box at the top left with the name of the one chosen; pressed, the list of all of
+   them opens under it as a grid that fits the window (app.js: puzzleMenu). The same on a phone. */
+#puzzle-pick {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 1 auto;
+  min-width: 200px; max-width: 100%; height: var(--ctl-h); margin-right: auto;
+  padding: 0 12px 0 14px; font-weight: 600; color: var(--text);
+}
+#puzzle-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#puzzle-pick svg { flex: none; color: var(--muted); transition: transform .15s; }
+#puzzle-pick[aria-expanded=true] { border-color: var(--accent); }
+#puzzle-pick[aria-expanded=true] svg { transform: rotate(180deg); color: var(--accent); }
+#puzzles { display: none; }
+#bar.open #puzzles {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px;
+  position: absolute; top: calc(100% - 4px); left: 14px; width: min(680px, calc(100% - 28px));
+  max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.35);
+}
+#bar.open #puzzles button { padding: 8px 6px; line-height: 1.25; overflow-wrap: anywhere; }
 #puzzles button[aria-selected=true] { background: var(--accent-2); border-color: var(--accent); }
-#puzzle-pick { display: none; }
+:root[data-theme=light] #puzzles button[aria-selected=true], :root[data-theme=white] #puzzles button[aria-selected=true] { color: #fff; }
 
 #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; }
 #stage canvas { display: block; outline: none; }
 #view3d { flex: 1; min-width: 0; position: relative; overflow: hidden; }
 /* Shown alone, the flat cube lies over the 3D one, which keeps its size and is only out of sight. */
 #stage[data-view=net] #view3d { position: absolute; inset: 0; visibility: hidden; }
-#tip, #net-note { color: var(--muted); font-size: 12px; pointer-events: none; }
+#tip, #net-note { color: var(--muted); font-size: var(--fs-small); pointer-events: none; }
 #tip { position: absolute; left: 14px; right: 14px; top: 8px; }
 #hold:not([hidden]) ~ #view3d #tip { display: none; }
 #hold:not([hidden]) ~ #net #net-note { visibility: hidden; }
@@ -129,16 +206,16 @@ select, input[type=text], textarea {
 #views button[aria-checked=true] { background: var(--accent-2); border-color: var(--accent); }
 #hold {
   position: absolute; left: 14px; top: 6px; padding: 6px 10px; border-radius: 8px;
-  background: var(--glass); border: 1px solid var(--line); font-size: 13px; pointer-events: none;
+  background: var(--glass); border: 1px solid var(--line); font-size: var(--fs-small); pointer-events: none;
 }
 
 #solution { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
 #step-line { display: flex; align-items: baseline; gap: 10px; min-height: 28px; }
 #step-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-#step-move { flex: none; font-size: 20px; color: var(--ok); min-width: 34px; }
+#step-move { flex: none; font: 700 var(--fs-big)/1.2 var(--mono); color: var(--ok); min-width: 34px; }
 #chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; max-height: 84px; overflow-y: auto; }
 #chips button {
-  padding: 2px 0; width: 38px; border-radius: 6px; font-family: var(--mono); font-size: 13px;
+  padding: 2px 4px; min-width: 38px; border-radius: 6px; font-family: var(--mono);
 }
 #chips button.done { opacity: .5; }
 #chips button.now { background: var(--ok); color: #06281a; border-color: var(--ok); opacity: 1; font-weight: 700; }
@@ -153,13 +230,14 @@ select, input[type=text], textarea {
 #turns button { min-width: 0; padding: 4px 0; font-family: var(--mono); }
 #side { display: flex; flex-direction: column; gap: 8px; margin-left: auto; align-items: flex-end; }
 #paint-row { display: flex; gap: 14px; align-items: center; min-height: 26px; }
-#layer-row { display: flex; gap: 12px; }
+#layer-row { display: flex; align-items: center; gap: 8px; }
+#layer-row .inline:not(.toggle) { gap: 8px; }
 /* What Katman and geniş do with the turn keys, said for the choice made. */
-#layer-help { margin-top: -4px; font-size: 11.5px; text-align: right; max-width: 460px; }
+#layer-help { margin-top: -4px; font-size: var(--fs-small); text-align: right; max-width: 460px; }
 #palette { display: flex; gap: 6px; align-items: center; }
 #palette.nudge { animation: nudge .5s 2; }
 @keyframes nudge { 50% { transform: scale(1.12); filter: brightness(1.4); } }
-#palette .label { color: var(--muted); font-size: 12px; margin-right: 2px; }
+#palette .label { color: var(--muted); margin-right: 2px; }
 #palette button { width: 26px; height: 26px; padding: 0; border-radius: 6px; border: 2px solid transparent; }
 #palette button[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
 #actions, #solve-row { display: flex; gap: 6px; }
@@ -182,16 +260,27 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 #lang-menu button { text-align: left; font-weight: 400; border: 0; background: none; padding: 7px 10px; }
 #lang-menu button:hover, #lang-menu button:focus-visible { background: var(--hover); }
 #lang-menu button[aria-checked="true"] { font-weight: 600; color: var(--accent); }
-#get-app { white-space: normal; font-size: 11.5px; font-weight: 400; line-height: 1.25; color: var(--muted); }
+#get-app { white-space: normal; font-size: var(--fs-small); font-weight: 400; line-height: 1.25; color: var(--muted); }
 #get-app[hidden] { display: none; }
 #get-app a { color: var(--accent); font-weight: 600; }
 #get-app a:hover { text-decoration: underline; }
-#chat header small { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+#chat header small { color: var(--muted); font-size: var(--fs-small); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+/* The update notice: a quiet line under the chat header. */
+#update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--soft); }
+#update[hidden] { display: none; }
+#update-text { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+#update.error #update-text { color: var(--text); }
+#update-bar { flex: 1 1 100%; order: 3; height: 6px; accent-color: var(--accent); }
+#update-bar[hidden] { display: none; }
+.update-row { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.update-row[hidden] { display: none; }
+.update-row button { padding: 4px 12px; }
+#update button.ghost:hover { background: var(--hover); }
 #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; user-select: text; }
 .msg { max-width: 92%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--accent-2); border-bottom-right-radius: 4px; }
 .msg.ai { align-self: flex-start; background: var(--panel-2); border-bottom-left-radius: 4px; }
-.msg.app { align-self: stretch; max-width: none; background: transparent; border: 1px dashed var(--line); color: var(--soft); font-size: 13px; }
+.msg.app { align-self: stretch; max-width: none; background: transparent; border: 1px dashed var(--line); color: var(--soft); }
 .msg.wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .msg .thumbs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
 .msg .thumbs:only-child { margin-bottom: 0; }
@@ -202,7 +291,7 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 #tray .item { position: relative; }
 #tray .item button {
   position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border-radius: 50%;
-  line-height: 16px; background: #000; color: #fff; font-size: 12px;
+  line-height: 16px; background: #000; color: #fff; font-size: var(--fs-small);
   display: inline-flex; align-items: center; justify-content: center;
 }
 #tray .item button.look { left: -6px; right: auto; }
@@ -214,22 +303,22 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
 }
 #preview-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-#preview .row button:not(.primary) { min-width: 38px; font-size: 16px; }
+#preview .row button:not(.primary) { min-width: 38px; font-size: var(--fs-head); }
 #preview .row button[hidden] { display: none; }
-#tray .item select { display: block; width: 64px; margin-top: 3px; padding: 1px 2px; font-size: 11px; }
+#tray .item select { display: block; width: 64px; min-height: 0; margin-top: 3px; padding: 1px 16px 1px 4px; font-size: var(--fs-small); background-position: calc(100% - 10px) 52%, calc(100% - 6px) 52%; background-size: 4px 4px, 4px 4px; }
 .msg.app button { display: block; margin-top: 8px; }
 .reads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .reads figure { margin: 0; }
-.reads figcaption { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.reads figcaption { font-size: var(--fs-small); color: var(--muted); margin-bottom: 3px; }
 .reads .face { display: grid; grid-template-columns: repeat(var(--n, 3), var(--cell, 18px)); gap: 2px; padding: 2px; background: #111; border-radius: 4px; }
 .reads .face button { display: block; width: var(--cell, 18px); height: var(--cell, 18px); min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 2px; }
 .reads .face button.doubt { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #000; }
 #offline { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; max-height: 45%; overflow-y: auto; flex: none; }
 #offline[hidden], #composer[hidden] { display: none; }
 #offline .off-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#offline .off-row b { color: var(--muted); font-size: 12px; font-weight: 600; }
-#offline button { padding: 5px 10px; font-size: 13px; }
-#off-note { color: var(--muted); font-size: 12px; }
+#offline .off-row b { color: var(--muted); font-size: var(--fs-small); font-weight: 600; }
+#offline button { padding: 5px 10px; }
+#off-note { color: var(--muted); font-size: var(--fs-small); }
 #off-note:empty { display: none; }
 #composer { display: flex; gap: 6px; padding: 10px 12px 12px; align-items: flex-end; }
 /* The camera button is for a touch screen (a phone or tablet), where it opens the camera itself. */
@@ -240,7 +329,7 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; width: 440px; padding: 18px; }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
-dialog h2 { margin: 0 0 12px; font-size: 16px; }
+dialog h2 { margin: 0 0 12px; font-size: var(--fs-head); }
 dialog label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--muted); }
 dialog label input, dialog label select { color: var(--text); }
 dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
@@ -255,27 +344,169 @@ dialog label.check input { flex: none; margin: 0; }
 #guide { width: min(760px, 92vw); }
 #guide-text {
   margin: 0 0 12px; padding: 10px 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap; user-select: text;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--mono);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: var(--fs-small)/1.55 var(--sans);
 }
 
 #drop {
   position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 16px;
   background: var(--veil); display: flex; align-items: center; justify-content: center;
-  font-size: 24px; z-index: 10; pointer-events: none;
+  font-size: var(--fs-big); z-index: 10; pointer-events: none;
 }
 #drop[hidden], #solution[hidden], #layer-row[hidden], #layer-help[hidden], #tray[hidden], #hold[hidden], #net[hidden], #views[hidden] { display: none; }
 /* The browser build (tools/web.js) has no AI tools: its settings are the language and the theme. */
 .web #settings label.check, .web #cli-label, .web #set-where, .web #model-label, .web #effort-label, .web #set-tools, .web #show-guide { display: none; }
 
+/* ---------- the speedcubing timer (timer.js) ---------- */
+/* Its button stands right of the puzzle box, which no longer pushes everything else to the right. */
+#puzzle-pick { margin-right: 0; }
+#timer-pick {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; height: var(--ctl-h); margin-right: auto;
+  padding: 0 12px; color: var(--soft); white-space: nowrap;
+}
+#timer-pick svg { flex: none; }
+#timer-pick[aria-pressed=true] { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+button.danger { background: #c0392b; border-color: #e0574a; color: #fff; }
+button.danger:hover { background: #d64535; }
+/* Open, the timer takes the place of the solution and the turn keys; the stage above it shows its
+   scrambled puzzle, smaller, with nothing on it to paint or to switch. */
+#timer[hidden] { display: none; }
+html[data-mode=timer] :is(#solution, #controls, #views, #net, #tip, #hold) { display: none; }
+html[data-mode=timer] #stage { flex: 0 0 auto; height: clamp(170px, 32vh, 320px); border-bottom: 1px solid var(--line); }
+#timer {
+  flex: 1; min-height: 0; display: grid; gap: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "head side" "pad side";
+  background: var(--panel);
+}
+#t-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+#t-scramble-box { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#t-puzzle { color: var(--text); font-weight: 600; }
+#t-scramble {
+  font: var(--fs-body)/1.45 var(--mono); color: var(--text); max-height: 4.4em; overflow-y: auto;
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; border-radius: 4px;
+}
+#t-scramble:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#t-head button { flex: none; }
+#t-pad {
+  grid-area: pad; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 16px; cursor: pointer; touch-action: none; container-type: inline-size; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+  background: var(--bg);
+}
+#t-time {
+  font: 600 clamp(36px, 17cqi, 110px)/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -1px; color: var(--text);
+  transition: color .08s;
+}
+#t-hint { max-width: 520px; text-align: center; color: var(--muted); font-size: var(--fs-small); }
+#timer[data-state=hold] #t-time, #timer[data-state=inspect-hold] #t-time { color: #e5534b; }
+#timer[data-state=ready] #t-time, #timer[data-state=inspect-ready] #t-time { color: var(--ok); }
+#timer.late[data-state^=inspect] #t-time { color: #e0a030; }
+:root[data-theme=light] #timer.late[data-state^=inspect] #t-time, :root[data-theme=white] #timer.late[data-state^=inspect] #t-time { color: #b8620a; }
+/* Timing (and inspecting): the time alone fills the window, so a tap anywhere lands on it. */
+html.timing #t-pad { position: fixed; inset: 0; z-index: 40; }
+html.timing #t-time { font-size: clamp(56px, 17cqi, 220px); }
+#t-side { grid-area: side; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+#t-stats { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; border-bottom: 1px solid var(--line); }
+#t-stats div { min-width: 0; }
+#t-stats dt { color: var(--muted); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#t-stats dd { margin: 0; font: 600 var(--fs-body)/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#t-list { flex: 1; min-height: 0; margin: 0; padding: 6px 8px 6px 14px; overflow-y: auto; list-style: none; }
+#t-list li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+#t-list li:last-child { border-bottom: 0; }
+#t-list .n { flex: none; min-width: 2.6em; color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+#t-list .v { flex: 1; min-width: 0; font: 600 var(--fs-body)/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+#t-list .v.dnf { color: var(--muted); }
+#t-list select { flex: none; min-height: 28px; padding: 2px 24px 2px 8px; font-size: var(--fs-small); background-position: calc(100% - 13px) 52%, calc(100% - 8px) 52%; }
+#t-list button.del { width: 28px; height: 28px; font-size: var(--fs-head); }
+#t-list:empty { display: none; }
+#t-empty { margin: 0; padding: 10px 14px; flex: 1; }
+#t-empty[hidden] { display: none; }
+#t-opts { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
+#t-opts label.toggle { flex: 1 1 100%; justify-content: flex-start; }
+#t-opts button { flex: 1 1 auto; padding: 5px 10px; }
+#t-opts p { margin: 0; flex-basis: 100%; }
+#t-ask p { font: 600 var(--fs-big)/1.3 var(--mono); margin: 0 0 14px; }
+#t-confirm p { margin: 0 0 14px; color: var(--soft); }
+#t-ask, #t-confirm { width: 400px; }
+
+/* ---------- the lessons (learn.js) ---------- */
+/* Its button stands right of the timer's; open, the lesson takes the place of the solution and the turn
+   keys, and the stage above it plays the lesson's puzzle. */
+#timer-pick { margin-right: 0; }
+#learn-pick {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; height: var(--ctl-h); margin-right: auto;
+  padding: 0 12px; color: var(--soft); white-space: nowrap;
+}
+#learn-pick svg { flex: none; }
+#learn-pick[aria-pressed=true] { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+#learn[hidden], #l-none[hidden], #l-cases[hidden], #l-case-text[hidden] { display: none; }
+html[data-mode=learn] :is(#solution, #controls, #views, #net, #tip, #hold) { display: none; }
+html[data-mode=learn] #stage { flex: 1 1 46%; min-height: 200px; border-bottom: 1px solid var(--line); }
+#learn { flex: 1 1 54%; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+#l-head { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+#l-where { flex: 1; min-width: 0; }
+#l-puzzle { color: var(--text); font-weight: 600; }
+#l-title { margin: 2px 0 0; font-size: var(--fs-head); line-height: 1.3; }
+#l-head button { flex: none; }
+#l-none { margin: 0; padding: 14px; font-size: var(--fs-body); }
+#l-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, 1fr); }
+#l-text { min-height: 0; overflow-y: auto; padding: 10px 14px; line-height: 1.55; user-select: text; -webkit-user-select: text; }
+#l-text:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#l-text p, #l-case-text p { margin: 0 0 8px; }
+#l-text ul, #l-case-text ul { margin: 0 0 8px; padding-left: 20px; }
+#l-text li { margin-bottom: 3px; }
+#l-text p:last-child, #l-case-text p:last-child { margin-bottom: 0; }
+code.mv { font: 600 var(--fs-body)/1.3 var(--mono); padding: 0 4px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); white-space: nowrap; }
+code.mv.long { white-space: normal; }
+#l-demo { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-left: 1px solid var(--line); }
+#l-cases { display: flex; flex-wrap: wrap; gap: 4px; }
+#l-cases button { padding: 3px 10px; font-size: var(--fs-small); }
+#l-cases button.mv { min-width: 36px; font: 600 var(--fs-body)/1.3 var(--mono); }
+#l-cases button[aria-selected=true] { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+#l-case-text { color: var(--soft); user-select: text; -webkit-user-select: text; }
+#l-alg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-height: 120px; overflow-y: auto; padding: 2px 0; }
+#l-alg .grp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+#l-alg .grp small { color: var(--muted); font-size: var(--fs-small); margin-right: 2px; font-variant-numeric: tabular-nums; }
+#l-alg .mv { min-width: 32px; padding: 2px 6px; text-align: center; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); font: 600 var(--fs-body)/1.3 var(--mono); }
+#l-alg .mv.done { opacity: .5; }
+#l-alg .mv.now { background: var(--ok); color: #06281a; border-color: var(--ok); opacity: 1; }
+#l-controls { display: flex; flex-direction: column; gap: 8px; }
+#l-player { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#l-player .inline { margin-left: 4px; }
+#l-speed { width: 90px; }
+#l-state { margin: 0; min-height: 1.45em; }
+#l-state.ok { color: var(--ok); font-weight: 600; }
+#l-nav { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
+#l-nav > button { flex: none; min-width: 110px; padding: 7px 16px; font-weight: 600; }
+#l-steps { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#l-count { color: var(--muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+#l-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#l-dots .dot { width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%; background: var(--line); }
+#l-dots .dot:hover { background: var(--hover-line); }
+#l-dots .dot.done { background: var(--hover-line); }
+#l-dots .dot.now { background: var(--accent); }
+#learn.none :is(#l-body, #l-nav) { display: none; }
+
 /* A small window: the chat gives up some width and every strip some height, so the cube keeps room
    and nothing is pushed out of the window. */
 @media (max-width: 1180px) {
   #chat { width: 320px; }
-  #puzzles { gap: 4px; }
-  #puzzles button { padding: 4px 8px; font-size: 13px; }
   #method { max-width: 170px; }
   #speed { width: 72px; }
   #player .inline { margin-left: 4px; }
+}
+/* Narrower: one box that scrolls, the step's words first, then its cases; the algorithm and the player
+   stay in sight in a bar stuck to the bottom of the box, so the puzzle can be played while reading. */
+@media (max-width: 1180px) {
+  #l-body { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+  #l-demo { display: contents; }
+  #l-text { flex: none; overflow: visible; }
+  #l-cases, #l-case-text { flex: none; padding: 0 14px 10px; }
+  #l-cases { padding-top: 10px; border-top: 1px solid var(--line); }
+  #l-controls {
+    position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: 8px 14px;
+    background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, .35);
+  }
 }
 @media (max-height: 720px) {
   #bar, #controls, #solution { padding-top: 6px; padding-bottom: 6px; }
@@ -296,26 +527,13 @@ dialog label.check input { flex: none; margin: 0; }
   #left { flex: 1; min-height: 0; }
   /* One row: the puzzle box at the left, the theme and the language buttons (app.js moves them here
      from the chat header) at the right. */
-  #bar { padding: 6px 8px; justify-content: flex-start; flex-wrap: nowrap; gap: 6px; position: relative; z-index: 5; }
+  #bar { padding: 6px 8px; flex-wrap: nowrap; gap: 6px; }
   #bar > button.icon, #bar > .lang-wrap { flex: none; }
   #bar button.icon { width: 38px; height: 38px; border-radius: 10px; }
   /* The puzzles: one box with the name of the one chosen; tapped, the list of all of them opens under it. */
-  #puzzle-pick {
-    display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 1 auto; min-width: 190px; margin-right: auto;
-    padding: 8px 14px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--text);
-  }
-  #puzzle-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #puzzle-pick svg { flex: none; color: var(--muted); transition: transform .15s; }
-  #puzzle-pick[aria-expanded=true] { border-color: var(--accent); }
-  #puzzle-pick[aria-expanded=true] svg { transform: rotate(180deg); color: var(--accent); }
-  #puzzles { display: none; }
-  #bar.open #puzzles {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px;
-    position: absolute; top: calc(100% - 2px); left: 8px; right: 8px; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain;
-    padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.35);
-  }
-  #bar.open #puzzles button { padding: 9px 6px; font-size: 13px; line-height: 1.2; }
-  :root[data-theme=light] #bar.open #puzzles button[aria-selected=true], :root[data-theme=white] #bar.open #puzzles button[aria-selected=true] { color: #fff; }
+  #puzzle-pick { gap: 8px; min-width: 190px; height: auto; padding: 8px 14px; border-radius: 10px; font-size: 15px; }
+  #bar.open #puzzles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); top: calc(100% - 2px); left: 8px; right: 8px; width: auto; max-height: 62dvh; }
+  #bar.open #puzzles button { padding: 9px 6px; font-size: 13px; line-height: 1.2; overflow-wrap: normal; }
   #stage { flex: 1; min-height: 140px; }
   #tip { font-size: 11px; left: 10px; right: 10px; top: 4px; }
   #views { bottom: 6px; }
@@ -347,7 +565,7 @@ dialog label.check input { flex: none; margin: 0; }
   #messages { padding: 10px; }
   #offline { max-height: none; }
   /* Each button keeps its words on one line; a row too long for them goes on in a second one. */
-  #offline .off-row button { flex: 1 1 auto; padding: 10px 12px; font-size: 14px; white-space: nowrap; }
+  #offline .off-row button { flex: 1 1 auto; padding: 10px 12px; white-space: nowrap; }
   #input { font-size: 16px; } /* 16px keeps a phone from zooming in when the box is tapped */
   #tray img, .msg .thumbs img { width: 56px; height: 56px; }
   #tray .item button.turn { top: 38px; }
@@ -358,8 +576,52 @@ dialog label.check input { flex: none; margin: 0; }
   #tabs { display: flex; flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
   #tabs button {
     flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 8px;
-    border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12px; position: relative;
+    border: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--fs-small); position: relative;
   }
   #tabs button[aria-selected=true] { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
   #tabs button.news::after { content: ""; position: absolute; top: 6px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  /* The timer: its button is an icon in the top row; open, it has the screen below the row to itself:
+     the scrambled puzzle small, the scramble, the time to hold a finger on, then the times. */
+  #timer-pick { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 10px; }
+  #timer-pick span { display: none; }
+  html[data-mode=timer] :is(#chat, #tabs) { display: none; }
+  html[data-mode=timer] #stage { height: 22dvh; min-height: 110px; }
+  #timer { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+  #t-head { flex: none; flex-wrap: wrap; padding: 8px 10px; }
+  #t-scramble-box { flex-basis: 100%; }
+  #t-head button { flex: 1; padding: 8px 12px; }
+  #t-pad { flex: none; min-height: 220px; }
+  #t-side { flex: none; min-height: auto; border-left: 0; border-top: 1px solid var(--line); }
+  #t-stats { padding: 8px 10px; }
+  #t-list { flex: none; overflow: visible; padding: 4px 10px; }
+  #t-opts { padding: 10px; }
+  #t-opts button { padding: 9px 12px; }
+}
+
+/* A phone: the lesson's button is an icon in the top row; open, the lesson has the screen below the row:
+   the puzzle on top, under it the case and its player, then the words, and big Geri / İleri at the bottom. */
+@media (max-width: 760px) {
+  #puzzle-pick { min-width: 150px; }
+  #learn-pick { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 10px; }
+  #learn-pick span { display: none; }
+  html[data-mode=learn] :is(#chat, #tabs) { display: none; }
+  html[data-mode=learn] #stage { flex: none; height: 36dvh; min-height: 180px; }
+  #learn { flex: 1; }
+  #l-head { padding: 6px 10px; }
+  #l-text { padding: 10px; }
+  #l-cases, #l-case-text { padding-left: 10px; padding-right: 10px; }
+  /* The bar under the words: the algorithm on one line that slides sideways, the player on one line. */
+  #l-controls { gap: 6px; padding: 6px 10px; }
+  #l-alg { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; gap: 10px; padding-bottom: 2px; scrollbar-width: thin; }
+  #l-alg .grp { flex-wrap: nowrap; flex: none; }
+  #l-player { flex-wrap: nowrap; gap: 5px; }
+  #l-player button { flex: 0 1 auto; min-width: 0; min-height: 40px; padding: 7px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #l-player .inline { flex: 1 1 60px; min-width: 50px; margin-left: 2px; }
+  #l-player .inline span { display: none; }
+  #l-speed { width: 100%; min-width: 0; }
+  #l-state { font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
+  #l-nav { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 8px; }
+  #l-nav > button { min-width: 0; min-height: 46px; padding: 10px 14px; font-size: 15px; }
+  #l-dots { gap: 4px; }
+  #l-dots .dot { width: 9px; height: 9px; }
 }

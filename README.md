@@ -17,6 +17,12 @@ the solution one turn at a time.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,
   Codex, Gemini CLI and others), the app finds it and lets you talk about the cube.
   The tool can only read; it cannot write files or run commands.
+  Chats are not kept: messages, photos and the tool's own record of the chat are deleted on
+  *New*, when the app closes, and (after a crash) at the next start.
+- **Speedcubing timer:** the *Timer* button beside the puzzle box gives a scramble for the chosen
+  puzzle and a stackmat-style timer: hold Space (or a finger on a phone) until it turns green, let go
+  to start, any key or a tap to stop. Optional WCA inspection; best, worst, mean, ao5, ao12 and ao100
+  per puzzle. Times stay on your device only and can be changed to +2/DNF or deleted.
 - Turkish, English, Polish, French, Spanish, Portuguese, Italian and German; dark, warm light and white theme.
 
 ## Download
@@ -39,6 +45,10 @@ The builds are not signed:
 - **macOS:** right-click the app and choose *Open* the first time. If macOS says the app is
   damaged, run `xattr -cr "/Applications/Rubik Cube Solver.app"`.
 - **AppImage:** run `chmod +x` on the file first.
+
+**Updates:** the desktop app checks GitHub for a newer release when it starts and every few hours.
+The portable Windows exe and the AppImage update themselves (download, check, swap, restart);
+on macOS and with the deb/rpm/pacman packages the notice opens the release page.
 
 ## Browser version
 

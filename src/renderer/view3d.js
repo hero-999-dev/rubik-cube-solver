@@ -27,6 +27,32 @@ function roundedSquare(size, radius) {
   return new THREE.ShapeGeometry(s, 4);
 }
 
+// An arrow lying on a sticker (its corner points, its outward normal), a little above it. It points
+// along a fixed direction of the piece projected onto the face: the next axis after a centre's own,
+// or "up" for a corner, so on the solved puzzle the arrows of alike pieces point alike.
+function arrowOn(points, normal, home) {
+  const n = new THREE.Vector3(...normal);
+  const pts = points.map((p) => new THREE.Vector3(...p));
+  const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(pts.length);
+  const axis = home.filter((v) => v).length === 1 ? (home.findIndex((v) => v) + 1) % 3 : 1;
+  let d = null;
+  for (const a of [axis, (axis + 1) % 3, (axis + 2) % 3]) {
+    d = AXES[a].clone().addScaledVector(n, -AXES[a].dot(n));
+    if (d.length() > 0.3) break;
+  }
+  d.normalize();
+  const side = new THREE.Vector3().crossVectors(n, d);
+  // The room there is: the distance from the middle to the nearest edge of the sticker.
+  let r = Infinity;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length], e = q.clone().sub(p).normalize();
+    const off = c.clone().sub(p);
+    r = Math.min(r, off.sub(e.multiplyScalar(off.dot(e))).length());
+  });
+  const at = (along, across) => c.clone().addScaledVector(d, along * r).addScaledVector(side, across * r).addScaledVector(n, 0.009).toArray();
+  return [at(0.85, 0), at(-0.55, 0.6), at(-0.2, 0), at(-0.55, -0.6)];
+}
+
 export class CubeView {
   constructor(container) {
     this.container = container;
@@ -61,6 +87,9 @@ export class CubeView {
     this.materials = {};
     this.body = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.1 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xd9b24a, roughness: 0.16, metalness: 1 });
+    // A lesson shows only the pieces that matter in a step: focus(cubie) false draws the piece grey.
+    this.focus = null;
+    this.dimmed = new THREE.MeshStandardMaterial({ color: 0x4b4f58, roughness: 0.8, metalness: 0, envMapIntensity: 0.2 });
     this.onStickerClick = null;
     this.onDragTurn = null;
     this.beforeDragTurn = null;
@@ -124,6 +153,8 @@ export class CubeView {
     this.owned = [];
     this.groups = [];
     this.stickerMeshes = [];
+    this.shapeStickers = [];
+    this.plates = []; // a mirror cube's metal plates: { mesh, cubie }, grey when the piece does not matter
     // The mirror cube's layers are uneven, so its middle is not at the turning centre.
     this.root.position.set(0, 0, 0);
     if (cube.kind === 'mirror') {
@@ -158,6 +189,11 @@ export class CubeView {
       this.owned.push(geo);
       return geo;
     };
+    // Shapes marked (SHAPES[…].marks) carry a small dark arrow on every sticker of a centre and of a
+    // corner that shows one colour only (a triangle in the middle of a face): the arrow turns with the
+    // piece, so a piece left turned in place shows, as the super cube's centres do.
+    const marked = (cubie, faces) => !!shape.marks
+      && (cubie.home.filter((v) => v).length === 1 || (cubie.home.every((v) => v) && faces.filter((f) => f.color).length === 1));
     cube.cubies.forEach((cubie) => {
       const g = new THREE.Group();
       this.root.add(g);
@@ -175,6 +211,7 @@ export class CubeView {
         }).filter(Boolean);
         const plates = new THREE.Mesh(flat(outer), this.mirror);
         g.add(plates);
+        this.plates.push({ mesh: plates, cubie });
         const all = faces.flatMap((f) => f.points);
         const middle = all.reduce((sum, q) => sum.add(new THREE.Vector3(...q)), new THREE.Vector3()).divideScalar(all.length);
         for (const m of [body, plates]) {
@@ -188,7 +225,10 @@ export class CubeView {
         const points = inset(f.points, f.normal, 0.055);
         if (!points) continue;
         const lifted = points.map((p) => p.map((v, i) => v + f.normal[i] * 0.004));
-        g.add(new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color)));
+        const sticker = new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color));
+        this.shapeStickers.push({ mesh: sticker, cubie, color: f.color });
+        g.add(sticker);
+        if (marked(cubie, faces)) g.add(new THREE.Mesh(flat([{ points: arrowOn(points, f.normal, cubie.home), n: f.normal }]), this.body));
       }
     });
   }
@@ -318,6 +358,7 @@ export class CubeView {
         face.position.set(...center);
         face.position.setComponent(a, center[a] + Math.sign(cubie.home[a]) * (size[a] / 2 + 0.006));
         g.add(face);
+        this.plates.push({ mesh: face, cubie });
       }
       this.root.add(g);
       this.groups.push(g);
@@ -332,14 +373,31 @@ export class CubeView {
       m4.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
       this.groups[i].quaternion.setFromRotationMatrix(m4);
     });
+    const dim = (cubie) => !!this.focus && !this.focus(cubie);
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
-      mesh.material = this.material(this.cube.cubies[ci].stickers[si].color);
+      const cubie = this.cube.cubies[ci];
+      mesh.material = dim(cubie) ? this.dimmed : this.material(cubie.stickers[si].color);
     }
+    for (const { mesh, cubie, color } of this.shapeStickers) mesh.material = dim(cubie) ? this.dimmed : this.material(color);
+    for (const { mesh, cubie } of this.plates) mesh.material = dim(cubie) ? this.dimmed : this.mirror;
     if (this.instanced) {
-      const { stickers, slots, color } = this.instanced;
-      slots.forEach(({ ci, si }, k) => stickers.setColorAt(k, color.setHex(COLOR_HEX[this.cube.cubies[ci].stickers[si].color] ?? COLOR_HEX.X)));
-      stickers.instanceColor.needsUpdate = true;
+      const inst = this.instanced;
+      // Big cubes draw their stickers as instances: a piece that does not matter in a lesson step is grey.
+      // A move changes no sticker's colour: the colours go to the graphics card again only when one
+      // differs from what was sent (a lesson step's other pieces, a sticker painted).
+      const grey = this.dimmed.color.getHex();
+      inst.sent ||= new Int32Array(inst.slots.length).fill(-1);
+      let changed = false;
+      inst.slots.forEach(({ ci, si }, k) => {
+        const cubie = this.cube.cubies[ci];
+        const hex = dim(cubie) ? grey : COLOR_HEX[cubie.stickers[si].color] ?? COLOR_HEX.X;
+        if (inst.sent[k] === hex) return;
+        inst.sent[k] = hex;
+        inst.stickers.setColorAt(k, inst.color.setHex(hex));
+        changed = true;
+      });
+      if (changed) inst.stickers.instanceColor.needsUpdate = true;
       this.placeInstances();
     }
   }

@@ -114,6 +114,13 @@ test('one turn of each tool', () => {
   assert.ok(clis.byId('vibe').turn(ctx).args.includes('--model'));
   assert.ok(!clis.byId('vibe').turn({ ...ctx, session: 's1' }).args.includes('--model'));
   assert.equal(clis.byId('agy').turn(ctx).args.at(-1), ctx.prompt);
+  // What a tool would keep of the chat outside the chat folder is sent into it, or not written at all.
+  const copilot = clis.byId('copilot').turn(ctx).args;
+  assert.equal(copilot[copilot.indexOf('--log-level') + 1], 'none');
+  assert.equal(copilot[copilot.indexOf('--log-dir') + 1], path.join('work', 'logs'));
+  const agy = clis.byId('agy').turn(ctx).args;
+  assert.equal(agy[agy.indexOf('--log-file') + 1], path.join('work', 'agy.log'));
+  assert.deepEqual(clis.byId('vibe').turn(ctx).env, { VIBE_SESSION_LOGGING__SAVE_DIR: path.join('work', 'vibe-sessions') });
 });
 
 test('the guide goes into the first message only where a tool has no other door for it', () => {

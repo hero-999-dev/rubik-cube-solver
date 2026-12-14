@@ -1,0 +1,575 @@
+// Twisty puzzles (part 3): a beginner method for each puzzle of core/twisty.js, played on its own model.
+//
+// A twisty puzzle has no fixed centres to hold it by, so a goal here says which pieces stand together
+// as on a solved puzzle: some turn of the whole puzzle takes each of them home at once (together()).
+// The goals grow from step to step (each holds the pieces of the steps before it), so the earlier
+// pieces pin the frame. Every algorithm of a step also leaves those pieces where they were, not only
+// together: test/lessons.test.js checks it (inPlace), so the 3D shows the finished part standing still.
+// The model has no whole-puzzle turns: the first layer is built at the bottom (the yellow face, on the
+// Megaminx and the Kilominx the grey one) and the last one is solved on top, where the view looks.
+// Moves are written as the app writes them (core/twisty.js): skewb-like puzzles name a turn by its
+// corner (UFR), the dodecahedra and the FTO by their faces, a Square-1 move is (x,y) or «/».
+//
+// SOURCES CONSULTED (methods and algorithms; every algorithm was checked, and most found, on the app's
+// own models by search; the texts are our own):
+//   ruwix.com/twisty-puzzles/pyraminx-triangle-rubiks-cube/ (tips, centres, edges; the three-edge cycles
+//     and the two-edge flip, written there with one-tip letters)
+//   ruwix.com/twisty-puzzles/skewb-cube-puzzle-solution/ (first face, then the centres with two
+//     sledgehammers from two sides, then the corners with the sledgehammer twice)
+//   ruwix.com/twisty-puzzles/megaminx-gigaminx-teraminx-petaminx/ (star, layers, F R U R' U' F',
+//     R U R' U R U2' R' U, L' U2 R U2' L U2 R' U2', R' D' R D)
+//   ruwix.com/twisty-puzzles/kilominx/ (corners layer by layer, R' D' R D)
+//   ruwix.com/twisty-puzzles/square-1-back-to-square-one/ (cube shape, corners and edges to their layers,
+//     corners, edges, parity; its algorithms written for the app's model: the app counts (x,y) the other
+//     way round, so the signs are turned over, e.g. its parity / (3,3) / (1,0) / … becomes / (-3,-3) / (-1,0) / …)
+//   jaapsch.net/puzzles/square1.htm (cube shape: the layer shapes square, mushroom, shield, fist, paw, barrel,
+//     scallop, kite; method 1, six corners in one layer and five sequences by the edges between the other two
+//     corners, used here with the signs turned as for ruwix; method 3 after Robert Richter, twin layers split
+//     scallops → barrels → kites → squares) and jaapsch.net/puzzles/square1d.htm (the shapes by corners per layer)
+//   cubezone.be/square1step1.html (the shape names by corners: star; paired, perpendicular, parallel edges;
+//     the ten four-corner shapes; the two-corner layers 4-4 … 8)
+//   The routes into a known shape (star below or twin layers) were found by a search on the app's model.
+//   worldcubeassociation.org/regulations/ article 12 (notation: Pyraminx U/u, Skewb, Megaminx, Square-1)
+//   jaapsch.net/puzzles/diamond.htm (Skewb Diamond: the three top corners, the three bottom ones, then the
+//     free face centres; R'D'R, LDL', R'BD'RL', DL'BRB'L, LR'L'R'LR'L'R', RLRL'RLRL', RDRDRB'L'B'L'B').
+//     Jaap turns four faces only (L, R, D, B: the front face's three neighbours and the face behind it),
+//     clockwise seen from the face, as the app does. With the white face (UFR) at the front, where the view
+//     looks, his L R D B are the app's UFL UBR DFR DBL; written so, each sequence does on the model what
+//     the page says (e.g. R'D'R = UBR' DFR' UBR). Also afortmadeofbooks.blogspot.com/2024/12/
+//     diamond-skewb-tutorial.html (the same order: corners, then centres).
+//   jaapsch.net/puzzles/dinocube.htm (Dino: the three edges round one corner, the six next to them, each
+//     put in by top corner, bottom corner, top corner back; the last three take at most one turn). Jaap
+//     writes no letters: the inserts here are his three-move pattern with the app's corners (UFL UFR UFL',
+//     DFR UFR' DFR', …). ruwix.com/twisty-puzzles/dino-cube/ (first face, middle, last layer) was read too.
+//   jaapsch.net/puzzles/floppy.htm (Floppy: back-left corner; LBL and BLB flip the back and the left edge;
+//     the back-right corner with R or FR; RFRFR flips the right edge; F the front). Jaap's letters are half
+//     turns, the app writes them R2 L2 F2 B2: L2 B2 L2, B2 L2 B2, R2 / F2 R2, R2 F2 R2 F2 R2, F2. Also
+//     ruwix.com/twisty-puzzles/super-floppy-cube/ and thecuberscorner.blogspot.com/2010/05/
+//     how-to-solve-floppy-cube-1x3x3.html.
+//   2x2x3 and FTO: no beginner page loaded for them; their methods follow the usual layer-by-layer plan
+//   (FTO: corners, edges, centres by commutators) and every algorithm was found by a search on the app's model.
+
+import { Twisty, stepOf } from '../twisty.js';
+
+
+// ---------- pieces ----------
+const colours = (q) => q.faces.filter((f) => f.color).map((f) => f.color);
+const has = (q, c) => colours(q).includes(c);
+const size = (q) => colours(q).length;
+const far = (q) => Math.hypot(...q.home);
+// Which pieces of a puzzle a test picks, by index (cached per puzzle and test).
+const CACHE = new Map();
+function pick(p, name, test) {
+  const key = p.kind + ':' + name;
+  if (!CACHE.has(key)) CACHE.set(key, p.built.pieces.map((q, i) => i).filter((i) => p.built.pieces[i].colored && test(p.built.pieces[i])));
+  return CACHE.get(key);
+}
+// The rotations g (as indices) under which every listed piece looks as on a solved puzzle.
+function frames(p, list) {
+  const { group, pieces } = p.built;
+  return group.map((_, g) => g).filter((g) => list.every((i) => pieces[i].canon[p.cubies[i].r] === pieces[i].canon[g]));
+}
+export const together = (p, list) => frames(p, list).length > 0;
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+const carry = (m, v) => [0, 1, 2].map((r) => m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]);
+// Placed: the piece stands where the frame g puts its home (it may still be turned).
+const placedIn = (p, g, i) => near(p.position(p.cubies[i]), carry(p.built.group[g], p.built.pieces[i].home));
+// Facing: the sticker of colour c points where the frame g puts that colour's face.
+function facingIn(p, g, i, c) {
+  const f = p.built.pieces[i].faces.find((x) => x.color === c);
+  return near(carry(p.cubies[i].m, f.normal), carry(p.built.group[g], f.normal));
+}
+
+// Piece sets of each puzzle (by colours and home), and the goals made of them.
+const SETS = {
+  pyraminx: {
+    tips: (q) => far(q) > 1.5, axials: (q) => size(q) === 3 && far(q) < 1.5, edges: (q) => size(q) === 2,
+    layerAxials: (q) => size(q) === 3 && far(q) < 1.5 && has(q, 'Y'), layerTips: (q) => far(q) > 1.5 && has(q, 'Y'),
+    layerEdges: (q) => size(q) === 2 && has(q, 'Y'),
+  },
+  skewb: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1, layer: (q) => has(q, 'Y') },
+  // Skewb Diamond (as Jaap's method): only the faces UFL, UBR, DFR, DBL are turned, so their triangles
+  // never leave (fixed); the other four move (free). Top: the corners round the purple face (up, left, back).
+  diamond: {
+    corners: (q) => size(q) === 4, fixed: (q) => size(q) === 1 && 'ORGY'.includes(colours(q)[0]),
+    free: (q) => size(q) === 1 && 'WPBK'.includes(colours(q)[0]),
+    top: (q) => size(q) === 4 && (q.home[1] > 0.5 || q.home[0] < -0.5 || q.home[2] < -0.5),
+  },
+  // Dino: the three edges round the yellow-blue-orange corner (down, back, left), the six next to them,
+  // the three round the white-green-red one.
+  dino: {
+    first: (q) => colours(q).every((c) => 'YBO'.includes(c)), last: (q) => colours(q).every((c) => 'WGR'.includes(c)),
+    middle: (q) => size(q) === 2 && !colours(q).every((c) => 'YBO'.includes(c)) && !colours(q).every((c) => 'WGR'.includes(c)),
+  },
+  tower: { bottom: (q) => has(q, 'Y') && size(q) === 3, middle: (q) => size(q) === 2, top: (q) => has(q, 'W') && size(q) === 3 },
+  // Floppy (as Jaap's method), each set holding the ones before it: the back-left corner, the back and left
+  // edges, the back-right corner, the right edge.
+  floppy: {
+    corners: (q) => size(q) === 4, edges: (q) => size(q) === 3, centre: (q) => size(q) === 2,
+    firstCorner: (q) => size(q) === 4 && has(q, 'O') && has(q, 'B'),
+    firstEdges: (q) => SETS.floppy.firstCorner(q) || (size(q) === 3 && (has(q, 'B') || has(q, 'O'))),
+    secondCorner: (q) => SETS.floppy.firstEdges(q) || (size(q) === 4 && has(q, 'R') && has(q, 'B')),
+    rightEdge: (q) => SETS.floppy.secondCorner(q) || (size(q) === 3 && has(q, 'R')),
+  },
+  fto: { corners: (q) => size(q) === 4, edges: (q) => size(q) === 2, centres: (q) => size(q) === 1 },
+  megaminx: {
+    centres: (q) => size(q) === 1, edges: (q) => size(q) === 2, corners: (q) => size(q) === 3,
+    star: (q) => size(q) === 1 || (size(q) === 2 && has(q, 'E')), first: (q) => size(q) === 1 || has(q, 'E'),
+    lower: (q) => !has(q, 'W') || size(q) === 1, topEdges: (q) => size(q) === 2 && has(q, 'W'), topCorners: (q) => size(q) === 3 && has(q, 'W'),
+  },
+  kilominx: { first: (q) => has(q, 'E'), lower: (q) => !has(q, 'W'), top: (q) => has(q, 'W') },
+  square1: {
+    corners: (q) => size(q) === 3 && far(q) > 0.6, edges: (q) => size(q) === 2, middle: (q) => size(q) === 3 && far(q) < 0.6,
+    cornersAndMiddle: (q) => size(q) === 3,
+  },
+};
+const set = (p, name) => pick(p, name, SETS[p.kind][name]);
+const sets = (p, names) => names.flatMap((n) => set(p, n));
+// A goal: these sets stand together (and, with more, a test of its own in that frame).
+const all = (kind, names, more) => (p) => {
+  if (p.kind !== kind) return false;
+  const gs = frames(p, sets(p, names));
+  return gs.length > 0 && (!more || gs.some((g) => more(p, g)));
+};
+// A goal on a puzzle that cannot stand turned as a whole (the Floppy's edges never leave their side):
+// these sets stand at home.
+const home = (kind, names) => (p) => p.kind === kind
+  && sets(p, names).every((i) => p.built.pieces[i].canon[p.cubies[i].r] === p.built.pieces[i].canon[0]);
+
+// Square-1: cube shape = each layer goes corner, edge, corner, edge … all round (it may stand turned),
+// and the middle layer's right half is not turned over.
+function layerOrder(p) {
+  const out = { up: [], down: [] };
+  p.cubies.forEach((c, i) => {
+    const q = p.built.pieces[i];
+    if (far(q) < 0.6) return;
+    const at = p.position(c);
+    out[at[1] > 0 ? 'up' : 'down'].push([Math.atan2(at[0], at[2]), i]);
+  });
+  for (const k of Object.keys(out)) out[k].sort((a, b) => a[0] - b[0]);
+  return out;
+}
+export function cubeShape(p) {
+  const mid = set(p, 'middle'), { pieces } = p.built;
+  if (!mid.every((i) => pieces[i].canon[p.cubies[i].r] === pieces[i].canon[0])) return false;
+  const L = layerOrder(p);
+  return Object.values(L).every((list) => list.length === 8
+    && list.every(([, i], j) => size(pieces[i]) !== size(pieces[list[(j + 1) % 8][1]])));
+}
+// All white pieces in the top layer, all yellow ones in the bottom one.
+const whiteUp = (p) => layerOrder(p).up.every(([, i]) => has(p.built.pieces[i], 'W'));
+
+// The shape of a layer, by the names beginner guides use. A layer read round as c (corner) and e (edge),
+// the same shape however it stands turned or seen from below (so a left and a right fist are one fist):
+// six corners: the star; four: square, kite, barrel, scallop, shield, mushroom, fist, paw; five: the two
+// edges paired, perpendicular or parallel; two: how many edges lie on the shorter way between the corners.
+const FOUR = {
+  cececece: 'square', cceceece: 'kite', cceeccee: 'barrel', cccceeee: 'scallop', ccceecee: 'shield',
+  ccecceee: 'mushroom', cceecece: 'fist', ccceceee: 'paw',
+};
+const FIVE = { cccccee: 'paired', ccccece: 'perpendicular', cccecce: 'parallel' };
+function nameOf(word) {
+  const turns = (w) => [...w].map((_, k) => w.slice(k) + w.slice(0, k));
+  const all = [...turns(word), ...turns([...word].reverse().join(''))];
+  const corners = [...word].filter((x) => x === 'c').length;
+  const known = Object.entries(corners === 4 ? FOUR : corners === 5 ? FIVE : {}).find(([w]) => all.includes(w));
+  if (known) return known[1];
+  if (corners === 6) return 'star';
+  if (corners === 2) {
+    const k = all.find((w) => w[0] === 'c').indexOf('c', 1) - 1;
+    return 'two' + Math.min(k, 8 - k);
+  }
+  return corners + 'corners';
+}
+export function layerShapes(p) {
+  const L = layerOrder(p), word = (list) => list.map(([, i]) => (size(p.built.pieces[i]) === 3 ? 'c' : 'e')).join('');
+  return { up: nameOf(word(L.up)), down: nameOf(word(L.down)) };
+}
+// A shape a beginner knows the way from: the star below (six corners in the bottom layer), or both layers
+// alike as square, kite, barrel or scallop (the middle may be bent), or the cube itself.
+const TWINS = ['square', 'kite', 'barrel', 'scallop'];
+export function knownShape(p) {
+  const s = layerShapes(p);
+  return s.down === 'star' || (s.up === s.down && TWINS.includes(s.up)) || cubeShape(p);
+}
+
+export const TWISTY_GOALS = {
+  // Pyraminx: each tip turned as its centre, then the three centres around the yellow face, its edges.
+  pyraTips: (p) => p.kind === 'pyraminx' && set(p, 'tips').every((t) => {
+    const tip = p.built.pieces[t], axial = set(p, 'axials').find((a) => near(p.built.pieces[a].home.map((v) => v * 2), tip.home));
+    return together(p, [t, axial]);
+  }),
+  pyraCentres: (p) => TWISTY_GOALS.pyraTips(p) && all('pyraminx', ['layerAxials', 'layerTips'])(p),
+  pyraLayer: (p) => TWISTY_GOALS.pyraTips(p) && all('pyraminx', ['layerAxials', 'layerTips', 'layerEdges'])(p),
+  // Skewb: the yellow face (centre and four corners), the centres, the corners.
+  skewbLayer: all('skewb', ['layer']),
+  skewbCentres: all('skewb', ['layer', 'centres']),
+  // Skewb Diamond: the three top corners, all six corners (the fixed triangles pin the frame), the free triangles.
+  diamondTop: all('diamond', ['fixed', 'top']),
+  diamondCorners: all('diamond', ['fixed', 'corners']),
+  // Dino: the three edges round one corner, the six next to them, the last three.
+  dinoFirst: all('dino', ['first']),
+  dinoMiddle: all('dino', ['first', 'middle']),
+  // 2x2x3: the yellow layer, the middle pieces, the white layer.
+  towerBottom: all('tower', ['bottom']),
+  towerMiddle: all('tower', ['bottom', 'middle']),
+  // Floppy: the back-left corner, the back and left edges, the back-right corner, the right edge.
+  floppyCorner: home('floppy', ['firstCorner']),
+  floppyEdges: home('floppy', ['firstEdges']),
+  floppyBack: home('floppy', ['secondCorner']),
+  floppyRight: home('floppy', ['rightEdge']),
+  // FTO: corners, edges, centres.
+  ftoCorners: all('fto', ['corners']),
+  ftoEdges: all('fto', ['corners', 'edges']),
+  // Megaminx: the grey star, the grey face, the layers up to the last face, then the last face as a 3x3's.
+  megaStar: all('megaminx', ['star']),
+  megaFirst: all('megaminx', ['first']),
+  megaLower: all('megaminx', ['lower']),
+  megaEdgesUp: all('megaminx', ['lower'], (p, g) => set(p, 'topEdges').every((i) => facingIn(p, g, i, 'W'))),
+  megaEdges: all('megaminx', ['lower', 'topEdges']),
+  megaCornersPlaced: all('megaminx', ['lower', 'topEdges'], (p, g) => set(p, 'topCorners').every((i) => placedIn(p, g, i))),
+  // Kilominx: the grey face, the corners up to the last face, the last corners placed.
+  kiloFirst: all('kilominx', ['first']),
+  kiloLower: all('kilominx', ['lower']),
+  kiloPlaced: all('kilominx', ['lower'], (p, g) => set(p, 'top').every((i) => placedIn(p, g, i))),
+  // Square-1: a known shape, cube shape, the colours in their layers, the corners (with the middle), all.
+  sq1Known: (p) => p.kind === 'square1' && knownShape(p),
+  sq1Shape: (p) => p.kind === 'square1' && cubeShape(p),
+  sq1Split: (p) => p.kind === 'square1' && cubeShape(p) && whiteUp(p),
+  sq1Corners: (p) => p.kind === 'square1' && cubeShape(p) && whiteUp(p) && together(p, set(p, 'cornersAndMiddle')),
+};
+
+// The pieces a goal asks for stand at home, the puzzle not turned as a whole (the view shows them still).
+const GOAL_SETS = {
+  pyraTips: ['tips', 'axials'], pyraCentres: ['layerAxials', 'layerTips'], pyraLayer: ['layerAxials', 'layerTips', 'layerEdges'],
+  skewbLayer: ['layer'], skewbCentres: ['layer', 'centres'],
+  diamondTop: ['fixed', 'top'], diamondCorners: ['fixed', 'corners'],
+  dinoFirst: ['first'], dinoMiddle: ['first', 'middle'], towerBottom: ['bottom'], towerMiddle: ['bottom', 'middle'],
+  floppyCorner: ['firstCorner'], floppyEdges: ['firstEdges'], floppyBack: ['secondCorner'], floppyRight: ['rightEdge'],
+  ftoCorners: ['corners'], ftoEdges: ['corners', 'edges'],
+  megaStar: ['star'], megaFirst: ['first'], megaLower: ['lower'], megaEdgesUp: ['lower'], megaEdges: ['lower', 'topEdges'], megaCornersPlaced: ['lower', 'topEdges'],
+  kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
+};
+export function inPlace(p, goal) {
+  if (!GOAL_SETS[goal]) return true;
+  const { pieces } = p.built;
+  // Pyraminx tips: the tip of the top corner may stand turned with its centre (both turn with U).
+  const list = goal === 'pyraTips' ? [] : sets(p, GOAL_SETS[goal]);
+  return list.every((i) => pieces[i].canon[p.cubies[i].r] === pieces[i].canon[0]);
+}
+
+// Pieces drawn in colour in a step (the rest grey): FOCUS keys 'tw.<puzzle>.<set>'.
+const cubieTest = (kind, name) => (cubie) => {
+  const q = { home: cubie.home, faces: cubie.faces };
+  return SETS[kind][name](q);
+};
+export const TWISTY_FOCUS = Object.fromEntries(Object.entries(SETS).flatMap(([kind, list]) => Object.keys(list).map((name) => ['tw.' + kind + '.' + name, cubieTest(kind, name)])));
+const anyOf = (...keys) => (cubie) => keys.some((k) => TWISTY_FOCUS[k](cubie));
+Object.assign(TWISTY_FOCUS, {
+  'tw.pyraminx.tipsAndAxials': anyOf('tw.pyraminx.tips', 'tw.pyraminx.axials'),
+  'tw.pyraminx.layer': anyOf('tw.pyraminx.layerAxials', 'tw.pyraminx.layerTips', 'tw.pyraminx.layerEdges'),
+  'tw.diamond.topFixed': anyOf('tw.diamond.top', 'tw.diamond.fixed'),
+  'tw.diamond.cornersFixed': anyOf('tw.diamond.corners', 'tw.diamond.fixed'),
+  'tw.dino.lower': anyOf('tw.dino.first', 'tw.dino.middle'),
+  'tw.tower.lower': anyOf('tw.tower.bottom', 'tw.tower.middle'),
+  'tw.fto.cornersEdges': anyOf('tw.fto.corners', 'tw.fto.edges'),
+});
+
+// ---------- moves ----------
+// The inverse of a move on a twisty puzzle: U2 on a Megaminx is undone by U2', «/» by itself.
+export function invertTwisty(p, move) {
+  if (move === '/') return move;
+  const sq = /^\((-?\d+),\s*(-?\d+)\)$/.exec(move);
+  if (sq) return `(${-Number(sq[1])},${-Number(sq[2])})`;
+  const x = p.parse(move), t = p.built.turns[x.turn];
+  return p.moveText(x.turn, stepOf(-x.step, t.order));
+}
+// Notation: the move turns some pieces, its inverse brings them back, and made again and again it
+// comes back to the start (a turn of a part, not of the whole).
+export function turnsPart(name, move) {
+  const p = new Twisty(name);
+  p.apply(move);
+  if (p.isSolved() && p.state.every((r) => r === 0)) return false;
+  const moved = p.state.some((r) => r !== 0) && !p.state.every((r) => r === p.state[0]);
+  p.apply(invertTwisty(p, move));
+  if (!p.state.every((r) => r === 0)) return false;
+  for (let k = 1; k <= 12; k++) { p.apply(move); if (p.state.every((r) => r === 0)) return moved; }
+  return false;
+}
+
+// ---------- the lessons ----------
+const notation = (puzzle, moves) => ({
+  id: puzzle + '.notation', goal: 'turnsPart', notation: true,
+  cases: moves.map(([key, alg]) => ({ id: 'move.' + puzzle + '.' + key, alg })),
+});
+const intro = (puzzle, alg, parts) => ({
+  id: puzzle + '.intro', goal: null,
+  cases: parts.map((part) => ({ id: puzzle + '.intro.' + part, focus: 'tw.' + puzzle + '.' + part, alg })),
+});
+const c = (id, alg, pre) => ({ id, alg, ...(pre ? { pre } : {}) });
+
+// Pyraminx: tips, the three centres round the yellow face, its edges, the last three edges.
+const PYRA_LL = "R U R' U R U R'";
+const PYRAMINX = {
+  method: 'pyraminx.method',
+  steps: [
+    intro('pyraminx', "R U' L B' u r'", ['tips', 'axials', 'edges']),
+    notation('pyraminx', [['U', 'U'], ['Ui', "U'"], ['u', 'u'], ['L', 'L'], ['R', 'R'], ['B', 'B']]),
+    { id: 'pyraminx.tips', focus: 'tw.pyraminx.tipsAndAxials', goal: 'pyraTips', keep: [], cases: [
+      c('pyraminx.tips.one', 'u', "R U' L B R' U"), c('pyraminx.tips.back', "b'", "R U' L B R' U"), c('pyraminx.tips.all', "u l' r b", "R U' L B R' U"),
+    ] },
+    { id: 'pyraminx.centres', focus: 'tw.pyraminx.layer', goal: 'pyraCentres', keep: ['pyraTips'], cases: [
+      c('pyraminx.centres.one', 'L', "U R U' R' L' U L B U' B'"), c('pyraminx.centres.two', "R' B", "U R U' R' L' U L B U' B'"),
+    ] },
+    { id: 'pyraminx.layer', focus: 'tw.pyraminx.layer', goal: 'pyraLayer', keep: ['pyraCentres'], cases: [
+      c('pyraminx.layer.left', "R U' R'", PYRA_LL + ' U'), c('pyraminx.layer.right', "L' U L", PYRA_LL + ' U'), c('pyraminx.layer.front', "U R U' R'", PYRA_LL + ' U'),
+    ] },
+    { id: 'pyraminx.last', goal: 'solved', keep: ['pyraLayer'], cases: [
+      c('pyraminx.last.right', PYRA_LL), c('pyraminx.last.left', "R' U' R U' R' U' R"),
+      c('pyraminx.last.flip', "R' L R L' U L' U' L"), c('pyraminx.last.turn', 'U'),
+    ] },
+  ],
+};
+
+// Skewb (as ruwix's beginner method): the yellow face, the five other centres, the top corners.
+const SLEDGE = "UFR' UFL UFR UFL'";
+const SKEWB = {
+  method: 'skewb.method',
+  steps: [
+    intro('skewb', "UFR DBL' UBR DFL'", ['corners', 'centres']),
+    notation('skewb', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBL', 'UBL'], ['DFR', 'DFR']]),
+    { id: 'skewb.layer', focus: 'tw.skewb.layer', goal: 'skewbLayer', keep: [], cases: [
+      c('skewb.layer.left', "UFR'", SLEDGE + " UBR' UFR UBR UFR'"), c('skewb.layer.back', 'UFR', SLEDGE + " UBR' UFR UBR UFR'"),
+      c('skewb.layer.twisted', "UFL UFR UFL' UFR'", SLEDGE + " UBR' UFR UBR UFR'"), c('skewb.layer.up', "UFR' UFL UFR' UFL'", SLEDGE + " UBR' UFR UBR UFR'"),
+    ] },
+    { id: 'skewb.centres', focus: 'tw.skewb.centres', goal: 'skewbCentres', keep: ['skewbLayer'], cases: [
+      c('skewb.centres.right', "UBR UBL' UBR' UBL UFL UFR' UFL' UFR", `(${SLEDGE})x2`),
+      c('skewb.centres.left', "UFR' UFL UFR UFL' UBL' UBR UBL UBR'", `(${SLEDGE})x2`),
+      c('skewb.centres.pairs', "(UBL UBR UFL' UFR')x2 UFL UFR UBR UFL UBR' UFL' UBR' UFR'", `(${SLEDGE})x2`),
+    ] },
+    { id: 'skewb.corners', focus: 'tw.skewb.corners', goal: 'solved', keep: ['skewbCentres'], cases: [
+      c('skewb.corners.four', `(${SLEDGE})x2`), c('skewb.corners.other', "(UFL UFR' UFL' UFR)x2"),
+      c('skewb.corners.two', `(${SLEDGE})x2 (UBR' UFR UBR UFR')x2`),
+    ] },
+  ],
+};
+
+// Skewb Diamond (Jaap Scherphuis's method): only four faces turn, Jaap's L R D B = UFL UBR DFR DBL, so
+// their triangles stay and pin the frame. The three top corners (round the purple face) one by one from
+// the bottom corner (R'D'R, LDL', R'BD'RL' flips one in place), the three bottom corners by turning D and
+// twisting two (DL'BRB'L), then the four free triangles (two three-cycles and a double swap).
+const DIA_TWIST = "DFR UFL' DBL UBR DBL' UFL";
+const DIA_CENTRES = "(UFL UBR' UFL' UBR')x2";
+const DIA_MESS = `${DIA_TWIST} DFR ${DIA_CENTRES}`; // the bottom corners and the free triangles only
+const DIAMOND = {
+  method: 'diamond.method',
+  steps: [
+    intro('diamond', "UBR DFR' UFL DBL'", ['corners', 'fixed', 'free']),
+    notation('diamond', [['UBR', 'UBR'], ['UBRi', "UBR'"], ['UFL', 'UFL'], ['DFR', 'DFR'], ['DBL', 'DBL']]),
+    { id: 'diamond.top', focus: 'tw.diamond.topFixed', goal: 'diamondTop', keep: [], cases: [
+      c('diamond.top.right', "UBR' DFR' UBR", DIA_MESS), c('diamond.top.left', "UFL DFR UFL'", DIA_MESS),
+      c('diamond.top.turn', "DFR UBR' DFR' UBR", DIA_MESS), c('diamond.top.flip', "UBR' DBL DFR' UBR UFL'", DIA_MESS),
+    ] },
+    { id: 'diamond.bottom', focus: 'tw.diamond.cornersFixed', goal: 'diamondCorners', keep: ['diamondTop'], cases: [
+      c('diamond.bottom.turn', 'DFR', DIA_CENTRES), c('diamond.bottom.back', "DFR'", DIA_CENTRES),
+      c('diamond.bottom.twist', DIA_TWIST, DIA_CENTRES),
+    ] },
+    { id: 'diamond.centres', focus: 'tw.diamond.free', goal: 'solved', keep: ['diamondCorners'], cases: [
+      c('diamond.centres.anti', DIA_CENTRES), c('diamond.centres.clock', "(UBR UFL UBR UFL')x2"),
+      c('diamond.centres.swap', "UBR DFR UBR DFR UBR DBL' UFL' DBL' UFL' DBL'"),
+    ] },
+  ],
+};
+
+// Dino (Jaap Scherphuis's method): the three edges round the yellow-blue-orange corner, the six next to
+// them, each put in by a top corner, a bottom corner and the top corner back, then the last three edges
+// round the white-green-red corner with at most one turn.
+const DINO_MIX = "UFR UBR' DFR UFL'"; // none of the first three edges
+const DINO = {
+  method: 'dino.method',
+  steps: [
+    intro('dino', "UFR DBL' UBR DFL'", ['first', 'middle', 'last']),
+    notation('dino', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UFL', 'UFL'], ['UBL', 'UBL'], ['DFR', 'DFR']]),
+    { id: 'dino.first', focus: 'tw.dino.first', goal: 'dinoFirst', keep: [], cases: [
+      c('dino.first.back', "UBL'", DINO_MIX), c('dino.first.left', 'UBL', DINO_MIX), c('dino.first.far', 'UFL UBL', DINO_MIX),
+    ] },
+    { id: 'dino.middle', focus: 'tw.dino.lower', goal: 'dinoMiddle', keep: ['dinoFirst'], cases: [
+      c('dino.middle.side', "UFL UFR UFL'", 'UFR'), c('dino.middle.top', "UFL UFR' UFL'", 'UFR'),
+      c('dino.middle.down', "DFR UFR' DFR'", 'UFR'),
+    ] },
+    { id: 'dino.last', goal: 'solved', keep: ['dinoMiddle'], cases: [
+      c('dino.last.clock', 'UFR'), c('dino.last.anti', "UFR'"),
+    ] },
+  ],
+};
+
+// 2x2x3: the yellow layer, the middle pieces, the white corners by three-cycles.
+const TOWER = {
+  method: 'tower.method',
+  steps: [
+    intro('tower', "R2 U F2 D' L2 U'", ['bottom', 'middle', 'top']),
+    notation('tower', [['U', 'U'], ['Ui', "U'"], ['D', 'D'], ['R2', 'R2'], ['F2', 'F2']]),
+    { id: 'tower.bottom', focus: 'tw.tower.bottom', goal: 'towerBottom', keep: [], cases: [
+      c('tower.bottom.above', "R2 U R2 U' R2", 'U R2 U2 R2 U2 R2 U'), c('tower.bottom.back', "U R2 U R2 U' R2", 'U R2 U2 R2 U2 R2 U'),
+    ] },
+    { id: 'tower.middle', focus: 'tw.tower.lower', goal: 'towerMiddle', keep: ['towerBottom'], cases: [
+      c('tower.middle.swap', 'R2 U2 R2 U2 R2 U2', "U'"), c('tower.middle.cycle', "R2 D' U F2 D U'", "U'"),
+    ] },
+    { id: 'tower.top', goal: 'solved', keep: ['towerMiddle'], cases: [
+      c('tower.top.turn', 'U'), c('tower.top.right', "F2 U F2 R2 D R2 D' R2 U R2"), c('tower.top.left', "R2 U' F2 D R2 D' R2 U F2 R2"),
+    ] },
+  ],
+};
+
+// Floppy (Jaap Scherphuis's method; his half turns B F L R are the app's B2 F2 L2 R2): the back-left
+// corner, the back and left edges (LBL, BLB), the back-right corner (R or FR), the right edge (RFRFR),
+// then F puts the front edge and the front corners right together.
+const FLOPPY = {
+  method: 'floppy.method',
+  steps: [
+    intro('floppy', 'R2 F2 L2 B2 R2', ['corners', 'edges']),
+    notation('floppy', [['R2', 'R2'], ['L2', 'L2'], ['F2', 'F2'], ['B2', 'B2']]),
+    { id: 'floppy.corner', focus: 'tw.floppy.firstCorner', goal: 'floppyCorner', keep: [], cases: [
+      c('floppy.corner.left', 'L2', 'R2 F2'), c('floppy.corner.back', 'B2', 'R2 F2'), c('floppy.corner.across', 'F2 L2', 'R2 F2'),
+    ] },
+    { id: 'floppy.edges', focus: 'tw.floppy.firstEdges', goal: 'floppyEdges', keep: ['floppyCorner'], cases: [
+      c('floppy.edges.back', 'L2 B2 L2', 'R2 F2'), c('floppy.edges.left', 'B2 L2 B2', 'R2 F2'),
+      c('floppy.edges.both', 'L2 B2 L2 B2 L2 B2', 'R2 F2'),
+    ] },
+    { id: 'floppy.corner2', focus: 'tw.floppy.secondCorner', goal: 'floppyBack', keep: ['floppyEdges'], cases: [
+      c('floppy.corner2.front', 'R2', 'F2'), c('floppy.corner2.left', 'F2 R2', 'F2'),
+    ] },
+    { id: 'floppy.right', focus: 'tw.floppy.rightEdge', goal: 'floppyRight', keep: ['floppyBack'], cases: [
+      c('floppy.right.flip', 'R2 F2 R2 F2 R2', 'F2'),
+    ] },
+    { id: 'floppy.front', goal: 'solved', keep: ['floppyRight'], cases: [c('floppy.front.flip', 'F2')] },
+  ],
+};
+
+// FTO: corners by face turns, edges by a six-move cycle, centres by a commutator.
+const FTO_EDGES = "F U F U' F' U'";
+const FTO_CENTRES = "U F R F' U' L U F R' F' U' L'";
+const FTO = {
+  method: 'fto.method',
+  steps: [
+    intro('fto', "U R' F L' BR D'", ['corners', 'edges', 'centres']),
+    notation('fto', [['U', 'U'], ['Ui', "U'"], ['F', 'F'], ['R', 'R'], ['BR', 'BR']]),
+    { id: 'fto.corners', focus: 'tw.fto.corners', goal: 'ftoCorners', keep: [], cases: [
+      c('fto.corners.turn', 'U', FTO_EDGES + ' ' + FTO_CENTRES), c('fto.corners.cycle', "U F' U'", FTO_EDGES + ' ' + FTO_CENTRES),
+      c('fto.corners.twist', "R U R' F' U'", FTO_EDGES + ' ' + FTO_CENTRES),
+    ] },
+    { id: 'fto.edges', focus: 'tw.fto.cornersEdges', goal: 'ftoEdges', keep: ['ftoCorners'], cases: [
+      c('fto.edges.right', FTO_EDGES, FTO_CENTRES), c('fto.edges.left', "U F U F' U' F'", FTO_CENTRES),
+    ] },
+    { id: 'fto.centres', goal: 'solved', keep: ['ftoEdges'], cases: [
+      c('fto.centres.right', FTO_CENTRES), c('fto.centres.left', "L U F R F' U' L' U F R' F' U'"),
+    ] },
+  ],
+};
+
+// Megaminx: the grey star, the grey corners, the layers up to the last face, then four last steps.
+const MEGA_TOP = "U R F' U2 L BR'";
+const MEGA_LL = "F R U R' U' F'";
+const MEGA_EP = "R U R' U R U2' R' U";
+const MEGA_CP = "L' U2 R U2' L U2 R' U2'";
+const T5 = "R' DR' R DR";
+const MEGAMINX = {
+  method: 'megaminx.method',
+  steps: [
+    intro('megaminx', "R U F' DR L2 U'", ['centres', 'edges', 'corners']),
+    notation('megaminx', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['R', 'R'], ['F', 'F'], ['DR', 'DR']]),
+    { id: 'megaminx.star', focus: 'tw.megaminx.star', goal: 'megaStar', keep: [], cases: [
+      c('megaminx.star.side', "DR2'", MEGA_TOP), c('megaminx.star.between', "F DR2'", MEGA_TOP), c('megaminx.star.top', "F2 DR2'", MEGA_TOP),
+    ] },
+    { id: 'megaminx.corners', focus: 'tw.megaminx.first', goal: 'megaFirst', keep: ['megaStar'], cases: [
+      c('megaminx.corners.right', "DR F DR'", MEGA_TOP), c('megaminx.corners.left', "DL' F' DL", MEGA_TOP),
+      c('megaminx.corners.front', "DR F2 DR' F' DR F DR'", MEGA_TOP), c('megaminx.corners.twisted', "DR F2 DR' F2' DR F DR'", MEGA_TOP),
+    ] },
+    { id: 'megaminx.layers', focus: 'tw.megaminx.lower', goal: 'megaLower', keep: ['megaFirst'], cases: [
+      c('megaminx.layers.cornerRight', "R U R'", MEGA_LL), c('megaminx.layers.cornerFront', "F' U' F", MEGA_LL),
+      c('megaminx.layers.edgeRight', "U R U' R' U' F' U F", MEGA_LL), c('megaminx.layers.edgeLeft', "U' L' U L U F U' F'", MEGA_LL),
+    ] },
+    { id: 'megaminx.eo', goal: 'megaEdgesUp', keep: ['megaLower'], cases: [
+      c('megaminx.eo.next', "F U R U' R' F'", MEGA_EP), c('megaminx.eo.apart', MEGA_LL, MEGA_EP),
+    ] },
+    { id: 'megaminx.ep', goal: 'megaEdges', keep: ['megaLower', 'megaEdgesUp'], cases: [
+      c('megaminx.ep.right', MEGA_EP, MEGA_CP), c('megaminx.ep.left', "U' R U2 R' U' R U' R'", MEGA_CP),
+    ] },
+    { id: 'megaminx.cp', goal: 'megaCornersPlaced', keep: ['megaEdges'], cases: [
+      c('megaminx.cp.right', MEGA_CP, `(${T5})x2 U (${T5})x4 U'`), c('megaminx.cp.left', "R U2' L' U2 R' U2' L U2", `(${T5})x2 U (${T5})x4 U'`),
+    ] },
+    { id: 'megaminx.co', goal: 'solved', keep: ['megaCornersPlaced'], cases: [
+      c('megaminx.co.two', `(${T5})x2 U (${T5})x4 U'`), c('megaminx.co.three', `(${T5})x2 U (${T5})x2 U (${T5})x2 U2'`),
+    ] },
+  ],
+};
+
+// Kilominx: the Megaminx's corners alone.
+const KILOMINX = {
+  method: 'kilominx.method',
+  steps: [
+    intro('kilominx', "R U F' DR L2 U'", ['first', 'lower', 'top']),
+    notation('kilominx', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['R', 'R'], ['DR', 'DR']]),
+    { id: 'kilominx.first', focus: 'tw.kilominx.first', goal: 'kiloFirst', keep: [], cases: [
+      c('megaminx.corners.right', "DR F DR'", MEGA_TOP), c('megaminx.corners.left', "DL' F' DL", MEGA_TOP),
+      c('megaminx.corners.front', "DR F2 DR' F' DR F DR'", MEGA_TOP),
+    ] },
+    { id: 'kilominx.layers', focus: 'tw.kilominx.lower', goal: 'kiloLower', keep: ['kiloFirst'], cases: [
+      c('megaminx.layers.cornerRight', "R U R'", MEGA_CP), c('megaminx.layers.cornerFront', "F' U' F", MEGA_CP),
+    ] },
+    { id: 'kilominx.cp', goal: 'kiloPlaced', keep: ['kiloLower'], cases: [
+      c('megaminx.cp.right', MEGA_CP, `(${T5})x2 U (${T5})x4 U'`), c('megaminx.cp.left', "R U2' L' U2 R' U2' L U2", `(${T5})x2 U (${T5})x4 U'`),
+    ] },
+    { id: 'kilominx.co', goal: 'solved', keep: ['kiloPlaced'], cases: [
+      c('megaminx.co.two', `(${T5})x2 U (${T5})x4 U'`), c('megaminx.co.three', `(${T5})x2 U (${T5})x2 U (${T5})x2 U2'`),
+    ] },
+  ],
+};
+
+// Square-1: cube shape first (into a known shape, then the star's or the twin layers' route to the cube),
+// then the colours to their layers, the corners, the edges, the parity.
+const SQ_CORNERS = '/ (3,-3) / (0,3) / (-3,0) / (3,0) / (-3,0) /';
+const SQ_EDGES = '(0,-2) / (0,3) / (-1,-1) / (1,-2) / (0,2)';
+const SQ_STAR = [
+  '/ (2,4) / (1,2) / (3,3) /', '/ (-2,2) / (3,4) / (-4,3) / (5,4) / (-6,3) /', '/ (4,2) / (1,-4) / (3,0) /',
+  '/ (4,0) / (-5,-4) / (-2,3) / (5,4) / (-6,3) /', '/ (-2,-2) / (0,1) / (-3,-3) /',
+];
+const SQUARE1 = {
+  method: 'square1.method',
+  steps: [
+    intro('square1', '/ (0,3) / (-3,-3) / (1,0)', ['corners', 'edges', 'middle']),
+    notation('square1', [['u1', '(1,0)'], ['d1', '(0,1)'], ['u3', '(3,0)'], ['slash', '/'], ['ud', '(-1,0)']]),
+    // Into a known shape (the star below, or twin layers): «/» swaps the right halves, so a half with
+    // more corners on top than below sends corners down. Each start is a shape of its own (pre = a way to
+    // it and the case played forwards, so the start is that shape and the case ends in the star).
+    { id: 'square1.known', goal: 'sq1Known', keep: [], cases: [
+      c('square1.known.three', '(-4,0) /', '/ (3,3) / (2,1) / (0,-4) / (-4,0) /'),
+      c('square1.known.four', '(4,-2) / (-4,-2) /', '/ (0,3) / (0,1) / (0,2) / (2,0) / (-1,0) / (4,-2) / (-4,-2) /'),
+      c('square1.known.starUp', '/ (6,6) /', '/ (0,3) / (2,-5) / (4,2) / / (6,6) /'),
+    ] },
+    // From the star (six corners below) to the cube: the two top corners with 0 … 4 edges between them
+    // on the shorter way; Jaap Scherphuis's five sequences with the signs turned for the app's model.
+    { id: 'square1.star', goal: 'sq1Shape', keep: ['sq1Known'], cases: SQ_STAR.map((alg, k) => c('square1.star.e' + k, alg)) },
+    // Twin layers fall one shape per «/»: scallops → barrels → kites → squares; then the middle.
+    { id: 'square1.twins', goal: 'sq1Shape', keep: ['sq1Known'], cases: [
+      c('square1.twins.kite', '(1,0) /'), c('square1.twins.barrel', '/ (-3,-3) /'),
+      c('square1.twins.scallop', '/ (-2,-1) / (-3,-3) /'), c('square1.twins.middle', '/ (6,0) / (6,0) /'),
+    ] },
+    { id: 'square1.split', goal: 'sq1Split', keep: ['sq1Shape'], cases: [
+      c('square1.split.corner', '/ (0,-3) / (0,-1)'), c('square1.split.edges', '/ (1,1) / (0,-1)'),
+    ] },
+    { id: 'square1.corners', focus: 'tw.square1.cornersAndMiddle', goal: 'sq1Corners', keep: ['sq1Split'], cases: [
+      c('square1.corners.down', SQ_CORNERS, SQ_EDGES), c('square1.corners.up', '/ (-3,3) / (3,0) / (0,-3) / (0,3) / (0,-3) /', SQ_EDGES),
+    ] },
+    { id: 'square1.edges', goal: 'solved', keep: ['sq1Corners'], cases: [c('square1.edges.swap', SQ_EDGES)] },
+    { id: 'square1.parity', goal: 'solved', keep: ['sq1Corners'], cases: [
+      c('square1.parity.two', '/ (-3,-3) / (-1,0) / (2,2) / (-2,0) / (-2,-2) / (1,0) / (3,3) / (2,0) / (-3,-3) / (-3,0) / (1,1) / (3,0) / (-1,-1) / (4,3)'),
+    ] },
+  ],
+};
+
+export const TWISTY_LESSONS = {
+  pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
+  fto: FTO, megaminx: MEGAMINX, kilominx: KILOMINX, square1: SQUARE1,
+};
+

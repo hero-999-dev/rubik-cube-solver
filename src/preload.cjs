@@ -12,4 +12,11 @@ contextBridge.exposeInMainWorld('rcs', {
   setSettings: (next) => ipcRenderer.invoke('settings-set', next),
   findClis: () => ipcRenderer.invoke('clis-find'),
   getGuide: () => ipcRenderer.invoke('guide-get'),
+  // The update notice (desktop only): cb gets the state now and at every change; null = no notice.
+  onUpdate: (cb) => {
+    ipcRenderer.on('update', (_e, state) => cb(state));
+    ipcRenderer.invoke('update-get').then(cb);
+  },
+  updateGo: () => ipcRenderer.invoke('update-go'),
+  updateLater: () => ipcRenderer.invoke('update-later'),
 });

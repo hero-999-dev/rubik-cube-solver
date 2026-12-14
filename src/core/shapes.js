@@ -29,15 +29,17 @@ export const SHAPES = {
     label: 'Axis', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.1,
     planes: TILT.flatMap((v, i) => [plane(v, 1.5, 'RWG'[i]), plane(v.map((x) => -x), 1.5, 'OYB'[i])]),
   },
-  morphix: { label: 'Mastermorphix', n: 3, cuts: [0.5, 0.5, 0.5], size: 4.5, planes: tetra(2.3, 'RGBY') },
-  octa: { label: 'Oktahedron', n: 3, cuts: [0.5, 0.5, 0.5], size: 2.9, planes: octa(2.3, 'WRGOBYPK') },
+  // marks: the 3D draws an arrow on the centres and on the one-coloured triangles, whose turn in place
+  // the colours alone do not show (view3d.js).
+  morphix: { label: 'Mastermorphix', n: 3, cuts: [0.5, 0.5, 0.5], size: 4.5, marks: true, planes: tetra(2.3, 'RGBY') },
+  octa: { label: 'Oktahedron', n: 3, cuts: [0.5, 0.5, 0.5], size: 2.9, marks: true, planes: octa(2.3, 'WRGOBYPK') },
   barrel: {
     label: 'Fıçı', n: 3, cuts: [0.5, 0.5, 0.5], size: 3,
     planes: [...box([-1.5, -1.5, -1.5], [1.5, 1.5, 1.5], 'ROWYGB'),
       plane([H, 0, H], Math.SQRT2, 'P'), plane([H, 0, -H], Math.SQRT2, 'K'),
       plane([-H, 0, -H], Math.SQRT2, 'C'), plane([-H, 0, H], Math.SQRT2, 'L')],
   },
-  pyramorphix: { label: 'Pyramorphix', n: 2, cuts: [0, 0, 0], size: 3, planes: tetra(1.5, 'RGBY') },
+  pyramorphix: { label: 'Pyramorphix', n: 2, cuts: [0, 0, 0], size: 3, marks: true, planes: tetra(1.5, 'RGBY') },
   mirror2: {
     label: 'Mirror 2x2', n: 2, cuts: [0, 0, 0], size: 2.7, metal: true, offset: [-0.25, 0.3, -0.1],
     planes: box([-0.75, -1.3, -0.9], [1.25, 0.7, 1.1], 'MMMMMM'),

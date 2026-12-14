@@ -7,7 +7,9 @@ import { LANGS, ORDER, WORDS, t, maybe, setLang, getLang, missing, missingIn } f
 const src = path.resolve(import.meta.dirname, '..', 'src');
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
   e.isDirectory() ? (e.name === 'vendor' ? [] : files(path.join(dir, e.name)))
-    : /[.]c?js$/.test(e.name) && e.name !== 'i18n.js' ? [path.join(dir, e.name)] : []));
+    : /[.]c?js$/.test(e.name) && e.name !== 'i18n.js' && !isLessonWords(dir, e.name) ? [path.join(dir, e.name)] : []));
+// The lessons' words are in every language in files of their own (test/lessons.test.js checks them).
+function isLessonWords(dir, name) { return path.basename(dir) === 'lessons' && /^words(-[\w-]+)?[.]js$/.test(name); }
 
 // Every 'text' written in the code, comments and "texts" left out.
 const literals = (code) => code.split('\n').flatMap((line) => {

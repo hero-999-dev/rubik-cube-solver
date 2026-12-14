@@ -1,0 +1,683 @@
+// As lições dos outros quebra-cabeças em português (chaves: core/lessons/twisty.js; formato: core/lessons/words.js).
+export default {
+  // ---------- Pyraminx ----------
+  'pyraminx.method': 'Método para iniciantes: pontas, centros, as arestas amarelas, as três últimas arestas',
+  'pyraminx.intro.title': 'As peças do Pyraminx',
+  'pyraminx.intro.text': `O Pyraminx é uma pirâmide de quatro faces: aqui verde na frente, azul à direita, vermelho à esquerda e amarelo embaixo. Escolha um tipo de peça abaixo e veja os giros: esse tipo fica com as suas cores, o resto fica cinza.
+
+- Pontas (4): as pontinhas. Cada uma gira sozinha e nunca sai do seu canto.
+- Centros (4): as peças de três cores logo abaixo de cada ponta. Também ficam no seu canto; só giram ali.
+- Arestas (6): duas cores cada, entre dois cantos. São as peças que realmente andam pelo quebra-cabeça.
+
+O plano: girar as pontas para combinarem, alinhar os centros em volta da face amarela, colocar as três arestas amarelas e depois resolver as três últimas arestas em cima.`,
+  'pyraminx.intro.tips': 'Pontas',
+  'pyraminx.intro.axials': 'Centros',
+  'pyraminx.intro.edges': 'Arestas',
+  'pyraminx.notation.title': 'Como os movimentos são escritos',
+  'pyraminx.notation.text': `Segure o Pyraminx com a face amarela para baixo e uma face voltada para você. Cada canto tem uma letra: \`U\` o de cima, \`L\` o da esquerda, \`R\` o da direita, \`B\` o de trás.
+
+- Uma letra maiúscula gira esse canto com duas camadas (a ponta e o centro com as arestas em volta deles) um terço de volta, no sentido horário olhando o canto de fora.
+- Uma letra minúscula gira só a ponta: \`u\`, \`l\`, \`r\`, \`b\`.
+- Um ' gira no outro sentido: \`U'\`.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.pyraminx.U': '`U`: o canto de cima com as suas duas camadas, no sentido horário visto de cima. As três arestas de cima andam para a direita.',
+  'move.pyraminx.Ui': "`U'`: a mesma parte de cima no outro sentido. `U` e depois `U'` deixam tudo como estava.",
+  'move.pyraminx.u': '`u`: só a ponta de cima, no sentido horário. Nada mais se move, então as pontas podem ser acertadas quando você quiser.',
+  'move.pyraminx.L': '`L`: o canto da esquerda com as suas duas camadas, no sentido horário olhando esse canto.',
+  'move.pyraminx.R': '`R`: o canto da direita com as suas duas camadas, no sentido horário olhando esse canto.',
+  'move.pyraminx.B': '`B`: o canto de trás com as suas duas camadas, no sentido horário olhando-o por trás.',
+
+  'pyraminx.tips.title': '1. As pontas',
+  'pyraminx.tips.text': `Objetivo: cada ponta mostra as mesmas cores do centro logo abaixo dela.
+
+Olhe um canto: o centro sob a ponta tem três cores. Gire a ponta (\`u\`, \`l\`, \`r\` ou \`b\`, ou os mesmos com ') até as cores dela continuarem as do centro. Uma ponta nunca precisa de mais de um giro, para um lado ou para o outro.
+
+É o passo mais fácil e nunca se desfaz depois: os giros maiores levam a ponta e o centro juntos.`,
+  'pyraminx.tips.one': 'Ponta de cima',
+  'pyraminx.tips.one.text': 'A ponta de cima está desalinhada do seu centro: `u` a coloca de volta no lugar.',
+  'pyraminx.tips.back': 'Ponta de trás',
+  'pyraminx.tips.back.text': "A ponta de trás está errada: `b'` a gira no sentido anti-horário para combinar com o seu centro.",
+  'pyraminx.tips.all': 'As quatro',
+  'pyraminx.tips.all.text': "As quatro pontas estão erradas. Faça uma depois da outra: `u`, `l'`, `r` e `b`.",
+
+  'pyraminx.centres.title': '2. Os centros em volta da face amarela',
+  'pyraminx.centres.text': `Objetivo: os três centros que tocam a face amarela (esquerda, direita e trás) mostram todos o amarelo para baixo, e as outras cores deles combinam entre si.
+
+Cada centro só pode ficar de três jeitos. Gire \`L\`, \`R\` ou \`B\` até o amarelo desse centro apontar para baixo. As pontas giram junto e continuam combinando. O canto de cima ainda não importa.
+
+Olhe por baixo: a face amarela agora mostra um triângulo amarelo no meio de cada canto, e cada face lateral mostra a mesma cor nos seus dois centros de baixo.`,
+  'pyraminx.centres.one': 'Um centro errado',
+  'pyraminx.centres.one.text': 'Só o centro da esquerda está girado errado: `L` o gira, junto com a sua ponta, para o lugar.',
+  'pyraminx.centres.two': 'Dois centros errados',
+  'pyraminx.centres.two.text': "Os centros da direita e de trás estão errados: `R'` e depois `B`, um de cada vez.",
+
+  'pyraminx.layer.title': '3. As arestas amarelas',
+  'pyraminx.layer.text': `Objetivo: a face amarela inteira e, em cada lado, a fileira de baixo de uma só cor. Essa é a primeira camada.
+
+Ache uma aresta com amarelo. A outra cor diz para onde ela vai: para o lado cujos centros mostram essa cor. Gire \`U\` até a aresta ficar em cima desse lado, depois veja para onde aponta o amarelo dela e use o caso. Os casos mostrados levam a aresta da frente (verde e amarelo) para o lugar; para as outras arestas, segure o quebra-cabeça com aquele lado na frente.
+
+Uma aresta já embaixo mas errada: tire-a com um dos casos e coloque-a de novo.`,
+  'pyraminx.layer.left': 'Em cima, amarelo para a esquerda',
+  'pyraminx.layer.left.text': "A aresta está em cima à esquerda da frente, verde na frente, amarelo na face esquerda: `R U' R'`.",
+  'pyraminx.layer.right': 'Em cima, amarelo para a direita',
+  'pyraminx.layer.right.text': "A aresta está em cima à direita da frente, verde na frente, amarelo na face direita: `L' U L`.",
+  'pyraminx.layer.front': 'Em cima, amarelo na frente',
+  'pyraminx.layer.front.text': "A aresta está em cima à direita com o amarelo na frente: `U R U' R'`.",
+
+  'pyraminx.last.title': '4. As três últimas arestas',
+  'pyraminx.last.text': `Objetivo: o quebra-cabeça resolvido.
+
+Só falta a parte de cima: o seu centro e as três arestas de cima. Primeiro gire \`U\` até o centro de cima combinar com as faces (o caso "Cima girado"). Depois olhe as arestas de cima das faces laterais:
+
+- cada face mostra em cima a cor da face à sua direita: as arestas giram num sentido;
+- cada face mostra a cor da face à sua esquerda: elas giram no outro sentido;
+- as arestas estão no lugar mas duas estão invertidas: a inversão.
+
+Se duas arestas estiverem invertidas e também fora do lugar, faça primeiro um dos ciclos e olhe de novo.`,
+  'pyraminx.last.right': 'Ciclo, cor da direita',
+  'pyraminx.last.right.text': "Cada lado mostra nas suas arestas de cima a cor da face à sua direita: `R U R' U R U R'`.",
+  'pyraminx.last.left': 'Ciclo, cor da esquerda',
+  'pyraminx.last.left.text': "Cada lado mostra nas suas arestas de cima a cor da face à sua esquerda: `R' U' R U' R' U' R`.",
+  'pyraminx.last.flip': 'Duas arestas invertidas',
+  'pyraminx.last.flip.text': "As duas arestas de cima da frente estão no lugar mas de cabeça para baixo: `R' L R L' U L' U' L`.",
+  'pyraminx.last.turn': 'Cima girado',
+  'pyraminx.last.turn.text': 'O centro de cima e as suas arestas estão desalinhados um terço de volta: `U` volta a parte de cima para combinar.',
+
+  // ---------- Skewb ----------
+  'skewb.method': 'Método para iniciantes: a face amarela, os centros, as quinas',
+  'skewb.intro.title': 'As peças do Skewb',
+  'skewb.intro.text': `O Skewb parece um cubo, mas gira em torno das quinas: cada giro move metade do quebra-cabeça, cortada na diagonal. Escolha um tipo de peça abaixo para vê-lo se mover.
+
+- Quinas (8): três cores cada.
+- Centros (6): o quadrado no meio de cada face, uma cor. Eles também se movem, diferente do 3x3.
+
+Cores: branco em cima, amarelo embaixo, verde na frente, vermelho à direita. O plano: primeiro a face amarela (o seu centro e as quatro quinas), depois os outros cinco centros e por fim as quinas de cima.`,
+  'skewb.intro.corners': 'Quinas',
+  'skewb.intro.centres': 'Centros',
+  'skewb.notation.title': 'Como os movimentos são escritos',
+  'skewb.notation.text': `Um giro tem o nome da quina em torno da qual ele gira: \`UFR\` é a quina cima-frente-direita, \`DBL\` baixo-trás-esquerda, e assim por diante. O giro move a metade do quebra-cabeça em volta dessa quina um terço de volta, no sentido horário olhando a quina de frente. Um ' gira no outro sentido.
+
+Outros guias dão a quatro das quinas uma só letra (R, U, L, B); aqui cada quina mantém o nome completo, então um movimento sempre diz exatamente qual quina segurar.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.skewb.UFR': '`UFR`: a metade em volta da quina cima-frente-direita, no sentido horário vista dessa quina. As três faces da quina passam uma para a outra.',
+  'move.skewb.UFRi': "`UFR'`: a mesma metade no outro sentido. `UFR` e depois `UFR'` deixam o quebra-cabeça como estava.",
+  'move.skewb.UBL': '`UBL`: a metade em volta da quina cima-trás-esquerda.',
+  'move.skewb.DFR': '`DFR`: a metade em volta da quina baixo-frente-direita; ela move parte da face amarela.',
+
+  'skewb.layer.title': '1. A face amarela',
+  'skewb.layer.text': `Objetivo: a face amarela inteira (o seu centro e as quatro quinas), e as cores laterais de cada quina combinando com os centros ao lado.
+
+Comece com o centro amarelo embaixo. Uma quina amarela vai entre os dois centros das suas outras cores. A maioria das quinas entra com um ou dois giros: leve a quina para cima do seu lugar e depois gire-a para baixo. Cuidado com as outras quinas amarelas: um giro que levanta uma delas precisa ser desfeito.
+
+Os casos mostram a última quina (vermelho-amarelo-verde, na frente à direita embaixo).`,
+  'skewb.layer.left': 'Em cima, na frente à esquerda',
+  'skewb.layer.left.text': "A quina está em cima-frente-esquerda com o amarelo para a esquerda: `UFR'` a gira para baixo, no lugar.",
+  'skewb.layer.back': 'Em cima, atrás à direita',
+  'skewb.layer.back.text': 'A quina está em cima-trás-direita com o amarelo para trás: `UFR` a gira para baixo.',
+  'skewb.layer.twisted': 'No lugar, girada',
+  'skewb.layer.twisted.text': "A quina está no seu lugar, com o amarelo na frente: `UFL UFR UFL' UFR'` a deixa certa.",
+  'skewb.layer.up': 'Em cima, amarelo para cima',
+  'skewb.layer.up.text': "A quina está em cima-trás-direita com o amarelo em cima: `UFR' UFL UFR' UFL'`.",
+
+  'skewb.centres.title': '2. Os centros',
+  'skewb.centres.text': `Objetivo: os seis centros no lugar, com a face amarela ainda inteira.
+
+Mantenha o amarelo embaixo. Os quatro centros laterais e o de cima podem estar misturados; as quinas não importam neste passo. A ferramenta é o sledgehammer \`UFR' UFL UFR UFL'\` e o seu espelho: dois deles, de dois lados, fazem um ciclo de três centros e deixam a face amarela como estava.
+
+Ache três centros que giram entre si (cada um no lugar do próximo) e use um caso. Se dois pares estiverem trocados, use o último caso.`,
+  'skewb.centres.right': 'Cima, frente e trás',
+  'skewb.centres.right.text': "Azul em cima, branco na frente, verde atrás: `UBR UBL' UBR' UBL UFL UFR' UFL' UFR`.",
+  'skewb.centres.left': 'No outro sentido',
+  'skewb.centres.left.text': "Azul na frente, branco atrás, verde em cima: `UFR' UFL UFR UFL' UBL' UBR UBL UBR'`.",
+  'skewb.centres.pairs': 'Dois pares trocados',
+  'skewb.centres.pairs.text': "Frente e trás trocados, esquerda e direita trocados: `(UBL UBR UFL' UFR')x2 UFL UFR UBR UFL UBR' UFL' UBR' UFR'`.",
+
+  'skewb.corners.title': '3. As quinas de cima',
+  'skewb.corners.text': `Objetivo: o quebra-cabeça resolvido.
+
+Agora só faltam as quatro quinas de cima. Com a face amarela e os centros no lugar, elas sempre estão nos lugares certos; só podem estar giradas (o branco não está em cima). O sledgehammer feito duas vezes, \`(UFR' UFL UFR UFL')x2\`, gira as quatro quinas de cima e nada mais.
+
+Veja para onde apontam os adesivos brancos das quinas de cima e escolha o caso. Se o seu não aparece, faça o primeiro caso uma vez e olhe de novo.`,
+  'skewb.corners.four': 'Quatro giradas',
+  'skewb.corners.four.text': "Nenhuma quina de cima mostra o branco em cima, como na imagem: `(UFR' UFL UFR UFL')x2`.",
+  'skewb.corners.other': 'Quatro giradas, no outro sentido',
+  'skewb.corners.other.text': "As quatro estão giradas no outro sentido: `(UFL UFR' UFL' UFR)x2`.",
+  'skewb.corners.two': 'Duas giradas',
+  'skewb.corners.two.text': "Só duas quinas opostas (frente à direita e trás à esquerda) estão giradas: dois sledgehammers duplos, `(UFR' UFL UFR UFL')x2 (UBR' UFR UBR UFR')x2`.",
+
+  // ---------- Skewb Diamond ----------
+  'diamond.method': 'Método para iniciantes: três quinas, as outras três e depois os triângulos livres',
+  'diamond.intro.title': 'As peças do Skewb Diamond',
+  'diamond.intro.text': `O Skewb Diamond é um octaedro: oito faces triangulares, cada uma da sua cor. Ele gira como um Skewb: metade do quebra-cabeça gira um terço de volta em torno do centro de uma face.
+
+Este método gira só quatro faces: laranja (cima, frente, esquerda), vermelha (cima, trás, direita), verde (baixo, frente, direita) e amarela (baixo, trás, esquerda). Nenhum par delas partilha uma aresta.
+
+- Quinas (6): as pontas, com quatro cores cada. Precisam ir para o seu lugar e ficar do lado certo.
+- Triângulos fixos (4): os centros das quatro faces que você gira. Só giram no lugar, por isso nunca saem: mostram onde fica cada cor.
+- Triângulos livres (4): os centros das outras quatro faces (branca, roxa, azul e rosa). Passeiam de face em face.
+
+O plano: as quinas de cima, da esquerda e de trás; depois as da frente, da direita e de baixo; depois os quatro triângulos livres.`,
+  'diamond.intro.corners': 'Quinas',
+  'diamond.intro.fixed': 'Triângulos fixos',
+  'diamond.intro.free': 'Triângulos livres',
+  'diamond.notation.title': 'Como os movimentos são escritos',
+  'diamond.notation.text': `Um giro tem o nome da face em torno da qual ele gira: \`UBR\` é a face vermelha cima-trás-direita, \`DFR\` a face verde baixo-frente-direita. A metade do quebra-cabeça em volta dessa face gira um terço de volta, no sentido horário olhando a face de frente. Um ' gira no outro sentido.
+
+Esta lição gira só quatro faces: \`UFL\` (laranja), \`UBR\` (vermelha), \`DFR\` (verde) e \`DBL\` (amarela). Toque em cada movimento abaixo para vê-lo.`,
+  'move.diamond.UBR': '`UBR`: a metade em volta da face vermelha (cima, trás, direita), no sentido horário vista dessa face.',
+  'move.diamond.UBRi': "`UBR'`: a mesma metade no outro sentido.",
+  'move.diamond.UFL': '`UFL`: a metade em volta da face laranja (cima, frente, esquerda).',
+  'move.diamond.DFR': '`DFR`: a metade em volta da face verde (baixo, frente, direita).',
+  'move.diamond.DBL': '`DBL`: a metade em volta da face amarela (baixo, trás, esquerda).',
+
+  'diamond.top.title': '1. As quinas de cima, da esquerda e de trás',
+  'diamond.top.text': `Objetivo: as três quinas em volta da face roxa (as pontas de cima, da esquerda e de trás) no lugar e do lado certo. Uma quina está certa quando cada uma das suas quatro cores fica na face dessa cor; os triângulos fixos mostram onde fica cada cor.
+
+Preencha um lugar de cada vez. Segure o quebra-cabeça de modo que o lugar a preencher seja a ponta de cima: girar o quebra-cabeça inteiro em torno da face verde leva para lá a ponta da esquerda ou a de trás. Procure a quina entre as da frente, da direita e de baixo e leve-a para a ponta de baixo com \`DFR\`. Três movimentos a sobem; quais, depende de como ela está: \`UBR' DFR' UBR\` ou \`UFL DFR UFL'\`. Se chegar de cabeça para baixo, \`UBR' DBL DFR' UBR UFL'\` a vira no lugar. Se a quina de que precisa estiver num lugar de cima errado, suba antes qualquer quina de baixo para lá para tirá-la.
+
+As quinas da frente, da direita e de baixo e os triângulos livres podem se misturar: vêm depois.`,
+  'diamond.top.right': 'Vermelho no amarelo',
+  'diamond.top.right.text': "A quina está na ponta de baixo, com o adesivo vermelho (a cor da face direita) na face amarela: `UBR' DFR' UBR`.",
+  'diamond.top.left': 'Vermelho no verde',
+  'diamond.top.left.text': "Mesmo lugar, com o adesivo vermelho na face verde: `UFL DFR UFL'`.",
+  'diamond.top.turn': 'Na ponta direita',
+  'diamond.top.turn.text': "A quina está na ponta direita: `DFR` a leva para a ponta de baixo, depois `UBR' DFR' UBR`.",
+  'diamond.top.flip': 'De cabeça para baixo',
+  'diamond.top.flip.text': "A quina está na ponta de cima, mas de cabeça para baixo: `UBR' DBL DFR' UBR UFL'`.",
+
+  'diamond.bottom.title': '2. As quinas da frente, da direita e de baixo',
+  'diamond.bottom.text': `Objetivo: as seis quinas no lugar e do lado certo.
+
+As três quinas que faltam estão todas em volta da face verde, então \`DFR\` as move sem tocar nas outras. Gire até que estejam no lugar. Então nenhuma ou duas estão de cabeça para baixo, nunca uma. \`DFR UFL' DBL UBR DBL' UFL\` vira a quina da frente e a da direita e mantém as outras quinas: segure o quebra-cabeça de modo que as duas a virar fiquem na frente e à direita (gire-o em torno da face verde).`,
+  'diamond.bottom.turn': 'Um giro',
+  'diamond.bottom.turn.text': 'As três quinas giram entre si: `DFR`.',
+  'diamond.bottom.back': 'No outro sentido',
+  'diamond.bottom.back.text': "Giram no outro sentido: `DFR'`.",
+  'diamond.bottom.twist': 'Duas de cabeça para baixo',
+  'diamond.bottom.twist.text': "Todas no lugar, a quina da frente e a da direita de cabeça para baixo: `DFR UFL' DBL UBR DBL' UFL`.",
+
+  'diamond.centres.title': '3. Os triângulos livres',
+  'diamond.centres.text': `Objetivo: o quebra-cabeça resolvido.
+
+Só faltam os quatro triângulos livres (branco, roxo, azul e rosa); as sequências abaixo não mexem em mais nada. Se um deles já estiver na sua face, segure o quebra-cabeça de modo que ele fique em cima-trás-esquerda (do lado oposto à face verde, girando sempre as mesmas quatro faces). \`(UFL UBR' UFL' UBR')x2\` gira os outros três num sentido, \`(UBR UFL UBR UFL')x2\` no outro.
+
+Se nenhum estiver na sua face, eles estão trocados em dois pares: segure o quebra-cabeça de modo que os triângulos de cima-trás-esquerda e cima-frente-direita formem um par e use \`UBR DFR UBR DFR UBR DBL' UFL' DBL' UFL' DBL'\`.`,
+  'diamond.centres.anti': 'Três giram',
+  'diamond.centres.anti.text': "O roxo está certo; o branco, o azul e o rosa giram: `(UFL UBR' UFL' UBR')x2`.",
+  'diamond.centres.clock': 'No outro sentido',
+  'diamond.centres.clock.text': "O roxo está certo; os outros três giram no outro sentido: `(UBR UFL UBR UFL')x2`.",
+  'diamond.centres.swap': 'Dois pares',
+  'diamond.centres.swap.text': "Nenhum está certo: o roxo e o branco estão trocados, e o azul e o rosa também: `UBR DFR UBR DFR UBR DBL' UFL' DBL' UFL' DBL'`.",
+
+  // ---------- Dino ----------
+  'dino.method': 'Método para iniciantes: três arestas em volta de uma quina, as seis ao lado, as três últimas',
+  'dino.intro.title': 'As peças do Dino Cube',
+  'dino.intro.text': `O Dino Cube só tem arestas: doze peças, de duas cores cada. Um giro faz girar uma quina e as três arestas em volta dela um terço de volta. As cores são como num 3x3: branco em cima, amarelo embaixo, verde na frente, vermelho à direita.
+
+Como não há centros, são as arestas que decidem onde fica cada cor. Uma aresta nunca pode ficar invertida no seu próprio lugar: se parece invertida, está num lugar errado.
+
+O plano: as três arestas em volta da quina baixo-trás-esquerda, as seis arestas ao lado delas e depois as três últimas em volta da quina cima-frente-direita.`,
+  'dino.intro.first': 'As três primeiras',
+  'dino.intro.middle': 'As seis do meio',
+  'dino.intro.last': 'As três últimas',
+  'dino.notation.title': 'Como os movimentos são escritos',
+  'dino.notation.text': `Um giro tem o nome da sua quina: \`UFR\` cima-frente-direita, \`DFR\` baixo-frente-direita. Ele gira as três arestas em volta dessa quina um terço de volta, no sentido horário olhando para a quina. Um ' gira no outro sentido.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.dino.UFR': '`UFR`: as três arestas em volta da quina cima-frente-direita giram entre si, no sentido horário vistas da quina.',
+  'move.dino.UFRi': "`UFR'`: as mesmas três arestas no outro sentido.",
+  'move.dino.UFL': '`UFL`: as três arestas em volta da quina cima-frente-esquerda.',
+  'move.dino.UBL': '`UBL`: as três arestas em volta da quina cima-trás-esquerda.',
+  'move.dino.DFR': '`DFR`: as três arestas em volta da quina baixo-frente-direita.',
+
+  'dino.first.title': '1. Três arestas em volta de uma quina',
+  'dino.first.text': `Objetivo: as três arestas em volta da quina baixo-trás-esquerda: amarelo-azul (baixo trás), amarelo-laranja (baixo esquerda) e azul-laranja (trás esquerda).
+
+Elas entram a olho, uma a uma, com giros de quinas que não tocam nas já colocadas. Confira se o amarelo, o azul e o laranja vão em volta dessa quina na mesma ordem que num cubo resolvido; na ordem espelhada, as últimas arestas não vão encaixar.
+
+Os casos mostram a última das três, a azul-laranja.`,
+  'dino.first.back': 'Em cima atrás',
+  'dino.first.back.text': "A azul-laranja está em cima atrás, com o azul para cima: `UBL'`.",
+  'dino.first.left': 'Em cima à esquerda',
+  'dino.first.left.text': 'Está em cima à esquerda, com o laranja para cima: `UBL`.',
+  'dino.first.far': 'Na frente à esquerda',
+  'dino.first.far.text': 'Está na frente à esquerda, com o laranja à esquerda: `UFL` a sobe, depois `UBL`.',
+
+  'dino.middle.title': '2. As seis ao lado',
+  'dino.middle.text': `Objetivo: as seis arestas que tocam as três primeiras: baixo frente, baixo direita, frente esquerda, cima esquerda, cima trás e trás direita.
+
+Cada uma entra com três giros, e as três primeiras arestas nunca se mexem. Gire uma quina do lugar a preencher para que a aresta errada que está lá passe para junto de uma quina livre; gire a quina livre até a aresta certa ficar nesse lugar comum; desfaça o giro da primeira quina. Perto do fim, a quina livre é a cima-frente-direita (as suas três arestas ainda não estão resolvidas):
+- cima esquerda: \`UFL\`, depois \`UFR\` ou \`UFR'\`, depois \`UFL'\`;
+- baixo frente: \`DFR\`, depois \`UFR\` ou \`UFR'\`, depois \`DFR'\`.
+Enquanto houver mais lugares livres, uma aresta muitas vezes entra com um só giro.
+
+Os casos mostram a última das seis.`,
+  'dino.middle.side': 'Da frente à direita',
+  'dino.middle.side.text': "A laranja-branco (cima esquerda) está na frente à direita, com o laranja para você: `UFL UFR UFL'`.",
+  'dino.middle.top': 'De cima à direita',
+  'dino.middle.top.text': "A laranja-branco está em cima à direita, com o branco para cima: `UFL UFR' UFL'`.",
+  'dino.middle.down': 'Baixo frente',
+  'dino.middle.down.text': "A amarelo-verde (baixo frente) está em cima na frente, com o amarelo para cima: `DFR UFR' DFR'`.",
+
+  'dino.last.title': '3. As três últimas',
+  'dino.last.text': `Objetivo: o quebra-cabeça resolvido.
+
+Só faltam as três arestas em volta da quina cima-frente-direita. Com todas as outras no lugar, elas estão certas ou a um giro dessa quina: \`UFR\` ou \`UFR'\`. Se não encaixarem, as três primeiras arestas foram postas na ordem espelhada (veja o passo 1).`,
+  'dino.last.clock': 'Num sentido',
+  'dino.last.clock.text': 'As três giram entre si: `UFR`.',
+  'dino.last.anti': 'No outro sentido',
+  'dino.last.anti.text': "Giram no outro sentido: `UFR'`.",
+
+  // ---------- 2x2x3 ----------
+  'tower.method': 'Método para iniciantes: a camada amarela, o meio, a camada branca',
+  'tower.intro.title': 'As peças do 2x2x3',
+  'tower.intro.text': `O 2x2x3 é um 2x2 com uma camada do meio a mais. Em cima e embaixo ele gira um quarto de volta; os quatro lados só meia volta, senão o quebra-cabeça mudaria de forma.
+
+- Quinas de baixo (4) com amarelo, quinas de cima (4) com branco.
+- Peças do meio (4): duas cores cada, entre as quinas de cima e as de baixo.
+
+Como os lados só giram meia volta, o branco ou o amarelo de uma quina sempre aponta para cima ou para baixo. O plano: a camada amarela, depois o meio e depois as quinas brancas.`,
+  'tower.intro.bottom': 'Camada amarela',
+  'tower.intro.middle': 'Meio',
+  'tower.intro.top': 'Camada branca',
+  'tower.notation.title': 'Como os movimentos são escritos',
+  'tower.notation.text': `Como num 3x3: \`U\` gira a face de cima um quarto de volta no sentido horário visto de cima, \`D\` a de baixo (no sentido horário visto de baixo), ' no outro sentido. Os lados só giram meia volta: \`R2\`, \`L2\`, \`F2\`, \`B2\` (meia volta da metade direita, e assim por diante).
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.tower.U': '`U`: a camada de cima um quarto de volta, no sentido horário vista de cima.',
+  'move.tower.Ui': "`U'`: a camada de cima no outro sentido.",
+  'move.tower.D': '`D`: a camada de baixo um quarto de volta, no sentido horário vista de baixo.',
+  'move.tower.R2': '`R2`: a metade direita inteira (cima, meio e baixo) meia volta: as quinas de cima à direita descem e as de baixo sobem.',
+  'move.tower.F2': '`F2`: a metade da frente meia volta.',
+
+  'tower.bottom.title': '1. A camada amarela',
+  'tower.bottom.text': `Objetivo: as quatro quinas amarelas embaixo, cada uma entre as cores certas.
+
+Coloque as primeiras quinas no olho com meias voltas. Para a última, leve-a para a camada de cima logo acima do seu lugar com \`U\` e use o caso: ela desce sem mexer nas outras quinas amarelas.
+
+Os casos mostram a última quina, vermelho-amarelo-verde (frente à direita, embaixo).`,
+  'tower.bottom.above': 'Logo acima',
+  'tower.bottom.above.text': "A quina está logo acima do seu lugar, amarelo para cima: `R2 U R2 U' R2`.",
+  'tower.bottom.back': 'Atrás',
+  'tower.bottom.back.text': "Ela está em cima atrás à direita: `U` a leva para cima do seu lugar, depois `R2 U R2 U' R2`.",
+
+  'tower.middle.title': '2. O meio',
+  'tower.middle.text': `Objetivo: as quatro peças do meio no lugar, com a camada amarela ainda inteira.
+
+Uma peça do meio vai entre os dois lados das suas cores. Dois algoritmos curtos preservam a camada amarela: um troca as duas peças do meio da direita, o outro faz um ciclo de três. Eles podem bagunçar a camada de cima; isso é o próximo passo.`,
+  'tower.middle.swap': 'Duas trocadas',
+  'tower.middle.swap.text': 'As duas peças do lado direito estão trocadas: `R2 U2 R2 U2 R2 U2`.',
+  'tower.middle.cycle': 'Três giram',
+  'tower.middle.cycle.text': "As peças da frente à direita, de trás à direita e da frente à esquerda giram entre si: `R2 D' U F2 D U'`.",
+
+  'tower.top.title': '3. A camada branca',
+  'tower.top.text': `Objetivo: o quebra-cabeça resolvido.
+
+Gire \`U\` até pelo menos uma quina branca estar no seu lugar. Se as quatro encaixarem, pronto; senão três giram entre si. Segure o quebra-cabeça de modo que a certa fique onde a imagem a mostra e use o caso.`,
+  'tower.top.turn': 'Cima girado',
+  'tower.top.turn.text': 'As quinas brancas estão em ordem, mas a parte de cima está desalinhada um quarto de volta: `U`.',
+  'tower.top.right': 'Trás à direita está certa',
+  'tower.top.right.text': "Só a quina de trás à direita está certa; as outras giram entre si: `F2 U F2 R2 D R2 D' R2 U R2`.",
+  'tower.top.left': 'Frente à esquerda está certa',
+  'tower.top.left.text': "Só a quina da frente à esquerda está certa: `R2 U' F2 D R2 D' R2 U F2 R2`.",
+
+  // ---------- Floppy ----------
+  'floppy.method': 'Método para iniciantes: a fileira de trás peça a peça, a aresta da direita e depois a frente',
+  'floppy.intro.title': 'As peças do Floppy Cube',
+  'floppy.intro.text': `O Floppy Cube é uma camada de um 3x3: branco em cima, amarelo embaixo. Cada fileira lateral só gira meia volta, o que a vira de cabeça para baixo.
+
+- Quinas (4): andam de um lugar para outro.
+- Arestas (4): cada uma fica no seu lado; um giro só a inverte (branco para cima ou para baixo).
+- A peça do meio nunca se move.
+
+O plano: a quina de trás à esquerda, as arestas de trás e da esquerda, a quina de trás à direita, a aresta da direita e, por fim, a fileira da frente.`,
+  'floppy.intro.corners': 'Quinas',
+  'floppy.intro.edges': 'Arestas',
+  'floppy.notation.title': 'Como os movimentos são escritos',
+  'floppy.notation.text': `\`R2\` vira a fileira da direita, \`L2\` a da esquerda, \`F2\` a da frente e \`B2\` a de trás. Cada um é meia volta; não há outro giro.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.floppy.R2': '`R2`: a fileira da direita meia volta. As suas duas quinas trocam de lugar e viram, a sua aresta se inverte.',
+  'move.floppy.L2': '`L2`: a fileira da esquerda meia volta.',
+  'move.floppy.F2': '`F2`: a fileira da frente meia volta.',
+  'move.floppy.B2': '`B2`: a fileira de trás meia volta.',
+
+  'floppy.corner.title': '1. A quina de trás à esquerda',
+  'floppy.corner.text': `Objetivo: a quina laranja-azul atrás à esquerda.
+
+Ainda não há nada resolvido, então qualquer giro serve: meia volta de uma fileira troca as suas duas quinas. Quando a quina está atrás à esquerda, ela sempre mostra o branco em cima, e os seus lados laranja e azul combinam com as arestas da esquerda e de trás.`,
+  'floppy.corner.left': 'Na frente à esquerda',
+  'floppy.corner.left.text': 'A quina está na frente à esquerda, com o amarelo para cima: `L2`.',
+  'floppy.corner.back': 'Atrás à direita',
+  'floppy.corner.back.text': 'Está atrás à direita: `B2`.',
+  'floppy.corner.across': 'Na frente à direita',
+  'floppy.corner.across.text': 'Está na frente à direita: `F2` a leva para a frente à esquerda, depois `L2`.',
+
+  'floppy.edges.title': '2. As arestas de trás e da esquerda',
+  'floppy.edges.text': `Objetivo: as arestas de trás e da esquerda com o branco para cima, e a quina de trás à esquerda ainda no lugar.
+
+Uma aresta nunca sai do seu lado; só pode estar invertida (amarelo para cima). Uma só meia volta a inverteria, mas também moveria a quina, por isso use três: \`L2 B2 L2\` inverte a aresta de trás, \`B2 L2 B2\` a da esquerda. A quina de trás à esquerda volta sempre; a direita e a frente podem se misturar, vêm depois.`,
+  'floppy.edges.back': 'Aresta de trás',
+  'floppy.edges.back.text': 'A aresta de trás mostra o amarelo: `L2 B2 L2`.',
+  'floppy.edges.left': 'Aresta da esquerda',
+  'floppy.edges.left.text': 'A aresta da esquerda mostra o amarelo: `B2 L2 B2`.',
+  'floppy.edges.both': 'As duas',
+  'floppy.edges.both.text': 'As duas mostram o amarelo: uma depois da outra, `L2 B2 L2 B2 L2 B2`.',
+
+  'floppy.corner2.title': '3. A quina de trás à direita',
+  'floppy.corner2.text': `Objetivo: também a quina vermelho-azul atrás à direita.
+
+Agora ela está na frente à direita ou na frente à esquerda. Da frente à direita, \`R2\` a coloca; da frente à esquerda, \`F2\` a leva antes para a frente à direita, então \`F2 R2\`. Nenhum dos dois toca a quina de trás à esquerda nem as arestas de trás e da esquerda.`,
+  'floppy.corner2.front': 'Na frente à direita',
+  'floppy.corner2.front.text': 'A quina está na frente à direita, com o amarelo para cima: `R2`.',
+  'floppy.corner2.left': 'Na frente à esquerda',
+  'floppy.corner2.left.text': 'Está na frente à esquerda, com o branco para cima: `F2 R2`.',
+
+  'floppy.right.title': '4. A aresta da direita',
+  'floppy.right.text': `Objetivo: também a aresta da direita com o branco para cima.
+
+Se ela mostra o amarelo, \`R2 F2 R2 F2 R2\` a inverte e mantém toda a fileira de trás. Só a fileira da frente muda.`,
+  'floppy.right.flip': 'Aresta da direita invertida',
+  'floppy.right.flip.text': 'A aresta da direita mostra o amarelo: `R2 F2 R2 F2 R2`.',
+
+  'floppy.front.title': '5. A fileira da frente',
+  'floppy.front.text': `Objetivo: o quebra-cabeça resolvido.
+
+Só falta a fileira da frente: a sua aresta e as suas duas quinas. Elas ficam certas juntas: ou já estão, ou \`F2\` resolve as três de uma vez (a aresta se inverte e as duas quinas trocam para o seu lugar).`,
+  'floppy.front.flip': 'Fileira da frente',
+  'floppy.front.flip.text': 'A aresta da frente mostra o amarelo e as quinas da frente estão trocadas: `F2`.',
+
+  // ---------- FTO ----------
+  'fto.method': 'Método para iniciantes: quinas, arestas e depois centros com comutadores',
+  'fto.intro.title': 'As peças do FTO',
+  'fto.intro.text': `O FTO (Face-Turning Octahedron, octaedro que gira pelas faces) tem oito faces triangulares; cada face gira um terço de volta.
+
+- Quinas (6): as pontas, quatro cores cada.
+- Arestas (12): duas cores, entre duas faces.
+- Centros (24): pequenos triângulos de uma cor, três em cada face.
+
+O plano: acertar as quinas com giros simples das faces, depois fazer ciclos de arestas de três em três e depois de centros de três em três. Cada ciclo deixa todo o resto como está, então o que já está pronto continua pronto.`,
+  'fto.intro.corners': 'Quinas',
+  'fto.intro.edges': 'Arestas',
+  'fto.intro.centres': 'Centros',
+  'fto.notation.title': 'Como os movimentos são escritos',
+  'fto.notation.text': `Segure o FTO com a face branca em cima e a face vermelha na frente. \`U\` é a face de cima, \`F\` a da frente, \`BR\` e \`BL\` as faces de cima atrás à direita e atrás à esquerda; \`R\`, \`L\` e \`B\` são as faces de baixo à direita, à esquerda e atrás, \`D\` a de baixo. Uma letra gira essa face um terço de volta no sentido horário olhando-a de frente; ' no outro sentido.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.fto.U': '`U`: a face de cima um terço de volta, no sentido horário vista de cima.',
+  'move.fto.Ui': "`U'`: a face de cima no outro sentido.",
+  'move.fto.F': '`F`: a face da frente, no sentido horário como você a vê.',
+  'move.fto.R': '`R`: a face de baixo à direita.',
+  'move.fto.BR': '`BR`: a face de cima atrás à direita.',
+
+  'fto.corners.title': '1. As quinas',
+  'fto.corners.text': `Objetivo: as seis quinas no lugar e orientadas. Arestas e centros ainda não importam.
+
+Um giro de face faz as três quinas dessa face girarem entre si, então a maioria das quinas vai para o lugar com um ou dois giros: leve uma quina para perto do seu lugar e gire-a para dentro. Uma quina no lugar mas girada se acerta junto com outra.`,
+  'fto.corners.turn': 'Cima girado',
+  'fto.corners.turn.text': 'As três quinas de cima giram entre si: `U`.',
+  'fto.corners.cycle': 'Três quinas',
+  'fto.corners.cycle.text': "Duas quinas de cima e uma de baixo giram entre si: `U F' U'`.",
+  'fto.corners.twist': 'Duas giradas',
+  'fto.corners.twist.text': "Duas quinas de cima estão no lugar mas giradas: `R U R' F' U'`.",
+
+  'fto.edges.title': '2. As arestas',
+  'fto.edges.text': `Objetivo: as quinas e as doze arestas no lugar.
+
+\`F U F U' F' U'\` faz três arestas girarem entre si e deixa todas as quinas onde estavam. Use-o várias vezes: a cada vez acerte uma aresta. Para alcançar arestas em outro lugar, gire uma face para que elas fiquem onde o algoritmo age, faça o algoritmo e volte a face.`,
+  'fto.edges.right': 'Três arestas',
+  'fto.edges.right.text': "Três arestas perto da parte de cima da frente giram entre si: `F U F U' F' U'`.",
+  'fto.edges.left': 'No outro sentido',
+  'fto.edges.left.text': "As mesmas três arestas no outro sentido: `U F U F' U' F'`.",
+
+  'fto.centres.title': '3. Os centros',
+  'fto.centres.text': `Objetivo: o quebra-cabeça resolvido.
+
+Os centros se movem com um comutador: primeiro uma sequência curta leva um centro para onde outro giro de face pode pegá-lo, depois esse giro, depois a sequência desfeita e por fim o giro desfeito. Todas as quinas e arestas voltam; só três centros trocam de lugar.
+
+\`U F R F' U' L U F R' F' U' L'\` é montado assim: (\`U F R F' U'\`) \`L\` (\`U F R' F' U'\`) \`L'\`.`,
+  'fto.centres.right': 'Três centros',
+  'fto.centres.right.text': "Três centros giram entre si: `U F R F' U' L U F R' F' U' L'`.",
+  'fto.centres.left': 'No outro sentido',
+  'fto.centres.left.text': "Os mesmos três centros no outro sentido: `L U F R F' U' L' U F R' F' U'`.",
+
+  // ---------- Megaminx ----------
+  'megaminx.method': 'Método para iniciantes: camada por camada, como um 3x3',
+  'megaminx.intro.title': 'As peças do Megaminx',
+  'megaminx.intro.text': `O Megaminx é um dodecaedro: doze faces de cinco lados, cada uma de uma cor. Ele se resolve como um 3x3, camada por camada, só que com mais peças.
+
+- Centros (12): nunca saem do lugar; dizem a cor de cada face.
+- Arestas (30): duas cores.
+- Quinas (20): três cores.
+
+Começamos com a face cinza embaixo e subimos até a face branca em cima: a estrela cinza, as quinas cinza, as camadas intermediárias e depois a face branca em quatro passos que você talvez conheça do 3x3.`,
+  'megaminx.intro.centres': 'Centros',
+  'megaminx.intro.edges': 'Arestas',
+  'megaminx.intro.corners': 'Quinas',
+  'megaminx.notation.title': 'Como os movimentos são escritos',
+  'megaminx.notation.text': `Segure-o com o branco em cima e o verde na frente. \`U\` é a face de cima, \`F\` a da frente; \`R\` (vermelha) e \`L\` (roxa) são as faces de cima ao lado da frente, \`BR\` e \`BL\` as faces de cima atrás. Abaixo delas, \`DR\` (laranja) e \`DL\` (azul-claro) ficam sob as quinas de baixo da frente; \`D\` é a de baixo.
+
+- Uma letra gira a face um quinto de volta, no sentido horário olhando-a de frente.
+- ' gira no outro sentido; 2 gira dois quintos: \`U2\`, e \`U2'\` dois quintos no outro sentido.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.megaminx.U': '`U`: a face de cima um quinto de volta, no sentido horário vista de cima.',
+  'move.megaminx.Ui': "`U'`: a face de cima um quinto no outro sentido.",
+  'move.megaminx.U2': '`U2`: a face de cima dois quintos de volta.',
+  'move.megaminx.R': '`R`: a face vermelha, em cima à direita da frente, no sentido horário olhando-a de frente.',
+  'move.megaminx.F': '`F`: a face da frente.',
+  'move.megaminx.DR': '`DR`: a face laranja, abaixo e à direita da frente.',
+
+  'megaminx.star.title': '1. A estrela cinza',
+  'megaminx.star.text': `Objetivo: as cinco arestas cinza em volta do centro cinza embaixo, cada uma com a outra cor combinando com o centro ao lado. Vista de baixo, é uma estrela.
+
+Ache uma aresta cinza; a outra cor diz a qual face ela pertence. Leve-a para essa face e gire a face para descer a aresta, com o cinza para baixo. Os casos mostram a aresta cinza-laranja.`,
+  'megaminx.star.side': 'Na face laranja',
+  'megaminx.star.side.text': "A aresta está na face laranja, em cima à esquerda junto da frente, com o laranja ainda na face laranja: `DR2'` a desce.",
+  'megaminx.star.between': 'Entre a frente e a direita',
+  'megaminx.star.between.text': "Ela está entre a frente e a face vermelha, cinza para a frente: `F` a leva para a face laranja, depois `DR2'`.",
+  'megaminx.star.top': 'Em cima',
+  'megaminx.star.top.text': "Ela está em cima na frente, laranja para cima: `F2` a desce até a face laranja, depois `DR2'`.",
+
+  'megaminx.corners.title': '2. As quinas cinza',
+  'megaminx.corners.text': `Objetivo: a face cinza inteira e, em volta dela, uma fileira da cor certa em cada face de baixo.
+
+Uma quina cinza vai entre as faces das suas duas outras cores. Leve-a para a quina logo acima do seu lugar (aqui a quina mais baixa da face da frente) e use o caso conforme para onde aponta o cinza. São os algoritmos das quinas do 3x3, com as faces de baixo como lados.`,
+  'megaminx.corners.right': 'Cinza para a direita',
+  'megaminx.corners.right.text': "A quina está logo acima do seu lugar com o cinza para a face laranja, à direita: `DR F DR'`.",
+  'megaminx.corners.left': 'Cinza para a esquerda',
+  'megaminx.corners.left.text': "O cinza aponta para a face azul-clara, à esquerda: `DL' F' DL`.",
+  'megaminx.corners.front': 'Cinza para a frente',
+  'megaminx.corners.front.text': "O cinza aponta para você: `DR F2 DR' F' DR F DR'`.",
+  'megaminx.corners.twisted': 'No lugar, girada',
+  'megaminx.corners.twisted.text': "No seu lugar, mas girada: `DR F2 DR' F2' DR F DR'`.",
+
+  'megaminx.layers.title': '3. As camadas até em cima',
+  'megaminx.layers.text': `Objetivo: tudo menos a face branca.
+
+Suba face por face como nas primeiras camadas de um 3x3: para cada espaço, primeiro a quina, depois a aresta. Uma quina entra por cima com três movimentos; uma aresta entre duas faces com os algoritmos da camada do meio do 3x3. Os casos mostram o último espaço sob a face branca (frente à direita): a quina verde-vermelho-laranja e a aresta verde-vermelho. Para qualquer outro espaço, segure o quebra-cabeça com esse espaço na frente.`,
+  'megaminx.layers.cornerRight': 'Quina, pela direita',
+  'megaminx.layers.cornerRight.text': "A quina está em cima acima do seu espaço, com a cor da face de baixo dela (laranja) para a direita: `R U R'`.",
+  'megaminx.layers.cornerFront': 'Quina, pela frente',
+  'megaminx.layers.cornerFront.text': "Em cima, acima do seu espaço, laranja para a frente: `F' U' F`.",
+  'megaminx.layers.edgeRight': 'Aresta para a direita',
+  'megaminx.layers.edgeRight.text': "A aresta verde-vermelho está em cima, o verde combinando com a frente, o vermelho indo para a direita: `U R U' R' U' F' U F`.",
+  'megaminx.layers.edgeLeft': 'Aresta para a esquerda',
+  'megaminx.layers.edgeLeft.text': "Para o espaço da esquerda (verde-roxo): `U' L' U L U F U' F'`.",
+
+  'megaminx.eo.title': '4. Arestas brancas para cima',
+  'megaminx.eo.text': `Objetivo: em cima, as cinco arestas brancas mostram o branco para cima (uma estrela branca), em qualquer ordem.
+
+Elas ficam erradas em pares. Ache as duas erradas e segure-as como no caso: lado a lado ou separadas. Se quatro estiverem erradas, faça um caso e olhe de novo.`,
+  'megaminx.eo.next': 'Duas lado a lado',
+  'megaminx.eo.next.text': "As arestas da frente e da direita não mostram branco em cima: `F U R U' R' F'`.",
+  'megaminx.eo.apart': 'Duas separadas',
+  'megaminx.eo.apart.text': "A aresta da frente e a de trás à direita estão erradas: `F R U R' U' F'`.",
+
+  'megaminx.ep.title': '5. Arestas brancas no lugar',
+  'megaminx.ep.text': `Objetivo: a estrela branca com cada aresta combinando com a face abaixo dela.
+
+Gire \`U\` até duas arestas vizinhas encaixarem. Segure-as à direita e atrás à direita; as outras três giram num sentido ou no outro.`,
+  'megaminx.ep.right': 'Três giram',
+  'megaminx.ep.right.text': "A aresta da frente mostra a cor da face da esquerda (roxo): `R U R' U R U2' R' U`.",
+  'megaminx.ep.left': 'No outro sentido',
+  'megaminx.ep.left.text': "A aresta da frente mostra a cor de trás à esquerda (amarelo): `U' R U2 R' U' R U' R'`.",
+
+  'megaminx.cp.title': '6. Quinas brancas no lugar',
+  'megaminx.cp.text': `Objetivo: cada quina de cima no seu lugar, entre as três faces certas (ainda pode estar girada).
+
+Ache as quinas que já estão nos seus lugares. Segure duas certas na frente à direita; então três giram entre si: escolha o caso pelo sentido em que giram.`,
+  'megaminx.cp.right': 'Certas na frente',
+  'megaminx.cp.right.text': "As duas quinas da frente à direita estão no lugar; as da esquerda e de trás giram entre si: `L' U2 R U2' L U2 R' U2'`.",
+  'megaminx.cp.left': 'Certas à esquerda',
+  'megaminx.cp.left.text': "As duas quinas da esquerda estão no lugar; a da direita e a de trás à direita giram entre si: `R U2' L' U2 R' U2' L U2`.",
+
+  'megaminx.co.title': '7. Orientar as quinas brancas',
+  'megaminx.co.text': `Objetivo: o quebra-cabeça resolvido.
+
+Como num 3x3: segure uma quina girada na frente à direita e repita \`R' DR' R DR\` até o branco dela ficar em cima. O quebra-cabeça parece bagunçado enquanto isso; não se preocupe. Depois gire só \`U\` para trazer a próxima quina girada para a frente à direita e repita. No fim, gire \`U\` de volta.`,
+  'megaminx.co.two': 'Duas giradas',
+  'megaminx.co.two.text': "A quina da frente à direita e a que está atrás dela: `(R' DR' R DR)x2 U (R' DR' R DR)x4 U'`.",
+  'megaminx.co.three': 'Três giradas',
+  'megaminx.co.three.text': "Três quinas seguidas, cada uma duas vezes: `(R' DR' R DR)x2 U (R' DR' R DR)x2 U (R' DR' R DR)x2 U2'`.",
+
+  // ---------- Kilominx ----------
+  'kilominx.method': 'Método para iniciantes: quinas camada por camada, como um 2x2',
+  'kilominx.intro.title': 'As peças do Kilominx',
+  'kilominx.intro.text': `O Kilominx é um Megaminx só com quinas: vinte peças de três cores. Não há centros, então são as próprias quinas que dizem para onde vai cada cor.
+
+Começamos com a face cinza embaixo, preenchemos as camadas acima dela e depois colocamos as quinas brancas no lugar e as orientamos, como num 2x2 ou num Megaminx.`,
+  'kilominx.intro.first': 'Face cinza',
+  'kilominx.intro.lower': 'Camadas de baixo',
+  'kilominx.intro.top': 'Face branca',
+  'kilominx.notation.title': 'Como os movimentos são escritos',
+  'kilominx.notation.text': `As mesmas letras de um Megaminx: \`U\` a de cima, \`F\` a da frente, \`R\` e \`L\` as faces de cima ao lado da frente, \`DR\` e \`DL\` abaixo delas, \`D\` a de baixo. Uma letra gira a face um quinto de volta no sentido horário; ' no outro sentido; 2 dois quintos.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.kilominx.U': '`U`: a face de cima um quinto de volta, no sentido horário vista de cima.',
+  'move.kilominx.Ui': "`U'`: a face de cima no outro sentido.",
+  'move.kilominx.U2': '`U2`: dois quintos de volta.',
+  'move.kilominx.R': '`R`: a face vermelha.',
+  'move.kilominx.DR': '`DR`: a face laranja, abaixo do lado direito da frente.',
+  'kilominx.first.title': '1. A face cinza',
+  'kilominx.first.text': `Objetivo: as cinco quinas cinza embaixo, com as cores laterais combinando entre si.
+
+Coloque a primeira quina cinza em qualquer lugar; ela define para onde vai cada cor. Depois leve cada quina seguinte para a quina logo acima do seu lugar e use um caso conforme para onde aponta o cinza.`,
+  'kilominx.layers.title': '2. As camadas até em cima',
+  'kilominx.layers.text': `Objetivo: todas as quinas menos as brancas.
+
+Preencha as camadas uma por uma, cada quina por cima, como num 2x2. Os casos mostram a última quina sob a face branca, verde-vermelho-laranja (frente à direita).`,
+  'kilominx.cp.title': '3. Quinas brancas no lugar',
+  'kilominx.cp.text': `Objetivo: cada quina branca no seu lugar (ainda pode estar girada).
+
+Ache duas quinas vizinhas já nos seus lugares, segure-as na frente à direita e faça o ciclo das outras três.`,
+  'kilominx.co.title': '4. Orientar as quinas brancas',
+  'kilominx.co.text': `Objetivo: o quebra-cabeça resolvido.
+
+Segure uma quina girada na frente à direita e repita \`R' DR' R DR\` até o branco ficar em cima; gire só \`U\` para trazer a próxima para lá. No fim, gire \`U\` de volta.`,
+
+  // ---------- Square-1 ----------
+  'square1.method': 'Método para iniciantes: primeiro a forma de cubo, depois cores, quinas, arestas e paridade',
+  'square1.intro.title': 'As peças do Square-1',
+  'square1.intro.text': `O Square-1 tem uma camada de cima, uma de baixo e um meio fino. As camadas são cortadas em fatias, então girar muda a forma dele.
+
+- Quinas (8): fatias largas (60°).
+- Arestas (8): fatias estreitas (30°).
+- O meio: duas metades.
+
+O plano: primeiro recuperar a forma de cubo (a forma importa antes de qualquer cor), depois as peças brancas em cima e as amarelas embaixo, depois as quinas, as arestas e um último ajuste (paridade) se sobrarem duas arestas.`,
+  'square1.intro.corners': 'Quinas',
+  'square1.intro.edges': 'Arestas',
+  'square1.intro.middle': 'Meio',
+  'square1.notation.title': 'Como os movimentos são escritos',
+  'square1.notation.text': `\`(1,0)\` gira a camada de cima um passo de 30° (a largura de uma aresta estreita), no sentido horário visto de cima. \`(0,1)\` gira a de baixo um passo, no sentido horário visto de baixo. O sinal de menos gira no outro sentido, e as duas podem girar ao mesmo tempo: \`(3,0)\` é um quarto de volta da de cima.
+
+\`/\` vira a metade direita do quebra-cabeça (180°). Só funciona quando nenhuma peça atravessa o corte, então muitas vezes é preciso girar as camadas antes.
+
+Toque em cada movimento abaixo para vê-lo.`,
+  'move.square1.u1': '`(1,0)`: a camada de cima um passo (30°), no sentido horário vista de cima.',
+  'move.square1.d1': '`(0,1)`: a camada de baixo um passo, no sentido horário vista de baixo.',
+  'move.square1.u3': '`(3,0)`: a de cima um quarto de volta (três passos).',
+  'move.square1.slash': '`/`: a metade direita vira; as peças de cima e de baixo à direita trocam de camada.',
+  'move.square1.ud': '`(-1,0)`: a de cima um passo no outro sentido.',
+
+  'square1.known.title': '1. Para uma forma conhecida',
+  'square1.known.text': `Objetivo: uma forma a partir da qual você conhece o caminho até o cubo. As cores ainda não importam, só a forma.
+
+Dê nome a cada camada pelas suas quinas (peças largas) e arestas (peças estreitas):
+- Seis quinas: a estrela. A outra camada tem então duas quinas e oito arestas.
+- Quatro quinas: quadrado (quina, aresta, quina, aresta … em toda a volta), pipa, barril (dois pares de quinas), concha (quatro quinas lado a lado), escudo, cogumelo, punho e pata.
+- Cinco quinas: as suas duas arestas lado a lado (emparelhadas) ou separadas (perpendiculares, paralelas).
+
+Duas formas são conhecidas: a estrela na camada de baixo (próximo passo), ou as duas camadas iguais como quadrado, pipa, barril ou concha (o passo seguinte a ele). Se você tem uma delas, siga em frente.
+
+Senão, junte quinas embaixo. A \`/\` troca as metades direitas das duas camadas. Uma metade tem seis passos de largura: três quinas, ou duas quinas e duas arestas, ou uma quina e quatro arestas, ou seis arestas. Gire a de cima de modo que a sua metade direita tenha mais quinas que a metade direita de baixo, depois \`/\`: a de baixo ganha quinas. Repita até ter seis quinas embaixo. Os casos mostram três começos típicos.`,
+  'square1.known.three': 'Três quinas juntas em cima',
+  'square1.known.three.text': 'Cinco quinas embaixo (as suas duas arestas lado a lado) e três quinas lado a lado em cima. Gire a de cima para que as três quinas preencham a sua metade direita, e a de baixo para que as suas duas arestas fiquem na sua metade direita, depois a barra: `(-4,0) /`. A estrela está embaixo.',
+  'square1.known.four': 'Quatro e quatro',
+  'square1.known.four.text': 'Um escudo em cima e um punho embaixo. A primeira `/` só os reorganiza, de modo que três quinas de cima ficam lado a lado (uma pata). Depois, com essas três na metade direita de cima e só uma quina na metade direita de baixo, a segunda `/` as manda para baixo: `(4,-2) / (-4,-2) /`.',
+  'square1.known.starUp': 'A estrela em cima',
+  'square1.known.starUp.text': 'As seis quinas estão em cima. A `/` leva três delas para baixo, as duas camadas dão meia volta e a `/` traz as outras três: `/ (6,6) /`. (No quebra-cabeça de verdade você também pode simplesmente virá-lo.)',
+
+  'square1.star.title': '2. Da estrela ao cubo',
+  'square1.star.text': `Objetivo: a forma de cubo: as duas camadas quadradas e o meio um retângulo.
+
+Embaixo está a estrela; em cima há duas quinas e oito arestas. Conte as arestas pelo caminho mais curto entre as duas quinas de cima: 0, 1, 2, 3 ou 4. Cada número tem a sua sequência. Gire a de cima para que as quinas fiquem como no 3D, a de baixo para que a \`/\` seja possível, e faça-a. Se o meio terminar torto, o último caso do passo seguinte o endireita.`,
+  'square1.star.e0': 'Quinas lado a lado',
+  'square1.star.e0.text': 'Nenhuma aresta entre as duas quinas de cima. Elas ficam juntas na frente, uma de cada lado do corte: `/ (2,4) / (1,2) / (3,3) /`.',
+  'square1.star.e1': 'Uma aresta no meio',
+  'square1.star.e1.text': 'Uma aresta entre elas. As duas quinas na metade direita, a aresta entre elas à direita: `/ (-2,2) / (3,4) / (-4,3) / (5,4) / (-6,3) /`.',
+  'square1.star.e2': 'Duas arestas no meio',
+  'square1.star.e2.text': 'Duas arestas entre elas, atrás; o corte passa entre essas duas arestas: `/ (4,2) / (1,-4) / (3,0) /`.',
+  'square1.star.e3': 'Três arestas no meio',
+  'square1.star.e3.text': 'Três arestas entre elas, da direita para trás; a segunda quina fica logo depois do corte: `/ (4,0) / (-5,-4) / (-2,3) / (5,4) / (-6,3) /`.',
+  'square1.star.e4': 'Quatro e quatro',
+  'square1.star.e4.text': 'Quatro arestas de cada lado: as duas quinas ficam frente a frente, à direita e à esquerda: `/ (-2,-2) / (0,1) / (-3,-3) /`.',
+
+  'square1.twins.title': '3. De camadas gêmeas ao cubo',
+  'square1.twins.text': `Objetivo: a forma de cubo, como no passo anterior.
+
+Quando as duas camadas têm a mesma forma, uma \`/\` no lugar certo aproxima as duas uma forma do quadrado: conchas viram barris, barris viram pipas, pipas viram quadrados. Gire as duas camadas para que o corte as atravesse do mesmo jeito (como no 3D), depois \`/\`. Se as duas camadas forem quadrados mas o meio estiver torto, o último caso o endireita.`,
+  'square1.twins.kite': 'Duas pipas',
+  'square1.twins.kite.text': 'As duas camadas são pipas. Alinhe-as e faça a barra: `(1,0) /`.',
+  'square1.twins.barrel': 'Dois barris',
+  'square1.twins.barrel.text': 'A `/` faz duas pipas, `(-3,-3)` as alinha, a `/` faz dois quadrados: `/ (-3,-3) /`.',
+  'square1.twins.scallop': 'Duas conchas',
+  'square1.twins.scallop.text': 'Conchas, barris, pipas, quadrados: uma `/` para cada: `/ (-2,-1) / (-3,-3) /`.',
+  'square1.twins.middle': 'Meio torto',
+  'square1.twins.middle.text': 'Cima e baixo são quadrados, mas o meio não: `/ (6,0) / (6,0) /`.',
+
+  'square1.split.title': '4.Branco em cima, amarelo embaixo',
+  'square1.split.text': `Objetivo: as oito peças brancas na camada de cima e todas as amarelas na de baixo, ainda em forma de cubo.
+
+Gire as camadas para que a metade direita tenha as peças brancas que estão embaixo e as peças amarelas que estão em cima, na mesma forma; então \`/\` as troca. Os casos mostram duas dessas trocas.`,
+  'square1.split.corner': 'Uma quina e uma aresta',
+  'square1.split.corner.text': 'Uma quina branca e uma aresta branca estão embaixo: `/ (0,-3) / (0,-1)`.',
+  'square1.split.edges': 'Duas arestas',
+  'square1.split.edges.text': 'Duas arestas brancas estão embaixo e duas amarelas em cima: `/ (1,1) / (0,-1)`.',
+
+  'square1.corners.title': '5.As quinas',
+  'square1.corners.text': `Objetivo: todas as quinas no lugar nas duas camadas (as arestas ainda podem estar erradas).
+
+Gire uma camada até pelo menos uma quina encaixar. Então três quinas dessa camada giram entre si com um algoritmo; há uma versão para a de baixo e outra para a de cima. Ele também move algumas arestas dessa camada; elas vêm a seguir.`,
+  'square1.corners.down': 'Quinas de baixo',
+  'square1.corners.down.text': 'Três quinas de baixo giram entre si (a da frente à esquerda está certa): `/ (3,-3) / (0,3) / (-3,0) / (3,0) / (-3,0) /`.',
+  'square1.corners.up': 'Quinas de cima',
+  'square1.corners.up.text': 'Três quinas de cima giram entre si (a de trás à esquerda está certa): `/ (-3,3) / (3,0) / (0,-3) / (0,3) / (0,-3) /`.',
+
+  'square1.edges.title': '6.As arestas',
+  'square1.edges.text': `Objetivo: o quebra-cabeça resolvido.
+
+Com as quinas prontas, as arestas trocam em pares: este algoritmo troca as arestas da frente e da direita de cima e as mesmas duas de baixo. Use-o, girando as camadas antes e depois, até cada aresta encaixar. Se só sobrarem duas arestas trocadas numa camada, é a paridade: o próximo passo.`,
+  'square1.edges.swap': 'Dois pares',
+  'square1.edges.swap.text': 'A da frente em cima e a da direita em cima trocadas, e o mesmo embaixo: `(0,-2) / (0,3) / (-1,-1) / (1,-2) / (0,2)`.',
+
+  'square1.parity.title': '7.Paridade',
+  'square1.parity.text': `Objetivo: o quebra-cabeça resolvido.
+
+Às vezes só duas arestas de uma camada estão trocadas. Nenhum algoritmo curto faz só isso: é a paridade do Square-1. Segure as duas arestas na frente e atrás da camada de cima e faça o algoritmo longo abaixo, com calma; no fim todo o resto volta ao lugar.`,
+  'square1.parity.two': 'Duas arestas trocadas',
+  'square1.parity.two.text': 'As arestas de cima da frente e de trás estão trocadas: `/ (-3,-3) / (-1,0) / (2,2) / (-2,0) / (-2,-2) / (1,0) / (3,3) / (2,0) / (-3,-3) / (-3,0) / (1,1) / (3,0) / (-1,-1) / (4,3)`.',
+};
