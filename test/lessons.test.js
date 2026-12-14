@@ -104,7 +104,8 @@ test('the centres step turns only centres, and the void parity is one a cube wit
 });
 
 test('every lesson text is written in all eight languages, with the same {parts}', () => {
-  const keys = new Set(Object.values(LESSONS).flatMap(textKeys));
+  // The guided solve's own parts (GUIDE_PARTS) are shown too.
+  const keys = new Set([...Object.values(LESSONS).flatMap(textKeys), ...GUIDE_PARTS.flatMap((id) => [id, id + '.text'])]);
   for (const lang of Object.keys(LANGS)) {
     assert.ok(LESSON_WORDS[lang], lang);
     const missing = [...keys].filter((k) => !(typeof LESSON_WORDS[lang][k] === 'string' && LESSON_WORDS[lang][k].trim()));
@@ -317,4 +318,36 @@ test('Square-1: the shape cases start in the shapes they are named by, and end i
   assert.deepEqual(layerShapes(s), cube);
   assert.deepEqual(layerShapes(play(s, ['/'])), { up: 'kite', down: 'kite' });
   assert.ok(GOALS.sq1Known(s) && !GOALS.sq1Shape(s));
+});
+
+// ---------- the guided solve ----------
+import { guided, canGuide, GUIDE_PARTS } from '../src/core/lessons/index.js';
+import { scramble } from '../src/core/cube.js';
+import { GUIDED } from '../src/core/lessons/guide.js';
+
+test('guided solve: a scrambled puzzle, played part by part, ends solved; named parts have words in every language', () => {
+  const names = [...GUIDED, '4x4', '5x5', '6x6', '7x7'];
+  for (const name of names) {
+    assert.ok(canGuide(name), name);
+    for (let run = 0; run < 3; run++) {
+      const p = puzzleOf(name);
+      play(p, scramble(p.n));
+      const r = guided(name, p);
+      assert.ok(r.ok, name + ' guided');
+      for (const st of r.steps) {
+        assert.ok(lessonText(st.step + '.title', 'tr'), name + ' step ' + st.step);
+        for (const part of st.parts) {
+          assert.ok(part.moves.length > 0);
+          play(p, part.moves);
+        }
+      }
+      // A barrel's centres show no turn: solved is every other piece turned alike.
+      const rest = p.cubies.filter((q) => q.home.filter((v) => v).length > 1);
+      assert.ok(name === 'barrel' ? rest.every((q) => q.m.join() === rest[0].m.join()) : p.isSolved(), name + ' solved');
+    }
+  }
+  assert.ok(!canGuide('megaminx') && !canGuide('16x16'));
+  for (const id of GUIDE_PARTS) for (const lang of Object.keys(LANGS)) {
+    assert.ok(LESSON_WORDS[lang][id] && LESSON_WORDS[lang][id + '.text'], id + ' ' + lang);
+  }
 });

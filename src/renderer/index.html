@@ -84,12 +84,17 @@
           <span class="muted"><strong id="l-puzzle"></strong> · <span id="l-method"></span></span>
           <h2 id="l-title"></h2>
         </div>
+        <button type="button" id="l-mode" class="ghost" hidden></button>
         <button type="button" id="l-close" class="ghost" title="Eğitimi kapat, çözücüye dön" data-i18n="text title">Kapat</button>
       </div>
       <p id="l-none" class="muted" hidden></p>
       <div id="l-body">
         <div id="l-text" tabindex="0"></div>
         <div id="l-demo">
+          <div id="l-guide" hidden>
+            <button type="button" id="l-mix" title="Çözülmüş küpten yeni bir karıştırma ile baştan başla" data-i18n="text title">⟳ Yeni karıştırma</button>
+            <button type="button" id="l-mine" title="Çözücüdeki küpü olduğu gibi adım adım çöz" data-i18n="text title">Çözücüdeki küpüm</button>
+          </div>
           <div id="l-cases" role="tablist" aria-label="Durumlar" data-i18n="aria"></div>
           <div id="l-case-text"></div>
           <div id="l-controls">
@@ -97,8 +102,8 @@
             <div id="l-player">
               <button type="button" id="l-again" title="Durumu baştan kur ve yeniden oynat" data-i18n="text title">⟲ Baştan</button>
               <button type="button" id="l-play" class="primary" title="Oynat / duraklat (boşluk)" data-i18n="title">▶ Oynat</button>
-              <button type="button" id="l-back" title="Bir hamle geri al" data-i18n="text title">↶ Geri</button>
-              <button type="button" id="l-one" title="Yalnızca bir sonraki hamleyi yap" data-i18n="text title">Bir hamle</button>
+              <button type="button" id="l-back" title="Bir hamle geri al" data-i18n="text title">↶ Önceki hamle</button>
+              <button type="button" id="l-one" title="Yalnızca bir sonraki hamleyi yap" data-i18n="text title">Sonraki hamle ↷</button>
               <label class="inline"><span data-i18n="text">Hız</span>
                 <input id="l-speed" type="range" min="120" max="900" step="20" value="480" title="Sağa doğru hızlanır" data-i18n="title">
               </label>

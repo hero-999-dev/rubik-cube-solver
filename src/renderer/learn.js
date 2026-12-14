@@ -5,12 +5,62 @@
 // back, again, speed; the move being made lit in the written moves), so a learner can follow on a real
 // puzzle. İleri / Geri (and the arrow keys) go from step to step; the step
 // reached is kept per puzzle on this device (localStorage), so a lesson left goes on where it was.
-import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys } from '../core/lessons/index.js';
+//
+// The guided solve (the way a lesson opens where it can): the learner takes a cube, the stage gives a
+// scramble to make on it (or takes the solver's own cube as it is), then solves it with them step by
+// step, from that very state: each step of the lesson, its parts (a case of the step, the turns that
+// get a piece ready, a turn of the whole cube) named and played move by move. «Durum örnekleri» shows
+// the lesson's typical cases as before.
+import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys, canGuide, guided, puzzleOf, play as playOn } from '../core/lessons/index.js';
 import { lessonText } from '../core/lessons/words.js';
+import { scramble } from '../core/cube.js';
 import { t, getLang, missingIn } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'lesson-steps';
+const MODE_KEY = 'lesson-mode';
+
+// A puzzle's state as its cubies' turns, and a puzzle of the kind named put in one.
+const stateOf = (p) => p.cubies.map((q) => q.m.slice());
+const puzzleIn = (name, state) => {
+  const p = puzzleOf(name);
+  p.cubies.forEach((q, i) => { q.m = state[i].slice(); });
+  return p;
+};
+// The guided solve in a worker (a big cube takes seconds); in the page itself where a worker cannot start.
+let worker = null, workerBroken = false, asked = 0;
+const asks = new Map();
+const solveHere = (name, state) => new Promise((resolve) => setTimeout(() => {
+  try { resolve(guided(name, puzzleIn(name, state))); } catch (err) { console.error(err); resolve({ ok: false }); }
+}, 40));
+function solveGuided(name, state) {
+  if (!workerBroken) {
+    try {
+      if (!worker) {
+        worker = new Worker(new URL('./guideworker.js', import.meta.url), { type: 'module' });
+        worker.addEventListener('message', ({ data }) => { const done = asks.get(data.id); asks.delete(data.id); if (done) done(data.result); });
+        worker.addEventListener('error', (e) => {
+          e.preventDefault();
+          console.error('guide worker: ' + (e.message || 'stopped'));
+          workerBroken = true;
+          worker.terminate();
+          worker = null;
+          for (const done of asks.values()) done(null);
+          asks.clear();
+        });
+      }
+      const id = ++asked;
+      return new Promise((resolve) => {
+        asks.set(id, resolve);
+        worker.postMessage({ id, name, state });
+      }).then((r) => r || solveHere(name, state));
+    } catch (err) {
+      console.error(err);
+      workerBroken = true;
+    }
+  }
+  return solveHere(name, state);
+}
 const typing = (el) => !!el?.closest?.('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=range]), dialog');
 
 // host: { puzzle(): the puzzle chosen, puzzleName(): its name as shown, view: the 3D view,
@@ -30,6 +80,12 @@ export function createLearn(host) {
   };
   let playing = false, run = 0; // run: bumped whenever what plays is dropped
   let autoplay = 0;
+  // The guided solve: mode 'guide' or 'cases'; g = { name, from: 'mix' | 'mine', pages, wait, failed },
+  // a page = { title, start: the state it starts from, moves, parts }; page 0 is the start (the scramble).
+  let mode = localStorage.getItem(MODE_KEY) === 'cases' ? 'cases' : 'guide';
+  let g = null, gAt = 0, job = 0;
+  const guiding = () => mode === 'guide' && !!lesson && canGuide(name);
+  const gPage = () => g.pages[gAt];
 
   // A lesson text in the language chosen, with the lesson's own {parts} filled in (a big cube's size);
   // one that is missing is reported as the app's words are.
@@ -94,17 +150,20 @@ export function createLearn(host) {
     stop();
     return serial(build);
   }
-  function build() {
-    const s = step(), c = theCase();
-    const { start, setup } = demoOf(name, s, c);
+  function place(start, focus) {
     if (!shown || shown.constructor !== start.constructor || shown.kind !== start.kind || shown.n !== start.n || shown.name !== start.name) {
       shown = start;
       host.show(shown);
     } else if (shown.twisty) shown.setState(start.cubies.map((p) => p.r));
     else shown.cubies.forEach((p, i) => { p.m = start.cubies[i].m.slice(); });
-    const focus = FOCUS[c.focus || s.focus || 'all'];
     host.view.focus = (cubie) => focus(cubie, shown.n);
     host.view.sync();
+  }
+  function build() {
+    if (guiding()) return buildGuided();
+    const s = step(), c = theCase();
+    const { start, setup } = demoOf(name, s, c);
+    place(start, FOCUS[c.focus || s.focus || 'all']);
     moves = [...setup.map((move) => ({ move, group: 'prep', prep: true })), ...expand(c.alg)];
     prep = setup.length;
     done = 0;
@@ -154,12 +213,142 @@ export function createLearn(host) {
       await one();
       if (token !== run) return;
       // A longer rest once the case is built, before its algorithm.
-      const gap = prep && done === prep ? Math.max(900, pace() * 2) : Math.max(60, pace() * (done < prep ? 0.2 : 0.35));
+      const between = guiding() && done < moves.length && moves[done].group !== moves[done - 1].group;
+      const gap = (prep && done === prep) || between ? Math.max(900, pace() * 2) : Math.max(60, pace() * (done < prep ? 0.2 : 0.35));
       await new Promise((r) => setTimeout(r, gap));
     }
     if (token === run) stop();
   }
   learn.togglePlay = () => (playing ? stop() : play());
+
+  // ---------- the guided solve ----------
+  const titleOf = (stepId) => say(stepId + '.title').replace(/^\s*\d+\.\s*/, '');
+  const known = (key) => lessonText(key, 'tr') !== null;
+  const scrambleFor = () => { const p = puzzleOf(name); return p.twisty ? p.scramble() : scramble(p.n); };
+  // A new guided solve: of a fresh scramble made on the solved puzzle (from 'mix') or of the solver's
+  // own puzzle as it is ('mine'). The steps come from the worker; until then page 0 waits for them.
+  async function newGuided(from) {
+    const id = ++job;
+    stop();
+    let mixed, mix = [];
+    if (from === 'mine') mixed = puzzleIn(name, stateOf(host.cube()));
+    else { mix = scrambleFor(); mixed = playOn(puzzleOf(name), mix); }
+    const solved = mixed.isSolved();
+    g = {
+      name, from, wait: !solved, failed: false, solved,
+      pages: [{ start: from === 'mine' ? stateOf(mixed) : stateOf(puzzleOf(name)), moves: mix.map((move) => ({ move, group: 'mix' })), parts: [] }],
+    };
+    gAt = 0;
+    render();
+    setUp();
+    if (solved) return;
+    const result = await solveGuided(name, stateOf(mixed));
+    if (id !== job || !g || g.name !== name) return;
+    g.wait = false;
+    if (!result || !result.ok) g.failed = true;
+    else for (const st of result.steps) {
+      const list = st.parts.flatMap((part, j) => part.moves.map((move) => ({ move, group: j, part: j })));
+      g.pages.push({ step: st.step, parts: st.parts, start: stateOf(mixed), moves: list });
+      playOn(mixed, list.map((m) => m.move));
+    }
+    if (learn.on && guiding()) { render(); status(); }
+  }
+  function buildGuided() {
+    if (!g) return;
+    const page = g.pages[gAt];
+    place(puzzleIn(name, page.start), FOCUS.all);
+    moves = page.moves;
+    prep = 0;
+    done = 0;
+    renderAlg();
+    status();
+  }
+  function renderGuided() {
+    const pages = g ? g.pages : [];
+    const page = pages[gAt];
+    const total = g && g.wait ? '…' : pages.length;
+    $('l-count').textContent = t('Adım {n} / {total}', { n: gAt + 1, total });
+    $('l-title').textContent = !page ? '' : gAt ? titleOf(page.step) : g.from === 'mine' ? t('Senin küpün') : t('Küpünü karıştır');
+    const intro = g && g.from === 'mine'
+      ? t('Çözücüdeki küpü birlikte, adım adım çözeceğiz: her adımda ne yapıldığını ve neden yapıldığını göreceksin.')
+      : t('Bir küp al: onu birlikte, adım adım çözeceğiz. Her adımda ne yapıldığını ve neden yapıldığını göreceksin.');
+    const words = !page ? '' : gAt ? say(page.step + '.text')
+      : intro + '\n\n' + t('Hamleleri sen de elindeki küpte yap: ekrandaki küp hep seninkiyle aynı kalır. Bir hamleyi kaçırırsan «↶ Önceki hamle» onu geri alır; «Yeni karıştırma» baştan başlatır.');
+    $('l-text').replaceChildren(...rich(words));
+    $('l-text').scrollTop = 0;
+    $('l-body').scrollTop = 0;
+    $('l-prev').disabled = gAt === 0;
+    $('l-next').disabled = gAt >= pages.length - 1;
+    $('l-dots').replaceChildren(...pages.map((p, i) => {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'dot' + (i === gAt ? ' now' : i < gAt ? ' done' : '');
+      d.title = (i + 1) + '. ' + (i ? titleOf(p.step) : t('Küpünü karıştır'));
+      d.setAttribute('aria-label', d.title);
+      if (i === gAt) d.setAttribute('aria-current', 'step');
+      d.addEventListener('click', () => go(i));
+      return d;
+    }));
+    $('l-cases').replaceChildren();
+    $('l-cases').hidden = true;
+    renderPart();
+  }
+  // The part of the step being made: its name and what it does.
+  function renderPart() {
+    const box = $('l-case-text');
+    const page = g && g.pages[gAt];
+    // (Until the page's moves are set up, the ones shown are still the last page's.)
+    const j = page && moves === page.moves && moves.length ? moves[Math.min(done, moves.length - 1)].part : undefined;
+    const part = guiding() && page ? page.parts[j] : undefined;
+    if (!part) { box.replaceChildren(); box.hidden = true; return; }
+    const head = document.createElement('p');
+    const b = document.createElement('strong');
+    b.textContent = say(part.id);
+    const n = document.createElement('small');
+    n.className = 'muted';
+    n.textContent = ' · ' + t('{n}. kısım / {total}', { n: j + 1, total: page.parts.length });
+    head.append(b, n);
+    box.replaceChildren(head, ...(known(part.id + '.text') ? rich(say(part.id + '.text')) : []));
+    box.hidden = false;
+  }
+  function statusGuided() {
+    let text = '', ok = false;
+    const pages = g ? g.pages : [];
+    const at = moves[done - 1];
+    if (!g) text = '';
+    else if (gAt === 0) {
+      if (g.solved && g.from === 'mine') text = t('Çözücüdeki küp zaten çözülmüş: önce onu karıştır ya da «Yeni karıştırma» ile başla.');
+      else if (g.from === 'mine') text = g.wait ? t('Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : t('Elindeki küpü aynı renkler ekrandaki gibi duracak şekilde tut. Hazır olunca İleri.');
+      else if (done === 0) text = t('Küpünü çözülmüş hâlde, ekrandaki gibi tut (beyaz üstte, yeşil önde) ve karıştırma hamlelerini yap: ▶ Oynat ya da «Sonraki hamle».');
+      else if (done < moves.length) text = t('Karıştırma {n} / {total}: {move}', { n: done, total: moves.length, move: at.move });
+      else text = g.wait ? t('Karıştırma bitti. Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : t('Karıştırma bitti: küpün ekrandakiyle aynı. İleri: ilk adım.');
+    } else if (done === 0) text = t('Başlangıç: ▶ Oynat ya da «Sonraki hamle» ile izle.');
+    else if (done < moves.length) text = t('{n} / {total}. hamle: {move}', { n: done, total: moves.length, move: at.move });
+    else if (gAt === pages.length - 1) { text = t('Bulmaca çözüldü ✓'); ok = true; }
+    else text = t('Bu adım bitti. İleri: sonraki adım.');
+    $('l-state').textContent = text;
+    $('l-state').classList.toggle('ok', ok);
+    renderPart();
+  }
+  // The mode (guided solve or the lesson's cases) and its buttons.
+  function renderMode() {
+    const can = !!lesson && canGuide(name);
+    $('l-mode').hidden = !can;
+    $('l-mode').textContent = mode === 'guide' ? t('Durum örnekleri') : t('Adım adım çöz');
+    $('l-mode').title = mode === 'guide' ? t('Bu eğitimin tipik durumlarını tek tek göster') : t('Bir küpü baştan sona, adım adım birlikte çöz');
+    $('l-guide').hidden = !guiding();
+    $('learn').classList.toggle('guided', guiding());
+  }
+  function setMode(next, keep = true) {
+    mode = next === 'cases' ? 'cases' : 'guide';
+    if (keep) try { localStorage.setItem(MODE_KEY, mode); } catch (err) { console.error(err); }
+    if (!learn.on || !lesson) return;
+    stop();
+    if (guiding() && (!g || g.name !== name)) { newGuided('mix'); return; }
+    render();
+    setUp();
+  }
+  learn.setMode = setMode;
 
   // ---------- what is shown ----------
   function renderAlg() {
@@ -178,6 +367,15 @@ export function createLearn(host) {
         const n = document.createElement('small');
         n.textContent = t('Hazırlık') + ':';
         n.title = t('Çözülmüş bulmacadan bu durumu kuran hamleler');
+        span.append(n);
+      } else if (key === 'mix') {
+        const n = document.createElement('small');
+        n.textContent = t('Karıştırma') + ':';
+        span.append(n);
+      } else if (typeof key === 'number' && guiding()) {
+        const part = gPage().parts[key];
+        const n = document.createElement('small');
+        n.textContent = say(part.id) + ':';
         span.append(n);
       } else if (g.of > 1) {
         const n = document.createElement('small');
@@ -211,13 +409,14 @@ export function createLearn(host) {
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 4;
   }
   function status() {
+    if (guiding()) return statusGuided();
     const s = step();
     let text;
     if (!moves.length) text = '';
-    else if (done === 0 && prep) text = t('Bulmaca çözülmüş: önce hazırlık hamleleri durumu kurar, sonra algoritma gelir. ▶ Oynat ya da «Bir hamle» ile izle.');
-    else if (done === 0) text = t('Başlangıç: ▶ Oynat ya da «Bir hamle» ile izle.');
+    else if (done === 0 && prep) text = t('Bulmaca çözülmüş: önce hazırlık hamleleri durumu kurar, sonra algoritma gelir. ▶ Oynat ya da «Sonraki hamle» ile izle.');
+    else if (done === 0) text = t('Başlangıç: ▶ Oynat ya da «Sonraki hamle» ile izle.');
     else if (done < prep) text = t('Hazırlık {n} / {total}: {move}', { n: done, total: prep, move: moves[done - 1].move });
-    else if (done === prep) text = t('Durum kuruldu. Şimdi algoritma: ▶ Oynat ya da «Bir hamle».');
+    else if (done === prep) text = t('Durum kuruldu. Şimdi algoritma: ▶ Oynat ya da «Sonraki hamle».');
     else if (done < moves.length) text = t('{n} / {total}. hamle: {move}', { n: done - prep, total: moves.length - prep, move: moves[done - 1].move });
     else if (s.goal && GOALS[s.goal] && s.goal !== 'centresStay') text = GOALS[s.goal](shown) ? t('Bitti: bu adımın hedefine ulaşıldı ✓') : t('Bitti.');
     else text = t('Bitti.');
@@ -244,9 +443,11 @@ export function createLearn(host) {
     $('l-case-text').hidden = !text;
   }
   function render() {
-    const s = step();
     $('l-puzzle').textContent = host.puzzleName();
     $('l-method').textContent = say(lesson.method);
+    renderMode();
+    if (guiding()) return renderGuided();
+    const s = step();
     $('l-count').textContent = t('Adım {n} / {total}', { n: at + 1, total: steps().length });
     $('l-title').textContent = say(s.id + '.title');
     $('l-text').replaceChildren(...rich(say(s.id + '.text')));
@@ -268,11 +469,19 @@ export function createLearn(host) {
   }
   function autoPlay() {
     clearTimeout(autoplay);
-    if (learn.noAutoplay) return;
+    if (learn.noAutoplay || guiding()) return;
     autoplay = setTimeout(() => { if (learn.on && !playing && done === 0) play(); }, 900);
   }
   function go(i) {
     if (!lesson) return;
+    if (guiding()) {
+      if (!g) return;
+      gAt = Math.max(0, Math.min(g.pages.length - 1, i));
+      render();
+      setUp();
+      $('l-said').textContent = $('l-count').textContent + ': ' + $('l-title').textContent;
+      return;
+    }
     at = Math.max(0, Math.min(steps().length - 1, i));
     caseAt = 0;
     saveAt();
@@ -281,8 +490,9 @@ export function createLearn(host) {
     autoPlay();
     $('l-said').textContent = t('Adım {n} / {total}', { n: at + 1, total: steps().length }) + ': ' + say(step().id + '.title');
   }
-  learn.next = () => go(at + 1);
-  learn.prev = () => go(at - 1);
+  const here = () => (guiding() ? gAt : at);
+  learn.next = () => go(here() + 1);
+  learn.prev = () => go(here() - 1);
 
   // The puzzle chosen has a lesson, or a note that it has none yet.
   function begin() {
@@ -292,6 +502,7 @@ export function createLearn(host) {
     $('l-none').hidden = !!lesson;
     if (!lesson) {
       stop();
+      renderMode();
       $('l-puzzle').textContent = host.puzzleName();
       $('l-none').textContent = t('{puzzle} için eğitim henüz hazır değil. 2x2–15x15 küplerin ve 3x3 biçimli bulmacaların eğitimi hazır.', { puzzle: host.puzzleName() });
       host.view.focus = null;
@@ -300,6 +511,11 @@ export function createLearn(host) {
       return;
     }
     shown = null;
+    if (guiding()) {
+      if (!g || g.name !== name) newGuided('mix');
+      else { gAt = Math.min(gAt, g.pages.length - 1); render(); setUp(); }
+      return;
+    }
     at = Math.max(0, Math.min(steps().length - 1, Number(load()[name]) || 0));
     caseAt = 0;
     render();
@@ -315,6 +531,9 @@ export function createLearn(host) {
   $('l-back').addEventListener('click', () => { stop(); back(); });
   $('l-again').addEventListener('click', () => { setUp().then(play); });
   $('l-close').addEventListener('click', () => learn.close());
+  $('l-mode').addEventListener('click', () => setMode(mode === 'guide' ? 'cases' : 'guide'));
+  $('l-mix').addEventListener('click', () => newGuided('mix'));
+  $('l-mine').addEventListener('click', () => newGuided('mine'));
   window.addEventListener('keydown', (e) => {
     if (!learn.on || !lesson || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
     if (document.querySelector('dialog[open]')) return;
@@ -354,13 +573,15 @@ export function createLearn(host) {
   learn.state = () => ({
     puzzle: name, step: at, steps: steps().length, case: caseAt, cases: lesson ? step().cases.length : 0,
     done: Math.max(0, done - prep), moves: moves.length - prep, prepDone: Math.min(done, prep), prep, playing, shown,
-    goalName: lesson ? step().goal : null, goal: !!(lesson && shown && step().goal && GOALS[step().goal] && GOALS[step().goal](shown)),
+    mode, guided: guiding(), page: gAt, pages: g ? g.pages.length : 0, wait: !!g?.wait, failed: !!g?.failed, from: g?.from,
+    goalName: lesson && !guiding() ? step().goal : null, goal: !!(lesson && shown && step().goal && GOALS[step().goal] && GOALS[step().goal](shown)),
   });
   // Every text of every lesson asked for once in the language chosen (the self-test's untranslated check).
   learn.checkWords = () => { for (const l of Object.values(LESSONS)) for (const key of textKeys(l)) say(key); };
   // A case with its setup made and then made moves of its algorithm.
   learn.pose = async (i, c = 0, made = 0) => {
     if (!lesson) return;
+    if (mode !== 'cases') setMode('cases', false);
     go(i);
     clearTimeout(autoplay);
     caseAt = c;
@@ -370,7 +591,23 @@ export function createLearn(host) {
     for (let k = 0; k < made && done < moves.length; k++) await one(0);
     if (done < moves.length) markNow(done);
   };
+  // A page of the guided solve, its moves made up to one (the self-test's pictures).
+  learn.poseGuided = async (page, made = 0) => {
+    if (!lesson || !canGuide(name)) return;
+    if (mode !== 'guide') setMode('guide', false);
+    for (let i = 0; i < 600 && (!g || g.wait || g.name !== name); i++) await new Promise((r) => setTimeout(r, 25));
+    if (!g || g.failed) return;
+    stop();
+    gAt = Math.max(0, Math.min(g.pages.length - 1, page));
+    render();
+    await setUp();
+    for (let k = 0; k < made && done < moves.length; k++) await one(0);
+    if (done < moves.length) markNow(done);
+  };
   learn.play = play;
+  // The page's moves all made at once (the self-test).
+  learn.finishPage = async () => { stop(); while (done < moves.length && learn.on) await one(0); };
+  learn.newGuided = newGuided;
   learn.back = back;
   return learn;
 }

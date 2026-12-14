@@ -1890,6 +1890,7 @@ timer = createTimer({
 // The lessons: the same stage, the lesson's puzzle on it; the timer and a lesson are never open together.
 learn = createLearn({
   puzzle: () => puzzle,
+  cube: () => cube,
   puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
   view,
   show: showOnStage,
@@ -2178,6 +2179,10 @@ window.selftest = async (options = {}) => {
     { name: 'app-learn-fisher', puzzle: 'fisher', moves: '', learn: { step: 0, case: 0, made: 0 } },
     { name: 'app-learn-morphix', puzzle: 'morphix', moves: '', learn: { step: 3, case: 0, made: 1 }, theme: 'light' },
     { name: 'app-learn-void-pl', puzzle: 'void', moves: '', learn: { step: 9, case: 0, made: 6 }, lang: 'pl' },
+    // The guided solve: the scramble to copy, a step part way, a big cube's step.
+    { name: 'app-learn-guided-start', puzzle: '3x3', moves: '', learn: { guided: 0, made: 6 } },
+    { name: 'app-learn-guided-cross-en', puzzle: '3x3', moves: '', learn: { guided: 1, made: 3 }, lang: 'en', theme: 'light' },
+    { name: 'app-learn-guided-4x4-white', puzzle: '4x4', moves: '', learn: { guided: 2, made: 5 }, theme: 'white' },
     // Big cubes: the reduction method, each size its own lesson.
     { name: 'app-learn-4x4-centre', puzzle: '4x4', moves: '', learn: { step: 2, case: 0, made: 1 } },
     { name: 'app-learn-4x4-oll-light', puzzle: '4x4', moves: '', learn: { step: 9, case: 0, made: 6 }, theme: 'light' },
@@ -2625,6 +2630,7 @@ async function learnSelfTest() {
   const before = stateKey(), solverCube = cube;
   localStorage.removeItem('lesson-steps');
   learn.noAutoplay = true;
+  learn.setMode('cases', false); // the cases first; the guided solve below
   $('learn-pick').click();
   out.opened = await until(() => learn.on) && !$('learn').hidden && view.cube !== solverCube && learn.state().step === 0
     && $('learn-pick').getAttribute('aria-pressed') === 'true' && document.documentElement.dataset.mode === 'learn';
@@ -2693,6 +2699,32 @@ async function learnSelfTest() {
   setPuzzle('square1');
   await learn.pose(2, 0, 999);
   out.square1 = learn.state().done === learn.state().moves && learn.state().goal;
+  // The guided solve: a scramble to copy from the solved cube, then the lesson's steps from that very
+  // state, each played to its end; the last leaves the cube solved.
+  learn.setMode('guide', false);
+  setPuzzle('3x3');
+  out.guidedOpen = await until(() => learn.state().guided && learn.state().pages > 3 && !learn.state().wait, 500)
+    && learn.state().page === 0 && learn.state().moves > 0 && !$('l-guide').hidden && $('l-cases').hidden && !$('l-mode').hidden;
+  let pagesOk = true;
+  for (let i = 0; i < learn.state().pages; i++) {
+    if (learn.state().page !== i) { pagesOk = false; console.error('guided page ' + i + ' is ' + learn.state().page); }
+    await learn.finishPage();
+    if (learn.state().done !== learn.state().moves) { pagesOk = false; console.error('guided page ' + i + ' not finished'); }
+    if (i > 0 && $('l-case-text').hidden) { pagesOk = false; console.error('guided page ' + i + ' has no part text'); }
+    if (i < learn.state().pages - 1) $('l-next').click();
+  }
+  out.guidedSolved = pagesOk && learn.state().shown.isSolved() && $('l-state').classList.contains('ok');
+  if (!out.guidedSolved) console.error('guided end: solved ' + learn.state().shown.isSolved() + ', state «' + $('l-state').textContent + '»');
+  // The solver's own cube, mixed (the model only: the stage shows the lesson), solved from where it is.
+  cube.apply('R U F');
+  $('l-mine').click();
+  out.guidedMine = await until(() => learn.state().from === 'mine' && learn.state().pages > 1 && !learn.state().wait, 500)
+    && learn.state().moves === 0 && !learn.state().shown.isSolved();
+  cube.apply("F' U' R'");
+  // A big cube (in the worker, or in the page where none starts).
+  setPuzzle('4x4');
+  out.guidedBig = await until(() => learn.state().guided && learn.state().puzzle === '4x4' && !learn.state().wait && learn.state().pages > 5, 1500) && !learn.state().failed;
+  learn.setMode('cases', false);
   // The timer opened closes the lesson.
   setPuzzle('3x3');
   $('timer-pick').click();
@@ -2750,7 +2782,8 @@ window.selftestShot = async (step) => {
   if (step.learn) {
     learn.noAutoplay = true;
     if (!learn.on) learn.open(); else learn.puzzleChanged();
-    await learn.pose(step.learn.step, step.learn.case, step.learn.made);
+    if ('guided' in step.learn) await learn.poseGuided(step.learn.guided, step.learn.made);
+    else await learn.pose(step.learn.step, step.learn.case, step.learn.made);
   } else learn.close();
   await new Promise((r) => setTimeout(r, 400));
   return true;

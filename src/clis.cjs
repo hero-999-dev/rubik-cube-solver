@@ -266,6 +266,69 @@ const CLIS = [
 const byId = (id) => CLIS.find((c) => c.id === id) || null;
 
 // ---------- finding them ----------
+// Where node managers and package managers keep the tools they install, and node itself. On a Mac or
+// Linux these are often only on the PATH a terminal builds, which an app opened from the dock or a
+// menu never gets. The versions of nvm and fnm come newest first.
+function managerDirs(env = process.env, home = os.homedir()) {
+  const versions = (base, tail) => {
+    let names = [];
+    try { names = fs.readdirSync(base); } catch { return []; }
+    return names.sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0)).map((v) => path.join(base, v, ...tail));
+  };
+  const dirs = [];
+  if (env.PNPM_HOME) dirs.push(env.PNPM_HOME);
+  if (WIN) {
+    if (env.LOCALAPPDATA) dirs.push(path.join(env.LOCALAPPDATA, 'pnpm'), path.join(env.LOCALAPPDATA, 'Yarn', 'bin'), path.join(env.LOCALAPPDATA, 'Volta', 'bin'));
+    if (env.NVM_SYMLINK) dirs.push(env.NVM_SYMLINK);
+    dirs.push(path.join(home, 'scoop', 'shims'), path.join(home, '.volta', 'bin'));
+    return dirs;
+  }
+  if (env.VOLTA_HOME) dirs.push(path.join(env.VOLTA_HOME, 'bin'));
+  dirs.push(path.join(home, '.volta', 'bin'), path.join(home, 'Library', 'pnpm'), path.join(home, '.local', 'share', 'pnpm'),
+    path.join(home, '.yarn', 'bin'), path.join(home, '.config', 'yarn', 'global', 'node_modules', '.bin'),
+    path.join(home, '.asdf', 'shims'), path.join(home, '.local', 'share', 'mise', 'shims'), path.join(home, '.nodenv', 'shims'),
+    path.join(home, '.n', 'bin'));
+  dirs.push(...versions(path.join(env.NVM_DIR || path.join(home, '.nvm'), 'versions', 'node'), ['bin']),
+    ...versions(path.join(home, '.local', 'share', 'fnm', 'node-versions'), ['installation', 'bin']),
+    ...versions(path.join(home, 'Library', 'Application Support', 'fnm', 'node-versions'), ['installation', 'bin']));
+  dirs.push('/usr/local/bin', '/opt/homebrew/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin', '/opt/local/bin');
+  return dirs;
+}
+
+// The PATH a terminal of this user has (Mac and Linux only; '' when it cannot be read in time). The
+// shell may print greetings, so the PATH is fenced by markers.
+function loginPath(env = process.env, timeoutMs = 5000) {
+  if (WIN) return Promise.resolve('');
+  const shell = env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh');
+  return new Promise((resolve) => {
+    let out = '', child, ended = false;
+    const end = (value) => { if (!ended) { ended = true; clearTimeout(timer); resolve(value); } };
+    const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } end(''); }, timeoutMs);
+    try {
+      child = spawn(shell, ['-ilc', 'printf "__RCS_PATH__%s__RCS_PATH__" "$PATH"'],
+        { stdio: ['ignore', 'pipe', 'ignore'], env: { ...env, DISABLE_AUTO_UPDATE: 'true' } });
+    } catch { end(''); return; }
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', () => end(''));
+    child.on('close', () => { const m = /__RCS_PATH__([\s\S]*?)__RCS_PATH__/.exec(out); end(m ? m[1].trim() : ''); });
+  });
+}
+
+// The PATH tools are started with: the terminal's first (its node is the one the user means), then the
+// app's own, then the manager folders that exist. Nothing twice.
+function widerPath(env, shellPath, home = os.homedir()) {
+  const split = (p) => String(p || '').split(path.delimiter).filter(Boolean);
+  const extra = managerDirs(env, home).filter((dir) => fs.existsSync(dir));
+  return [...new Set([...split(shellPath), ...split(env.PATH || env.Path), ...extra])].join(path.delimiter);
+}
+
+// Once per run, before anything is looked for or started: this process's PATH widened as above, so a
+// tool written in node finds node (#!/usr/bin/env node) when the app was not opened from a terminal.
+let widened = null;
+function widen() {
+  return (widened ||= loginPath().then((shellPath) => { process.env.PATH = widerPath(process.env, shellPath); }));
+}
+
 // Every file a tool could be: the folders such tools install themselves into, then PATH.
 function places(cli, env = process.env, home = os.homedir()) {
   const exts = WIN ? ['.exe', '.cmd'] : [''];
@@ -277,7 +340,7 @@ function places(cli, env = process.env, home = os.homedir()) {
   }
   if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
   dirs.push(path.join(home, '.bun', 'bin'), path.join(home, '.cargo', 'bin'), path.join(home, '.npm-global', 'bin'));
-  if (!WIN) dirs.push('/usr/local/bin', '/opt/homebrew/bin');
+  dirs.push(...managerDirs(env, home));
   dirs.push(...String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean));
   const out = [];
   for (const dir of new Set(dirs))
@@ -305,7 +368,7 @@ function newer(a, b) {
 // What to start for a file: { file, pre } = the program and the words that go before ours. A .cmd is
 // never run itself, since that goes through the command shell, which would take a message's quotes
 // and ampersands as its own. It is read instead for the program it starts.
-function launchOf(file, env = process.env) {
+function launchOf(file, env = process.env, depth = 0) {
   if (!/\.cmd$/i.test(file)) return { file, pre: [] };
   const dir = path.dirname(file);
   // Cursor Agent: its wrapper starts the newest version folder's own node on that folder's index.js.
@@ -324,12 +387,14 @@ function launchOf(file, env = process.env) {
   // A wrapper of one line round a program.
   const plain = /^\s*@?"([^"%]+\.exe)"\s+%\*\s*$/im.exec(text);
   if (plain) return fs.existsSync(plain[1]) ? { file: plain[1], pre: [] } : null;
-  // What npm writes: node on a script below the wrapper's own folder.
-  const shim = /"%dp0%\\([^"]+)"\s+%\*/.exec(text);
+  // What npm, pnpm and yarn write: node on a script near the wrapper's own folder ("%dp0%\…" from npm,
+  // "%~dp0\…" from pnpm), or yarn's wrapper round another wrapper.
+  const shim = /"%(?:dp0%|~dp0)\\?([^"%]+\.(?:js|cjs|mjs|exe|cmd))"\s+%\*/i.exec(text);
   if (!shim) return null;
   const target = path.join(dir, shim[1]);
   if (!fs.existsSync(target)) return null;
   if (/\.exe$/i.test(target)) return { file: target, pre: [] };
+  if (/\.cmd$/i.test(target)) return depth < 3 ? launchOf(target, env, depth + 1) : null;
   const own = path.join(dir, 'node.exe');
   const node = fs.existsSync(own) ? own : onPath('node.exe', env);
   return node ? { file: node, pre: [target] } : null;
@@ -380,8 +445,9 @@ async function findOne(cli, env = process.env) {
   let best = null;
   for (const copy of copies) {
     const said = await exec(copy.launch, ['--version']);
-    if (said.code === null && !said.out) continue; // would not start
     copy.version = (/\d+(?:\.\d+)+/.exec(said.out + ' ' + said.err) || [''])[0];
+    // Would not start, or started and failed (a node script that found no node): not a copy to use.
+    if (!copy.version && said.code !== 0) continue;
     if (!best || newer(copy.version, best.version)) best = copy;
   }
   if (!best) return null;
@@ -404,11 +470,12 @@ function choose(tool, want = {}) {
 
 // Every tool found, in the order of CLIS.
 async function find(env = process.env) {
+  if (env === process.env) await widen();
   return (await pool(CLIS.map((cli) => () => findOne(cli, env)), 3)).filter(Boolean);
 }
 
 module.exports = {
-  CLIS, byId, find, findOne, choose, places, launchOf, newer, exec,
+  CLIS, byId, find, findOne, choose, places, launchOf, newer, exec, managerDirs, loginPath, widerPath, widen,
   readClaude, readCodex, readCopilot, readVibe, readGrok, readAgy,
   codexModels, copilotModels, vibeModels, grokModels, agyModels, cursorModels,
 };

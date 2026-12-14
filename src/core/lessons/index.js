@@ -49,7 +49,9 @@ import { SHAPES } from '../shapes.js';
 import { TWISTY, Twisty } from '../twisty.js';
 import { BIG_GOALS, BIG_FOCUS, BIG_SIZES, bigLesson, topEdgesUp, unpairedOf } from './big.js';
 import { TWISTY_GOALS, TWISTY_FOCUS, TWISTY_LESSONS, invertTwisty, turnsPart } from './twisty.js';
-export { turnsPart };
+import { guide, GUIDED, GUIDE_PARTS } from './guide.js';
+import { guideBig, BIG_GUIDED } from './guidebig.js';
+export { turnsPart, GUIDE_PARTS };
 
 // ---------- moves ----------
 // "(R' D' R D)x3 U" → each move once, with the group it belongs to (for the gaps in the written algorithm).
@@ -398,4 +400,17 @@ export function textKeys(lesson) {
     }
   }
   return keys;
+}
+
+// ---------- the guided solve ----------
+// A puzzle of the lesson box that can be solved step by step from any state (lessons/guide.js,
+// lessons/guidebig.js): the 2x2, the 3x3 and its shapes and kinds, and the big cubes.
+const BIG_NAME = /^(\d+)x\1$/;
+export const canGuide = (name) => GUIDED.includes(name) || (BIG_NAME.test(name) && BIG_GUIDED.includes(parseInt(name, 10)));
+// guided(name, puzzle) → { ok, steps: [{ step, parts: [{ id, moves }] }] }: the puzzle (left as it is)
+// solved the way its lesson teaches, from the state it is in.
+export function guided(name, puzzle) {
+  if (!canGuide(name)) return { ok: false };
+  const r = BIG_NAME.test(name) && puzzle.n >= 4 ? guideBig(puzzle) : guide(name, puzzle);
+  return r.ok ? { ok: true, steps: r.steps } : { ok: false };
 }

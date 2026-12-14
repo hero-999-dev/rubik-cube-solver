@@ -43,7 +43,7 @@ const chatDir = () => path.join(chatRoot(), chatName);
 // ---- the AI tools ----
 // The app looks for them itself (clis.cjs). What it found is kept for a day, so only the first start
 // of a day, and the "search again" button, run every tool for its version and its models.
-const FOUND_VERSION = 1, DAY = 24 * 3600 * 1000;
+const FOUND_VERSION = 2, DAY = 24 * 3600 * 1000;
 const foundFile = () => path.join(app.getPath('userData'), 'clis.json');
 let found = null; // [{ id, name, file, launch, version, models, efforts, photos }]
 let searching = null;
@@ -67,7 +67,7 @@ function search() {
   });
   return searching;
 }
-const tools = async () => found || (found = loadFound()) || search();
+const tools = async () => { await clis.widen(); return found || (found = loadFound()) || search(); };
 
 const { choose } = clis;
 function readSettings(list) {

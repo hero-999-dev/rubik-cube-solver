@@ -23,6 +23,10 @@ the solution one turn at a time.
   puzzle and a stackmat-style timer: hold Space (or a finger on a phone) until it turns green, let go
   to start, any key or a tap to stop. Optional WCA inspection; best, worst, mean, ao5, ao12 and ao100
   per puzzle. Times stay on your device only and can be changed to +2/DNF or deleted.
+- **Learn:** a beginner lesson for every puzzle. For the 2x2 to 15x15 and the 3x3 shapes it solves a
+  real cube with you: copy the scramble it gives (or take the cube in the solver), then follow each
+  step of the method from that very state, with every part named and explained, move by move and
+  back. The typical cases of each step can still be shown one by one.
 - Turkish, English, Polish, French, Spanish, Portuguese, Italian and German; dark, warm light and white theme.
 
 ## Download

@@ -169,6 +169,18 @@ test('a .cmd is read for the program it starts', { skip: process.platform !== 'w
     assert.deepEqual(clis.launchOf(put('cur\\cursor-agent.cmd', '@echo off\r\npowershell -File "%~dp0cursor-agent.ps1" %*\r\n')),
       { file: path.join(dir, 'cur\\versions\\2026.10.01-bbb\\node.exe'), pre: [path.join(dir, 'cur\\versions\\2026.10.01-bbb\\index.js')] });
 
+    // What pnpm writes ("%~dp0\…", node beside it or on PATH), and yarn's wrapper round another one.
+    const pnpm = ['@SETLOCAL', '@IF EXIST "%~dp0\\node.exe" (', '  "%~dp0\\node.exe"  "%~dp0\\global\\5\\node_modules\\tool\\bin\\tool.js" %*',
+      ') ELSE (', '  @SET PATHEXT=%PATHEXT:;.JS;=;%', '  node  "%~dp0\\global\\5\\node_modules\\tool\\bin\\tool.js" %*', ')', ''].join('\r\n');
+    const pscript = put('pnpm\\global\\5\\node_modules\\tool\\bin\\tool.js');
+    assert.deepEqual(clis.launchOf(put('pnpm\\tool.cmd', pnpm), { PATH: path.join(dir, 'nodes') }), { file: node, pre: [pscript] });
+    put('yarn\\Data\\global\\node_modules\\.bin\\tool.cmd', shim);
+    const yscript = put('yarn\\Data\\global\\node_modules\\.bin\\node_modules\\@some\\tool\\bin\\tool.js');
+    assert.deepEqual(clis.launchOf(put('yarn\\bin\\tool.cmd', '@"%~dp0\\..\\Data\\global\\node_modules\\.bin\\tool.cmd" %*\r\n'), { PATH: path.join(dir, 'nodes') }),
+      { file: node, pre: [yscript] });
+    // A wrapper that points at itself ends.
+    assert.equal(clis.launchOf(put('loop\\tool.cmd', '@"%~dp0\\tool.cmd" %*\r\n')), null);
+
     // Anything else is left alone rather than run through the shell.
     assert.equal(clis.launchOf(put('odd\\tool.cmd', '@echo off\r\ncall something %*\r\n')), null);
   } finally {
@@ -185,4 +197,47 @@ test('where a tool is looked for', () => {
   assert.ok(list.includes(path.join('roam', 'npm', 'grok' + (process.platform === 'win32' ? '.cmd' : ''))));
   assert.ok(list.indexOf(path.join(home, '.grok', 'bin', 'grok' + ext)) < list.indexOf(path.join('one', 'grok' + ext)));
   assert.equal(new Set(list).size, list.length);
+});
+
+test('node managers\' folders are looked in, and widen the PATH tools start with', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-home-'));
+  try {
+    const mk = (...parts) => { const d = path.join(home, ...parts); fs.mkdirSync(d, { recursive: true }); return d; };
+    const win = process.platform === 'win32';
+    const env = win ? { PATH: 'one', LOCALAPPDATA: mk('loc'), PNPM_HOME: mk('pn') } : { PATH: 'one', PNPM_HOME: mk('pn') };
+    let want;
+    if (win) {
+      want = [mk('loc', 'pnpm'), mk('loc', 'Yarn', 'bin')];
+    } else {
+      const old = mk('.nvm', 'versions', 'node', 'v18.2.0', 'bin'), young = mk('.nvm', 'versions', 'node', 'v22.10.1', 'bin');
+      want = [young, old, mk('.volta', 'bin'), mk('Library', 'pnpm')];
+      const dirs = clis.managerDirs(env, home);
+      assert.ok(dirs.indexOf(young) < dirs.indexOf(old), 'newest nvm node first');
+    }
+    const dirs = clis.managerDirs(env, home);
+    for (const d of [env.PNPM_HOME, ...want]) assert.ok(dirs.includes(d), d);
+    const list = clis.places(clis.byId('codex'), env, home);
+    assert.ok(list.includes(path.join(env.PNPM_HOME, 'codex' + (win ? '.cmd' : ''))));
+
+    // The terminal's PATH first, then the app's, then the folders that exist; nothing twice.
+    const wide = clis.widerPath(env, ['shell', 'one'].join(path.delimiter), home).split(path.delimiter);
+    assert.deepEqual(wide.slice(0, 2), ['shell', 'one']);
+    for (const d of [env.PNPM_HOME, ...want]) assert.ok(wide.includes(d), d);
+    assert.ok(!wide.includes(path.join(home, 'scoop', 'shims')) && !wide.includes(path.join(home, '.asdf', 'shims')), 'missing folders stay out');
+    assert.equal(new Set(wide).size, wide.length);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a terminal\'s PATH is read past what the shell prints first', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-sh-'));
+  try {
+    const sh = path.join(dir, 'chatty.sh');
+    fs.writeFileSync(sh, '#!/bin/sh\necho "Welcome back"\nPATH=/from/shell:/usr/bin\nshift\neval "$1"\n', { mode: 0o755 });
+    assert.equal(await clis.loginPath({ SHELL: sh, PATH: '/usr/bin:/bin' }), '/from/shell:/usr/bin');
+    assert.equal(await clis.loginPath({ SHELL: path.join(dir, 'none'), PATH: '' }), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
