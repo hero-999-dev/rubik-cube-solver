@@ -153,8 +153,10 @@ test('everything of the chat folder goes, nothing of any other folder', () => {
 
     assert.deepEqual(fs.readdirSync(H('.copilot', 'session-state')), ['p-other']);
     const store = H('.copilot', 'session-store.db');
-    assert.deepEqual(rows(store, 'SELECT id FROM sessions').map((r) => r.id), ['p-other']);
-    assert.deepEqual(rows(store, 'SELECT session_id FROM turns').map((r) => r.session_id), ['p-other']);
+    // p-db names our folder in capitals: the same folder on Windows and macOS, another one on Linux.
+    const kept = process.platform === 'linux' ? ['p-db', 'p-other'] : ['p-other'];
+    assert.deepEqual(rows(store, 'SELECT id FROM sessions ORDER BY 1').map((r) => r.id), kept);
+    assert.deepEqual(rows(store, 'SELECT session_id FROM turns ORDER BY 1').map((r) => r.session_id), kept);
     assert.deepEqual(rows(store, "SELECT session_id FROM search_index WHERE search_index MATCH 'a OR c'").map((r) => r.session_id), ['p-other']);
 
     const grok = H('.grok', 'sessions');
