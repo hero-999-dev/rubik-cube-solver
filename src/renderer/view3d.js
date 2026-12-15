@@ -91,6 +91,7 @@ export class CubeView {
     this.focus = null;
     this.dimmed = new THREE.MeshStandardMaterial({ color: 0x4b4f58, roughness: 0.8, metalness: 0, envMapIntensity: 0.2 });
     this.onStickerClick = null;
+    this.onPieceClick = null; // (piece index, normal of the side at home): a side of a puzzle of another shape clicked
     this.onDragTurn = null;
     this.beforeDragTurn = null;
     this.canTurn = null;
@@ -194,7 +195,7 @@ export class CubeView {
     // piece, so a piece left turned in place shows, as the super cube's centres do.
     const marked = (cubie, faces) => !!shape.marks
       && (cubie.home.filter((v) => v).length === 1 || (cubie.home.every((v) => v) && faces.filter((f) => f.color).length === 1));
-    cube.cubies.forEach((cubie) => {
+    cube.cubies.forEach((cubie, ci) => {
       const g = new THREE.Group();
       this.root.add(g);
       this.groups.push(g);
@@ -226,9 +227,15 @@ export class CubeView {
         if (!points) continue;
         const lifted = points.map((p) => p.map((v, i) => v + f.normal[i] * 0.004));
         const sticker = new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color));
+        // A click on it says which piece and which side of it (see onPieceClick).
+        sticker.userData = { piece: ci, normal: f.normal };
         this.shapeStickers.push({ mesh: sticker, cubie, color: f.color });
         g.add(sticker);
-        if (marked(cubie, faces)) g.add(new THREE.Mesh(flat([{ points: arrowOn(points, f.normal, cubie.home), n: f.normal }]), this.body));
+        if (marked(cubie, faces)) {
+          const arrow = new THREE.Mesh(flat([{ points: arrowOn(points, f.normal, cubie.home), n: f.normal }]), this.body);
+          arrow.userData = sticker.userData;
+          g.add(arrow);
+        }
       }
     });
   }
@@ -499,10 +506,11 @@ export class CubeView {
       this.controls.enabled = true;
       if (!d) return;
       if (d.drag) { this.endDrag(d.drag); return; }
-      if (d.button !== 0 || !d.hit || !this.onStickerClick) return;
+      if (d.button !== 0 || !d.hit) return;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
       const data = d.hit.object.userData;
-      if (data.ci !== undefined) this.onStickerClick(data.ci, data.si);
+      if (data.ci !== undefined && this.onStickerClick) this.onStickerClick(data.ci, data.si);
+      else if (data.piece !== undefined && this.onPieceClick) this.onPieceClick(data.piece, data.normal);
     };
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);

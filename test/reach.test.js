@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reachable, reachOf } from '../src/core/reach.js';
+import { repaint, netOf, colorsOf } from '../src/core/unfold.js';
+import { TWISTY, Twisty } from '../src/core/twisty.js';
+import { SHAPES } from '../src/core/shapes.js';
+import { Cube } from '../src/core/cube.js';
+import { reachable as cubeReachable, toFaceLetters } from '../src/core/validate.js';
+
+const make = (name) => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
+const ALL = [...Object.keys(TWISTY), ...Object.keys(SHAPES)].filter((n) => n !== 'square1');
+let seed = 11;
+const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+const mix = (c) => {
+  const moves = c.twisty ? c.moves() : ['U', 'R', 'F', 'D', 'L', 'B'];
+  for (let i = 0; i < 30; i++) try { c.apply(moves[rnd(moves.length)]); } catch { /* blocked */ }
+  return c;
+};
+
+test('solved and turned puzzles can be reached', () => {
+  for (const name of ALL) {
+    assert.equal(reachable(make(name)), true, name);
+    for (let k = 0; k < 3; k++) assert.equal(reachable(mix(make(name))), true, name);
+  }
+  assert.equal(reachOf(new Twisty('square1')), null);
+  assert.equal(reachable(new Cube(3)), null);
+});
+
+test('one edge of a Pyraminx flipped in place cannot be reached', () => {
+  const p = new Twisty('pyraminx');
+  const { group } = p.built;
+  const turn = (m, v) => [0, 1, 2].map((a) => m[3 * a] * v[0] + m[3 * a + 1] * v[1] + m[3 * a + 2] * v[2]);
+  const edge = p.cubies.findIndex((c) => c.faces.filter((f) => f.color).length === 2);
+  const flip = group.findIndex((g, i) => i && turn(g, p.cubies[edge].home).every((v, j) => Math.abs(v - p.cubies[edge].home[j]) < 1e-6));
+  assert.ok(edge >= 0 && flip > 0);
+  const state = p.state;
+  state[edge] = flip;
+  p.setState(state);
+  assert.equal(reachable(p), false);
+});
+
+test('on the cubes of another shape the answer agrees with a plain cube', () => {
+  for (const name of Object.keys(SHAPES).filter((n) => n !== 'mirror2')) {
+    for (let k = 0; k < 6; k++) {
+      const c = mix(make(name));
+      // A corner turned in place, or two corners swapped, now and then.
+      const a = c.cubies[rnd(c.cubies.length)], b = c.cubies[rnd(c.cubies.length)];
+      if (rnd(2)) [a.m, b.m] = [b.m, a.m];
+      const plain = new Cube(c.n);
+      plain.cubies.forEach((q, i) => { q.m = c.cubies[i].m; });
+      const letters = toFaceLetters(plain.facelets());
+      if (!letters) continue;
+      assert.equal(reachable(c), cubeReachable(letters, c.n), name);
+    }
+  }
+});
+
+test('painting with the check keeps the puzzle solvable, or refuses', () => {
+  const ok = (c) => reachable(c) !== false;
+  for (const name of ['pyraminx', 'skewb', 'dino', 'fto', 'kilominx', 'axis', 'pyramorphix']) {
+    const c = mix(make(name));
+    for (let k = 0; k < 4; k++) {
+      const list = netOf(c).stickers.filter((s) => s.slot && !s.clip);
+      const s = list[rnd(list.length)];
+      const colours = colorsOf(c).filter((x) => x !== s.color);
+      const r = repaint(c, s, colours[rnd(colours.length)], ok);
+      assert.ok(r === true || r === false || r === 'unsolvable', name);
+      assert.equal(reachable(c), true, name);
+    }
+  }
+});

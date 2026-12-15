@@ -13,6 +13,8 @@ import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
+import { repaint, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
+import { reachable } from '../core/reach.js';
 import { LANGS, getLang, setLang, t, maybe, translatePage, missingIn } from './i18n.js';
 import { createTimer } from './timer.js';
 import { createLearn } from './learn.js';
@@ -35,6 +37,8 @@ const KIND = { mirror: 'mirror', void: 'void', super: 'super' };
 // Puzzles whose centre pieces show which way they are turned.
 const twisted = () => cube.n === 3 && (cube.kind === 'super' || !!SHAPES[cube.kind]);
 const COLOR_NAME = { W: 'Beyaz', Y: 'Sarı', R: 'Kırmızı', O: 'Turuncu', G: 'Yeşil', B: 'Mavi' };
+// The palette also has the colours of puzzles with more than six (Megaminx, Diamond, Barrel…).
+const PAINT_NAME = { ...COLOR_NAME, P: 'Mor', K: 'Pembe', C: 'Turkuaz', L: 'Açık yeşil', E: 'Gri', N: 'Krem' };
 const FACE_NAME = { U: 'Üst', D: 'Alt', R: 'Sağ', L: 'Sol', F: 'Ön', B: 'Arka' };
 const FACE_FROM = { U: 'Üstten', D: 'Alttan', R: 'Sağdan', L: 'Soldan', F: 'Önden', B: 'Arkadan' };
 const FACE_ACC = { U: 'Üst yüzü', D: 'Alt yüzü', R: 'Sağ yüzü', L: 'Sol yüzü', F: 'Ön yüzü', B: 'Arka yüzü' };
@@ -80,7 +84,7 @@ function drawNet() {
   }
   $('net').hidden = mode === '3d';
   if (mode === '3d') return;
-  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]);
+  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
   net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
 }
 
@@ -95,13 +99,41 @@ function setView(mode) {
 const sync3d = view.sync.bind(view);
 view.sync = () => { sync3d(); drawNet(); };
 
-net.onPick = (i) => {
-  if (cube.kind === 'nxn') {
-    if (!paint) {
-      $('palette').classList.remove('nudge');
-      requestAnimationFrame(() => $('palette').classList.add('nudge'));
+const nudgePalette = () => {
+  $('palette').classList.remove('nudge');
+  requestAnimationFrame(() => $('palette').classList.add('nudge'));
+};
+let noteBack = null;
+// Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
+// puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
+const piecePaint = () => cube.twisty || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && paintable(cube));
+const paintSticker = (sticker) => {
+  if (!paint) { nudgePalette(); return; }
+  if (!sticker || sticker.color === paint) return;
+  const target = cube;
+  queue = queue.then(() => view.dragDone).then(() => {
+    if (cube !== target) return;
+    const before = keepOf(cube);
+    const done = repaint(cube, sticker, paint, (c) => reachable(c) !== false);
+    if (done !== true) {
+      $('net-note').textContent = done === 'unsolvable'
+        ? t('Bu renk orada olursa bulmaca hiçbir hamleyle çözülemez; o yerde bu renk olamaz.')
+        : t('Bu bulmacanın hiçbir parçası orada bu rengi gösteremez.');
+      clearTimeout(noteBack);
+      noteBack = setTimeout(drawNet, 2500);
       return;
     }
+    const after = keepOf(cube);
+    putBack(before);
+    remember();
+    putBack(after);
+    closeSolution();
+  });
+};
+net.onPick = (i) => {
+  if (piecePaint()) { paintSticker(net.flat && net.flat.stickers[i]); return; }
+  if (cube.kind === 'nxn') {
+    if (!paint) { nudgePalette(); return; }
     const at = stickerAt(cube)[i];
     if (!at) return;
     closeSolution();
@@ -148,7 +180,8 @@ function setPuzzle(name, made) {
   buildTurnButtons();
   // The short search's tables are made now, so the first «Çöz» does not wait for them.
   if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
-  $('palette').style.visibility = cube.kind === 'nxn' ? 'visible' : 'hidden';
+  $('palette').style.visibility = cube.kind === 'nxn' || paintable(cube) ? 'visible' : 'hidden';
+  showPalette();
   buildMethods();
   const half = Math.floor(cube.n / 2);
   $('layer-row').hidden = half < 2;
@@ -373,6 +406,8 @@ async function solve(choice) {
   const pattern = picked.startsWith('pattern:') ? picked.slice(8) : '';
   const method = pattern ? 'short' : picked;
   if (cube.isSolved() && !pattern) { note(t('Küp zaten çözülmüş.')); return false; }
+  // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
+  if (!pattern && reachable(cube) === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
   // A big cube is solved by following its pieces. One that was painted or built from photos has
   // only its colours to go by: the solver tells the pieces from them.
   const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
@@ -1504,7 +1539,7 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#puzzle
   const label = document.createElement('span');
   label.className = 'label';
   $('palette').appendChild(label);
-  for (const c of Object.keys(COLOR_NAME)) {
+  for (const c of Object.keys(PAINT_NAME)) {
     const b = document.createElement('button');
     b.dataset.color = c;
     b.style.background = '#' + COLOR_HEX[c].toString(16).padStart(6, '0');
@@ -1516,15 +1551,29 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#puzzle
     $('palette').appendChild(b);
   }
 }
+// Only the colours the puzzle has; a colour chosen that it does not have is let go.
+function showPalette() {
+  const have = cube.kind === 'nxn' ? Object.keys(COLOR_NAME) : colorsOf(cube);
+  for (const b of $('palette').querySelectorAll('button')) b.hidden = !have.includes(b.dataset.color);
+  if (paint && !have.includes(paint)) {
+    paint = null;
+    for (const b of $('palette').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+  }
+}
 function namePalette() {
   $('palette').querySelector('.label').textContent = t('Boya');
   for (const b of $('palette').querySelectorAll('button')) {
-    const colour = t(COLOR_NAME[b.dataset.color]);
+    const colour = t(PAINT_NAME[b.dataset.color]);
     b.title = t('{colour} — seç, sonra bir kareye tıkla', { colour });
     b.setAttribute('aria-label', colour);
   }
 }
 namePalette();
+// A side of such a puzzle clicked in 3D is painted as the place of the net it stands for.
+view.onPieceClick = (ci, normal) => {
+  if (!paint || view.cube !== cube || !piecePaint()) return;
+  paintSticker(netStickerOf(cube, ci, normal));
+};
 view.onStickerClick = (ci, si) => {
   if (!paint || cube.kind !== 'nxn' || view.cube !== cube) return;
   closeSolution();
@@ -2298,6 +2347,38 @@ async function netSelfTest() {
   // Every puzzle unfolds: a Pyraminx into its four faces of nine stickers.
   setPuzzle('pyraminx');
   out.pyraminx = !$('net').hidden && $('net-svg').querySelectorAll('polygon.cell').length === 36 && !$('views').children[1].disabled;
+  // A sticker painted on it brings the piece with that colour there; undo takes it back.
+  {
+    // Not every colour can go to every place and leave the puzzle solvable: the first that can is used.
+    const was = paint, start = cube.state.join(), from = net.flat.stickers[4].color;
+    for (const c of colorsOf(cube).filter((c) => c !== from)) {
+      paint = c;
+      $('net-svg').querySelector('polygon.cell[data-i="4"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await queue;
+      if (cube.state.join() !== start) break;
+    }
+    out.paintTwisty = net.flat.stickers[4].color === paint && cube.state.join() !== start && reachable(cube) === true
+      && $('palette').querySelector('[data-color="W"]').hidden; // a Pyraminx has no white
+    undo('back');
+    await queue;
+    out.paintUndo = cube.state.join() === start;
+    // The same from the 3D view: a side of a piece clicked there.
+    const ci = cube.cubies.findIndex((c) => c.faces.filter((x) => x.color).length === 2);
+    const side = cube.cubies[ci].faces.find((x) => x.color);
+    const place = netStickerOf(cube, ci, side.normal);
+    const same = (a, b) => a.every((v, j) => Math.abs(v - b[j]) < 1e-4);
+    for (const c of colorsOf(cube).filter((c) => c !== side.color)) {
+      paint = c;
+      view.onPieceClick(ci, side.normal);
+      await queue;
+      if (cube.state.join() !== start) break;
+    }
+    const spot = net.flat.stickers.find((x) => x.slot && same(x.slot, place.slot) && same(x.dir, place.dir));
+    out.paint3d = cube.state.join() !== start && reachable(cube) === true && !!spot && spot.color === paint;
+    undo('back');
+    await queue;
+    paint = was;
+  }
   setPuzzle('void');
   out.void = !$('net').hidden && $('net-svg').querySelectorAll('rect[data-i]').length === 48;
   setView('3d');

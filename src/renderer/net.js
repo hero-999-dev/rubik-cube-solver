@@ -88,6 +88,7 @@ export class NetView {
     let width, height;
     if (!SQUARE.includes(cube.kind) || cube.twisty) {
       const flat = netOf(cube);
+      this.flat = flat; // for the app: the sticker under data-i, painted with repaint()
       ({ width, height } = flat);
       const line = (points) => points.map((p) => p.map((v) => v.toFixed(2)).join(',')).join(' ');
       if (flat.strip) {
@@ -100,10 +101,13 @@ export class NetView {
         parts.push(clip);
       }
       for (const f of flat.faces) el('polygon', { points: line(f), class: 'face-box' });
-      for (const st of flat.stickers) {
+      flat.stickers.forEach((st, i) => {
         const fill = st.light !== undefined ? 'rgb(' + GOLD.map((v) => Math.round(v * st.light)).join(',') + ')' : hex(COLOR_HEX[st.color] ?? COLOR_HEX.X);
-        el('polygon', { points: line(st.points), fill, class: 'cell', ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}) });
-      }
+        el('polygon', {
+          points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : ''), 'data-i': i,
+          ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}),
+        });
+      });
     } else if (mirror) {
       // A piece is as wide as its own layer is thick and grows outwards from the middle layer, so
       // a face of a scrambled cube has a ragged rim; the taller a piece stands, the lighter it is.

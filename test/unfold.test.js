@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { netOf, unfold, unfolds, solidOf } from '../src/core/unfold.js';
+import { netOf, unfold, unfolds, solidOf, repaint, colorsOf, paintable } from '../src/core/unfold.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { Cube } from '../src/core/cube.js';
@@ -63,5 +63,24 @@ test('a solved Skewb unfolds into six one-coloured faces', () => {
     const on = net.stickers.filter((s) => inside(face, middle(s.points)));
     assert.equal(on.length, 5);
     assert.equal(new Set(on.map((s) => s.color)).size, 1);
+  }
+});
+
+test('a sticker painted on the net shows the colour there, the pieces only changing places', () => {
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
+  for (const name of ALL) {
+    const puzzle = make(name);
+    if (!paintable(puzzle)) { assert.equal(name, 'mirror2'); continue; }
+    const colours = colorsOf(puzzle), before = counts(netOf(puzzle));
+    let painted = 0;
+    for (let k = 0; k < 12; k++) {
+      const list = netOf(puzzle).stickers.filter((s) => s.color !== 'X');
+      const sticker = list[(k * 7919) % list.length], colour = colours[(k * 31) % colours.length];
+      if (colour === sticker.color || !repaint(puzzle, sticker, colour)) continue;
+      painted++;
+      assert.ok(netOf(puzzle).stickers.some((s) => s.color === colour && near(s.slot, sticker.slot) && near(s.dir, sticker.dir)), name);
+      if (!(SHAPES[name] && !SHAPES[name].metal)) assert.deepEqual(counts(netOf(puzzle)), before, name);
+    }
+    assert.ok(painted > 0 || name === 'floppy', name + ' took no paint');
   }
 });

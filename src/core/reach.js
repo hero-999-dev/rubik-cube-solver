@@ -1,0 +1,179 @@
+// Whether turns can bring a puzzle into the state it stands in — for the puzzles drawn by unfold.js
+// (twisty puzzles and the cubes of another shape), so that a colour fixed by hand does not leave a
+// puzzle no turn can solve.
+//
+// Every coloured side of a piece is marked by one point, the middle of its sticker, together with
+// the place the piece stands in. A turn moves those points as it moves the pieces; all the turns
+// together make a group of permutations of the points. A state can be reached when some element of
+// that group sends every point of the solved puzzle where the state sends it. A piece turned in a way
+// that shows no difference (a centre whose one sticker spins in place) moves no point, so it costs
+// nothing here either. Pieces that look the same as each other are told apart all the same.
+//
+// The group is held as a stabiliser chain (random Schreier–Sims) whose base is the points of the
+// solved puzzle, in order: a state is sifted through it level by level. The chain is built from random
+// elements and stops after 60 sifts in a row change nothing; should it still be short of the whole
+// group, a state that can be reached may be called out of reach, never the other way round.
+
+import { TWISTY, Twisty } from './twisty.js';
+import { SHAPES } from './shapes.js';
+import { Cube } from './cube.js';
+import { solidOf } from './unfold.js';
+
+const turn = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const keyOf = (v) => v.map((x) => (Math.round(x * 1000) / 1000 || 0).toFixed(3)).join(',');
+const middleOf = (points) => [0, 1, 2].map((i) => points.reduce((s, p) => s + p[i], 0) / points.length);
+
+const memo = new Map();
+
+// The checker of a puzzle, or null for one it cannot judge (a Square-1 changes shape too much,
+// a plain or mirror cube is checked elsewhere).
+export function reachOf(cube) {
+  const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
+  if (!name || (cube.twisty && TWISTY[name].square1)) return null;
+  if (!memo.has(name)) memo.set(name, build(name));
+  return memo.get(name);
+}
+
+// Whether the puzzle as it stands can be reached by turns (true), cannot (false), or is not judged (null).
+export function reachable(cube) {
+  const r = reachOf(cube);
+  return r ? r.test(cube) : null;
+}
+
+function build(name) {
+  const fresh = () => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
+  const model = fresh();
+  const solid = solidOf(model);
+  const homes = model.cubies.map((c) => c.home);
+  const at = new Map(homes.map((h, i) => [keyOf(h), i]));
+
+  // The middle of every sticker, piece by piece, where the solved puzzle has it.
+  const marks = model.cubies.map((c) => solid.faces(c).filter((f) => f.color).map((f) => middleOf(f.points)));
+
+  // Every turn (and turning the whole puzzle over) as the rotation it gives the piece in each place.
+  const moveTexts = TWISTY[name]
+    ? Object.entries(model.built.turns).map(([key, t]) => model.moveText(key, t.steps[0]))
+    : ['U', 'R', 'F', 'D', 'L', 'B', ...(model.n === 3 ? ['M', 'E', 'S'] : []), 'x', 'y', 'z'];
+  const motions = moveTexts.map((text) => fresh().apply(text).cubies.map((c) => c.m));
+  if (TWISTY[name]) {
+    const seen = new Set();
+    for (const t of Object.values(model.built.turns)) {
+      const g = model.built.group[t.g[t.steps[0]]];
+      const k = g && g.join(',');
+      if (!g || seen.has(k)) continue;
+      seen.add(k);
+      motions.push(homes.map(() => g));
+    }
+  }
+
+  // The points: every place a sticker's middle can be brought to, found by turning from solved.
+  const index = new Map(), points = [];
+  const add = (pos, v) => {
+    const k = keyOf(pos) + '|' + keyOf(v);
+    if (!index.has(k)) { index.set(k, points.length); points.push({ pos, v }); }
+    return index.get(k);
+  };
+  const base = [];
+  marks.forEach((list, i) => list.forEach((v) => base.push(add(homes[i], v))));
+  for (let p = 0; p < points.length; p++) {
+    const { pos, v } = points[p];
+    const i = at.get(keyOf(pos));
+    if (i === undefined) return null; // a piece left the places of the solved puzzle: not judged
+    for (const motion of motions) add(turn(motion[i], pos), turn(motion[i], v));
+  }
+  const perms = motions.map((motion) => Int32Array.from(points, ({ pos, v }) => {
+    const i = at.get(keyOf(pos));
+    return index.get(keyOf(turn(motion[i], pos)) + '|' + keyOf(turn(motion[i], v)));
+  }));
+  const N = points.length;
+
+  const chain = schreierSims(perms, base, N);
+  return {
+    points: N,
+    test(cube) {
+      // Where the state sends each point of the solved puzzle, then sifted.
+      const image = [];
+      for (let i = 0; i < cube.cubies.length; i++) {
+        const c = cube.cubies[i];
+        for (const v of marks[i]) {
+          const p = index.get(keyOf(turn(c.m, homes[i])) + '|' + keyOf(turn(c.m, v)));
+          if (p === undefined) return false;
+          image.push(p);
+        }
+      }
+      return chain.has(image);
+    },
+  };
+}
+
+// A stabiliser chain with the given base. has(image): image[k] is where base[k] goes.
+function schreierSims(gens, base, N) {
+  const ident = () => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[i] = i; return p; };
+  const compose = (a, b) => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[i] = a[b[i]]; return p; }; // a after b
+  const invert = (a) => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[a[i]] = i; return p; };
+  // levels[k]: { gens, orbit: Map point → [u, u⁻¹] with u(base[k]) = point }
+  const levels = base.map(() => ({ gens: [], orbit: null }));
+  const grow = (k) => {
+    const L = levels[k], b = base[k], id = ident();
+    L.orbit = new Map([[b, [id, id]]]);
+    const queue = [b];
+    for (let q = 0; q < queue.length; q++) {
+      const p = queue[q], u = L.orbit.get(p)[0];
+      for (const s of L.gens) {
+        const t = s[p];
+        if (L.orbit.has(t)) continue;
+        const w = compose(s, u);
+        L.orbit.set(t, [w, invert(w)]);
+        queue.push(t);
+      }
+    }
+  };
+  levels.forEach((_, k) => grow(k));
+  // Sifts a whole permutation: the level where it falls out and what is left of it, or null.
+  const sift = (g) => {
+    let h = g;
+    for (let k = 0; k < levels.length; k++) {
+      const hit = levels[k].orbit.get(h[base[k]]);
+      if (!hit) return { k, h };
+      h = compose(hit[1], h);
+    }
+    return null;
+  };
+  const addGen = (k, h) => {
+    for (let j = 0; j <= k; j++) { levels[j].gens.push(h); grow(j); }
+  };
+  for (const g of gens) { const r = sift(g); if (r) addGen(r.k, r.h); }
+
+  // Random elements by product replacement, from a fixed seed so the chain is the same every time.
+  let seed = 12345;
+  const rand = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  const pool = [];
+  for (let i = 0; i < Math.max(10, gens.length); i++) pool.push(gens[i % gens.length]);
+  let acc = ident();
+  for (let i = 0; i < 50; i++) step();
+  function step() {
+    const i = rand(pool.length);
+    let j = rand(pool.length - 1);
+    if (j >= i) j++;
+    pool[i] = rand(2) ? compose(pool[i], pool[j]) : compose(pool[j], pool[i]);
+    acc = compose(acc, pool[i]);
+    return acc;
+  }
+  for (let quiet = 0; quiet < 60; ) {
+    const r = sift(step());
+    if (r) { addGen(r.k, r.h); quiet = 0; } else quiet++;
+  }
+
+  return {
+    has(image) {
+      const r = image.slice();
+      for (let k = 0; k < levels.length; k++) {
+        const hit = levels[k].orbit.get(r[k]);
+        if (!hit) return false;
+        const back = hit[1];
+        for (let j = k; j < r.length; j++) r[j] = back[r[j]];
+      }
+      return true;
+    },
+  };
+}

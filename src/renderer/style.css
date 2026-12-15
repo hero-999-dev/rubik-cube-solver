@@ -234,7 +234,8 @@ progress { accent-color: var(--accent); }
 #layer-row .inline:not(.toggle) { gap: 8px; }
 /* What Katman and geniş do with the turn keys, said for the choice made. */
 #layer-help { margin-top: -4px; font-size: var(--fs-small); text-align: right; max-width: 460px; }
-#palette { display: flex; gap: 6px; align-items: center; }
+#palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; max-width: 260px; }
+/* A puzzle of up to twelve colours wraps them onto a second row rather than squeezing the turn buttons. */
 #palette.nudge { animation: nudge .5s 2; }
 @keyframes nudge { 50% { transform: scale(1.12); filter: brightness(1.4); } }
 #palette .label { color: var(--muted); margin-right: 2px; }

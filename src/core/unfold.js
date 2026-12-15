@@ -177,8 +177,9 @@ function pair(score) {
 }
 
 // Everything to draw, in units of the drawing: { width, height, faces: [[x, y]…], stickers:
-// [{ points, color, light }], strip? } — light (0.5…1) only on a mirror puzzle, whose pieces differ
-// by height, not colour: the further out a side stands, the lighter.
+// [{ points, color, light, slot, dir }], strip? } — light (0.5…1) only on a mirror puzzle, whose pieces differ
+// by height, not colour: the further out a side stands, the lighter. slot and dir say where the
+// sticker is: the place of the piece and the way that side faces (see repaint).
 export function netOf(cube) {
   if (cube.def && cube.def.square1) return square1Net(cube);
   const solid = solidOf(cube);
@@ -202,10 +203,11 @@ export function netOf(cube) {
       const k = faceOf(face.normal);
       const points = (inset(face.points, face.normal, 0.05) || face.points).map((p) => to(net.place[k](p)));
       // A side of the solved shape that the piece now standing there does not cover.
-      if (!pick) { stickers.push({ points, color: 'X' }); return; }
+      const place = { slot: slot.home, dir: face.normal };
+      if (!pick) { stickers.push({ points, color: 'X', ...place }); return; }
       const height = dot(pick.f.normal, pick.f.points[0]);
       heights.push(height);
-      stickers.push({ points, color: pick.f.color, height });
+      stickers.push({ points, color: pick.f.color, height, ...place });
     });
   });
   if (solid.metal) {
@@ -226,14 +228,15 @@ function square1Net(cube) {
   const faces = [];
   for (const c of cube.cubies)
     for (const f of c.faces)
-      if (f.color) faces.push({ points: f.points.map((p) => turn(c.m, p)), normal: turn(c.m, f.normal), color: f.color });
+      if (f.color) faces.push({ points: f.points.map((p) => turn(c.m, p)), normal: turn(c.m, f.normal), color: f.color, slot: turn(c.m, c.home) });
   const stickers = [], gap = 0.5, side = 2, strip = 8;
   const top = [strip / 4 - side / 2 + 0.5, 0], bottom = [strip * 3 / 4 - side / 2 - 0.5, 0], band = side + gap;
   const R = 4 / Math.PI; // a side of the box (a quarter of the way round) is 2 wide on the strip
   for (const f of faces) {
     const points = inset(f.points, f.normal, 0.04) || f.points;
-    if (f.normal[1] > 0.9) stickers.push({ points: points.map((p) => [top[0] + 1 + p[0], top[1] + 1 + p[2]]), color: f.color });
-    else if (f.normal[1] < -0.9) stickers.push({ points: points.map((p) => [bottom[0] + 1 + p[0], bottom[1] + 1 - p[2]]), color: f.color });
+    const place = { slot: f.slot, dir: f.normal };
+    if (f.normal[1] > 0.9) stickers.push({ points: points.map((p) => [top[0] + 1 + p[0], top[1] + 1 + p[2]]), color: f.color, ...place });
+    else if (f.normal[1] < -0.9) stickers.push({ points: points.map((p) => [bottom[0] + 1 + p[0], bottom[1] + 1 - p[2]]), color: f.color, ...place });
     else {
       const mid = middleOf(f.points), a0 = Math.atan2(mid[0], mid[2]);
       const flat = points.map((p) => {
@@ -244,7 +247,7 @@ function square1Net(cube) {
       });
       for (const shift of [-strip, 0, strip]) {
         const moved = flat.map(([x, y]) => [x + shift, y]);
-        if (moved.some(([x]) => x > 0 && x < strip)) stickers.push({ points: moved, color: f.color, clip: true });
+        if (moved.some(([x]) => x > 0 && x < strip)) stickers.push({ points: moved, color: f.color, clip: true, ...place });
       }
     }
   }
@@ -257,4 +260,137 @@ function square1Net(cube) {
     stickers: stickers.map((s) => ({ ...s, points: s.points.map(to) })),
     strip: [[0, band], [strip, band + side]].map(to),
   };
+}
+
+// ---------- painting on the net ----------
+
+const times = (a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j]));
+const flip = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]; // the inverse of a rotation
+// The 24 ways a cube can be turned: what the pieces of a shape mod (a 3x3 inside) can stand in.
+const CUBE_TURNS = (() => {
+  const list = [[1, 0, 0, 0, 1, 0, 0, 0, 1]];
+  for (let i = 0; i < list.length; i++)
+    for (const g of [[1, 0, 0, 0, 0, -1, 0, 1, 0], [0, 0, 1, 0, 1, 0, -1, 0, 0]]) {
+      const m = times(g, list[i]);
+      if (!list.some((o) => near(o, m, 1e-9))) list.push(m);
+    }
+  return list;
+})();
+
+// Whether the stickers of the net can be painted: not on a mirror puzzle, which has one colour.
+export const paintable = (cube) => { const solid = solidOf(cube); return !!solid && !solid.metal; };
+
+// The colours the puzzle's pieces carry, in the order first met.
+export function colorsOf(cube) {
+  const solid = solidOf(cube), seen = [];
+  if (solid) for (const c of cube.cubies) for (const f of solid.faces(c)) if (f.color && !seen.includes(f.color)) seen.push(f.color);
+  return seen;
+}
+
+// A sticker of the net (from netOf) painted colour. A piece's colours belong together, so the piece
+// that shows colour there is brought to that place, turned so, and the piece standing there takes
+// its old place; of the pieces and turns that do it, the one that keeps most of the place's other
+// colours wins, and the piece already there if it can (it is only turned).
+// ok(cube), when given, says whether a state can still be solved: a change that would leave the
+// puzzle out of reach of any turns is then mended first by the way the piece that was there is
+// turned, then by turning one more piece where it stands, then by sending the piece that was there
+// on to a third piece's place and that one to the free place. When nothing keeps it in reach the
+// change is not made and 'unsolvable' comes back — unless the puzzle was out of reach already (read
+// wrong from photos), when the plain change is made. Returns true when something changed, false
+// when the puzzle has no such piece.
+export function repaint(cube, sticker, color, ok = null) {
+  const solid = solidOf(cube);
+  if (!solid || solid.metal || !sticker || !sticker.slot || sticker.color === color) return false;
+  const wasOk = !ok || ok(cube);
+  const group = cube.twisty ? cube.built.group : CUBE_TURNS;
+  const posOf = (c) => turn(c.m, c.home);
+  const here = cube.cubies.find((c) => near(posOf(c), sticker.slot, 1e-4));
+  const showing = (c, m) => solid.faces(c).filter((f) => f.color).map((f) => ({ n: turn(m, f.normal), color: f.color }));
+  const facing = (list, dir) => {
+    let best = null;
+    for (const s of list) if (!best || dot(s.n, dir) > dot(best.n, dir)) best = s;
+    return best && dot(best.n, dir) > 0.5 ? best : null;
+  };
+  const coloured = (c) => solid.faces(c).filter((f) => f.color).length;
+  const now = here ? showing(here, here.m).filter((s) => dot(s.n, sticker.dir) < 0.5) : [];
+  const options = [];
+  for (const p of cube.cubies) {
+    if (!coloured(p)) continue;
+    for (const g of group) {
+      if (!near(turn(g, p.home), sticker.slot, 1e-4)) continue;
+      const shown = showing(p, g), there = facing(shown, sticker.dir);
+      if (!there || there.color !== color) continue;
+      const kept = now.filter((s) => { const o = facing(shown, s.n); return o && o.color === s.color; }).length;
+      options.push({ score: 2 * kept + (p === here ? 1 : 0), p, g });
+    }
+  }
+  options.sort((a, b) => b.score - a.score);
+  const saved = cube.cubies.map((c) => c.m), state = cube.twisty ? cube.state : null;
+  const undo = () => (cube.twisty ? cube.setState(state) : cube.cubies.forEach((c, i) => { c.m = saved[i]; }));
+  const apply = (moves) => {
+    if (cube.twisty) {
+      const next = cube.state;
+      for (const [c, m] of moves) next[cube.cubies.indexOf(c)] = group.indexOf(m);
+      cube.setState(next);
+    } else for (const [c, m] of moves) c.m = m.slice();
+  };
+  const shows = () => netOf(cube).stickers.some((s) => s.color === color && near(s.slot, sticker.slot, 1e-4) && near(s.dir, sticker.dir, 1e-4));
+  // Turns that bring a piece from its home to a place, the one closest to want first.
+  const toward = (c, place, want) => {
+    const list = group.filter((x) => near(turn(x, c.home), place, 1e-4));
+    if (want) list.sort((a, b) => (near(b, want, 1e-6) ? 1 : 0) - (near(a, want, 1e-6) ? 1 : 0));
+    return list;
+  };
+  let fallback = null;
+  const attempt = (moves) => {
+    apply(moves);
+    // Whether it can be solved is the quicker question, so it is asked first.
+    const reach = !ok || ok(cube);
+    if (reach && shows()) return true;
+    if (!reach && !fallback && shows()) fallback = moves;
+    undo();
+    return false;
+  };
+  // The first changes tried: the piece brought there, and the piece that was there sent where it stood.
+  const plans = [];
+  for (const { p, g } of options.slice(0, 12)) {
+    if (!here || p === here) { plans.push({ p, g, moves: [[p, g]], from: null }); continue; }
+    // The piece standing there goes where p stood, turned the way p was turned on its way there.
+    const to = posOf(p), hs = toward(here, to, times(times(p.m, flip(g)), here.m));
+    if (hs.length) plans.push({ p, g, moves: [[p, g], [here, hs[0]]], from: to, hs });
+  }
+  for (const plan of plans) if (attempt(plan.moves)) return true;
+  if (ok) {
+    for (const plan of plans.slice(0, 4)) {
+      // The piece that was there turned another way where it lands.
+      for (const h of (plan.hs || []).slice(1)) if (attempt([[plan.p, plan.g], [here, h]])) return true;
+      // One more piece turned where it stands.
+      const moved = new Set(plan.moves.map(([c]) => c));
+      for (const q of cube.cubies) {
+        if (moved.has(q) || !coloured(q)) continue;
+        for (const t of toward(q, posOf(q))) if (!near(t, q.m, 1e-6) && attempt([...plan.moves, [q, t]])) return true;
+      }
+      // The piece that was there goes on to a third piece's place, and that piece to the free place.
+      if (!plan.from) continue;
+      for (const q of cube.cubies) {
+        if (moved.has(q) || coloured(q) !== coloured(here)) continue;
+        for (const h of toward(here, posOf(q)))
+          for (const t of toward(q, plan.from)) if (attempt([[plan.p, plan.g], [here, h], [q, t]])) return true;
+      }
+    }
+  }
+  if (fallback && !wasOk) { apply(fallback); return true; }
+  return fallback ? 'unsolvable' : false;
+}
+
+// The sticker of the net a side of a piece seen in 3D stands for: ci the piece, normal the side's
+// normal where the piece is at home.
+export function netStickerOf(cube, ci, normal) {
+  const c = cube.cubies[ci];
+  if (!c) return null;
+  const slot = turn(c.m, c.home), dir = turn(c.m, normal);
+  let best = null;
+  for (const s of netOf(cube).stickers)
+    if (s.slot && near(s.slot, slot, 1e-4) && (!best || dot(s.dir, dir) > dot(best.dir, dir))) best = s;
+  return best && dot(best.dir, dir) > 0.5 ? best : null;
 }
