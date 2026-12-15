@@ -2,7 +2,7 @@ import { Cube, FACES, DEFAULT_COLORS, parseMove, parseMoves, invertMove, scrambl
 import { readMirror, withMiddles } from '../core/mirror.js';
 import { findFace, findStickers } from '../core/stickers.js';
 import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
-import { rotateFace, isValid } from '../core/validate.js';
+import { rotateFace, isValid, colorCounts } from '../core/validate.js';
 import { PATTERNS } from '../core/patterns.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
@@ -74,6 +74,24 @@ const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D kü
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
 const noteOf = (c) => (c.twisty ? (c.def.square1 ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+// A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
+// a plain cube which colours do not add up when that is the reason.
+let reachMemo = { key: null, text: '' };
+function reachNote() {
+  const key = cube.kind + cube.n + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
+  if (reachMemo.key === key) return reachMemo.text;
+  let text = '';
+  if (reachable(cube) === false) {
+    const want = cube.kind === 'nxn' ? cube.n * cube.n : 0;
+    const off = want ? Object.entries(colorCounts(cube.facelets())).filter(([, k]) => k !== want) : [];
+    text = off.length
+      ? t('Renk sayıları tutmuyor: {list}. Her renkten {n} kare olmalı.', { list: off.map(([c, k]) => t(PAINT_NAME[c] || c) + ' ' + k).join(', '), n: want })
+      : t('Bu dizilim hiçbir hamleyle çözülemez: bir parça ters dönmüş ya da iki parça yer değiştirmiş olabilir.');
+  }
+  reachMemo = { key, text };
+  return text;
+}
+
 function drawNet() {
   const can = hasNet(cube), mode = can ? shown : '3d';
   $('stage').dataset.view = mode;
@@ -85,6 +103,8 @@ function drawNet() {
   $('net').hidden = mode === '3d';
   if (mode === '3d') return;
   $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
+  const warn = reachNote();
+  if (warn) $('net-note').textContent += ' ⚠ ' + warn;
   net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
 }
 

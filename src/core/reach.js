@@ -1,6 +1,8 @@
-// Whether turns can bring a puzzle into the state it stands in — for the puzzles drawn by unfold.js
-// (twisty puzzles and the cubes of another shape), so that a colour fixed by hand does not leave a
-// puzzle no turn can solve.
+// Whether turns can bring a puzzle into the state it stands in, so that a colour fixed by hand does
+// not leave a puzzle no turn can solve. A plain cube is judged by its colours (core/validate.js), a
+// mirror, void or super cube by where its pieces stand; a Square-1 by whether every piece still shows
+// its top or bottom colour up or down (it has no other bounds: any order of its pieces can be
+// reached); every other puzzle as follows.
 //
 // Every coloured side of a piece is marked by one point, the middle of its sticker, together with
 // the place the piece stands in. A turn moves those points as it moves the pieces; all the turns
@@ -18,6 +20,7 @@ import { TWISTY, Twisty } from './twisty.js';
 import { SHAPES } from './shapes.js';
 import { Cube } from './cube.js';
 import { solidOf } from './unfold.js';
+import { isValid, toFaceLetters, reachable as cubeReachable } from './validate.js';
 
 const turn = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const keyOf = (v) => v.map((x) => (Math.round(x * 1000) / 1000 || 0).toFixed(3)).join(',');
@@ -25,20 +28,31 @@ const middleOf = (points) => [0, 1, 2].map((i) => points.reduce((s, p) => s + p[
 
 const memo = new Map();
 
-// The checker of a puzzle, or null for one it cannot judge (a Square-1 changes shape too much,
-// a plain or mirror cube is checked elsewhere).
+// The checker of a puzzle of the kinds below, or null for one it cannot judge.
 export function reachOf(cube) {
   const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
-  if (!name || (cube.twisty && TWISTY[name].square1)) return null;
+  if (!name) return null;
+  if (cube.twisty && TWISTY[name].square1) return SQUARE1;
   if (!memo.has(name)) memo.set(name, build(name));
   return memo.get(name);
 }
 
 // Whether the puzzle as it stands can be reached by turns (true), cannot (false), or is not judged (null).
 export function reachable(cube) {
+  if (!cube.twisty && !SHAPES[cube.kind]) {
+    if (cube.kind === 'nxn') return isValid(cube.facelets(), cube.n);
+    if (cube.n !== 3) return null;
+    const f = toFaceLetters(cube.facelets('face'), 3);
+    return !!f && cubeReachable(f, 3);
+  }
   const r = reachOf(cube);
   return r ? r.test(cube) : null;
 }
+
+const turnY = (m, v) => m[3] * v[0] + m[4] * v[1] + m[5] * v[2];
+const SQUARE1 = {
+  test: (cube) => cube.cubies.every((c) => c.faces.every((f) => !f.color || Math.abs(f.normal[1]) < 0.9 || Math.abs(turnY(c.m, f.normal)) > 0.9)),
+};
 
 function build(name) {
   const fresh = () => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));

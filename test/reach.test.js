@@ -8,7 +8,7 @@ import { Cube } from '../src/core/cube.js';
 import { reachable as cubeReachable, toFaceLetters } from '../src/core/validate.js';
 
 const make = (name) => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
-const ALL = [...Object.keys(TWISTY), ...Object.keys(SHAPES)].filter((n) => n !== 'square1');
+const ALL = [...Object.keys(TWISTY), ...Object.keys(SHAPES)];
 let seed = 11;
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
 const mix = (c) => {
@@ -22,8 +22,26 @@ test('solved and turned puzzles can be reached', () => {
     assert.equal(reachable(make(name)), true, name);
     for (let k = 0; k < 3; k++) assert.equal(reachable(mix(make(name))), true, name);
   }
-  assert.equal(reachOf(new Twisty('square1')), null);
-  assert.equal(reachable(new Cube(3)), null);
+  const sq1 = new Twisty('square1');
+  sq1.scramble();
+  assert.equal(reachable(sq1), true);
+  assert.ok(reachOf(sq1));
+});
+
+test('plain and mirror cubes are judged too', () => {
+  const plain = mix(new Cube(3));
+  assert.equal(reachable(plain), true);
+  assert.equal(reachable(mix(new Cube(5))), true);
+  // Two stickers of one corner swapped: the corner is turned in a way no turn can.
+  const corner = plain.cubies.find((c) => c.stickers.length === 3);
+  [corner.stickers[0].color, corner.stickers[1].color] = [corner.stickers[1].color, corner.stickers[0].color];
+  assert.equal(reachable(plain), false);
+  // Two corners of a mirror cube swapped.
+  const mirror = mix(new Cube(3, 'mirror'));
+  assert.equal(reachable(mirror), true);
+  const [a, b] = mirror.cubies.filter((c) => c.home.every((v) => v));
+  [a.m, b.m] = [b.m, a.m];
+  assert.equal(reachable(mirror), false);
 });
 
 test('one edge of a Pyraminx flipped in place cannot be reached', () => {
