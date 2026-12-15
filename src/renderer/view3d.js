@@ -144,6 +144,8 @@ export class CubeView {
   }
 
   setCube(cube) {
+    // A lesson's focus was made for the puzzle shown until now: it does not fit another one's pieces.
+    if (cube !== this.cube) this.focus = null;
     this.cube = cube;
     for (const g of this.groups) this.root.remove(g);
     if (this.instanced) {
