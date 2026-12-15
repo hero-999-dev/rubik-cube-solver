@@ -124,11 +124,12 @@ test('every lesson text is written in all eight languages, with the same {parts}
         const text = LESSON_WORDS[lang][key].replace(/\{(\w+)\}/g, (all, k) => (lesson.vars && k in lesson.vars ? lesson.vars[k] : all));
         assert.doesNotMatch(text, /\{\w+\}/, name + ' ' + lang + ': ' + key + ' has a part not filled in');
         for (const [, alg] of text.matchAll(/`([^`]+)`/g)) {
-          // (A B)x2 groups; a Square-1's (x,y) is a move.
-          const moves = name === 'square1' ? flat(alg) : flat(alg.replace(/\)x\d+/g, ')').replace(/[()]/g, ''));
+          // (A B)x2 groups; a Square-1's (x,y) is a move (a Square-2 is written the same way).
+          const sq = !!(TWISTY[name] && TWISTY[name].square1);
+          const moves = sq ? flat(alg) : flat(alg.replace(/\)x\d+/g, ')').replace(/[()]/g, ''));
           // A Square-1 move may be blocked on a solved puzzle (a case starts from its own shape): each must parse.
           const p = puzzleOf(name);
-          assert.doesNotThrow(() => (name === 'square1' ? moves.forEach((m) => p.parse(m)) : play(p, moves)), name + ' ' + lang + ': ' + alg);
+          assert.doesNotThrow(() => (sq ? moves.forEach((m) => p.parse(m)) : play(p, moves)), name + ' ' + lang + ': ' + alg);
         }
       }
     }
@@ -150,7 +151,7 @@ const cubeOf = (n, alg) => play(new Cube(n), flat(alg));
 // Which stickers differ from a solved cube: 'U' + index on that face, …
 const changed = (p) => { const s = new Cube(p.n).facelets(), n2 = p.n * p.n; return p.facelets().flatMap((v, i) => (v === s[i] ? [] : ['URFDLB'[Math.floor(i / n2)] + (i % n2)])); };
 const algOf = (n, step, c) => bigLesson(n).steps.find((s) => s.id === step).cases.find((x) => x.id === c).alg;
-const SIZES = [4, 5, 6, 7, 12, 13, 14, 15];
+const SIZES = [4, 5, 6, 7, 12, 13, 14, 15, 16, 21];
 
 test('big cubes: every size 4x4 … 15x15 has its lesson, even sizes with the two parity steps', () => {
   for (const n of BIG_SIZES) {
@@ -215,7 +216,7 @@ test('big cubes: OLL parity flips one edge and PLL parity swaps two, on 4x4, 6x6
 });
 
 test('big cubes: an odd cube has no such parity, but the same flip fixes its last edge with swapped pieces', () => {
-  for (const n of [5, 7, 13, 15]) {
+  for (const n of [5, 7, 13, 15, 21]) {
     const p = cubeOf(n, algOf(n, 'big.edges2odd', 'big.edges2.flip'));
     assert.equal(unpairedOf(p), 'UF', n);
     assert.ok(centresWhole(p, ALL) && GOALS.bigF2L(p), n);
@@ -346,7 +347,7 @@ test('guided solve: a scrambled puzzle, played part by part, ends solved; named 
       assert.ok(name === 'barrel' ? rest.every((q) => q.m.join() === rest[0].m.join()) : p.isSolved(), name + ' solved');
     }
   }
-  assert.ok(!canGuide('megaminx') && !canGuide('16x16'));
+  assert.ok(!canGuide('megaminx') && !canGuide('22x22') && canGuide('21x21'));
   for (const id of GUIDE_PARTS) for (const lang of Object.keys(LANGS)) {
     assert.ok(LESSON_WORDS[lang][id] && LESSON_WORDS[lang][id + '.text'], id + ' ' + lang);
   }

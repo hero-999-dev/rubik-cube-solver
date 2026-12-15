@@ -1,14 +1,14 @@
 # Rubik Cube Solver
 
-A 3D solver for 34 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 43 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **34 puzzles:** 2x2 to 15x15, mirror cube, Void, Super 3x3, Fisher, Axis, Mastermorphix,
+- **43 puzzles:** 2x2 to 21x21, mirror cube, Void, Super 3x3, Fisher, Fisher 4x4, Axis, Mastermorphix,
   Octahedron, Barrel, Pyramorphix, Mirror 2x2, Pyraminx, Skewb, Skewb Diamond, Dino, 2x2x3, Floppy,
-  FTO, Megaminx, Kilominx and Square-1.
+  FTO, Megaminx, Gigaminx, Kilominx, Square-1 and Square-2.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
   itself. Plain cubes are read by colour, the mirror cube by the size of its pieces.
 - **Solutions:** shortest way, layer by layer, part solves (cross, first layer, F2L) and patterns.
@@ -29,7 +29,7 @@ the solution one turn at a time.
   puzzle and a stackmat-style timer: hold Space (or a finger on a phone) until it turns green, let go
   to start, any key or a tap to stop. Optional WCA inspection; best, worst, mean, ao5, ao12 and ao100
   per puzzle. Times stay on your device only and can be changed to +2/DNF or deleted.
-- **Learn:** a beginner lesson for every puzzle. For the 2x2 to 15x15 and the 3x3 shapes it solves a
+- **Learn:** a beginner lesson for every puzzle. For the 2x2 to 21x21 and the 3x3 shapes it solves a
   real cube with you: copy the scramble it gives (or take the cube in the solver), then follow each
   step of the method from that very state, with every part named and explained, move by move and
   back. The typical cases of each step can still be shown one by one.

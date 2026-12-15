@@ -1,4 +1,4 @@
-// Big cubes (4x4 … 15x15): the reduction method, one lesson made for each size by bigLesson(n).
+// Big cubes (4x4 … 21x21): the reduction method, one lesson made for each size by bigLesson(n).
 //
 //   1. the centres: white, yellow, then the four sides (each a block of (n−2)×(n−2) pieces), built in bars
 //      and put in with a commutator: a slice brings the bar in, the face turns, the slice goes back
@@ -14,7 +14,7 @@
 // centre pieces of one colour are alike and an even cube has no fixed centre, so "the white centre is
 // whole" means some face shows white on its whole centre block, and the centres together must stand
 // as on a solved cube (one turn of the whole cube takes each home colour to its face).
-// Every algorithm is played on each size by test/lessons.test.js (4x4 … 15x15).
+// Every algorithm is played on each size by test/lessons.test.js (4x4 … 21x21).
 //
 // SOURCES CONSULTED for this part (the method; every algorithm checked on the app's model; texts our own):
 //   ruwix.com/twisty-puzzles/4x4x4-rubiks-cube-rubiks-revenge/ (centres with Rw U2 Rw', the edges with
@@ -200,4 +200,4 @@ export function bigLesson(n) {
   const vars = { size: `${n}x${n}`, block: `${n - 2}×${n - 2}`, pieces: String(n - 2), wide: W };
   return { method: 'big.method', steps, vars };
 }
-export const BIG_SIZES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+export const BIG_SIZES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];

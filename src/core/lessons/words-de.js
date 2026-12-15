@@ -204,6 +204,19 @@ Halte Gelb oben und mach \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` dreht
 - Oben und unten ist, was wie eine Ecke aussieht, eine Kante des 3x3, und was wie die Mitte einer Seite aussieht, eine Ecke.
 
 Richte dich danach, wie sich die Steine bewegen, nicht wie sie aussehen, und folge den 3x3-Schritten: die 3D-Ansicht zeigt jeden am Fisher Cube. Man sieht, wie seine Mittelstücke gedreht sind: Schritt 8 richtet sie.`,
+  'fisher4.intro.title': `Der Fisher 4x4`,
+  'fisher4.intro.text': `Der Fisher 4x4 ist ein um 45 Grad versetzt geschnittener 4x4: jede Schicht dreht sich wie beim 4x4, aber die Steine haben andere Formen.
+
+Er wird wie ein 4x4 gelöst (Mitten, dann Kanten, dann wie ein 3x3), mit einem Schritt mehr: hier hat jeder Mittelstein seinen eigenen Platz, den seine Form zeigt. Wähle unten eine Art von Steinen und sieh den Drehungen zu.`,
+  'fisher4.centres.title': `Letzter Schritt: Mitten an ihren eigenen Platz`,
+  'fisher4.centres.text': `Ziel: jeder Mittelstein an seinem eigenen Platz, das Puzzle gelöst.
+
+Die Schritte davor setzen die Mitten nur nach Farbe. Ein Dreiertausch bewegt drei Mittelsteine und sonst nichts: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Drehe zuerst das ganze Puzzle (x, y oder z) oder die obere Schicht, sodass die zu bewegenden Steine unter den dreien sind, die er tauscht; mache den Tausch und nimm dann die ersten Drehungen zurück.
+- Wiederhole, bis jeder Mittelstein dort sitzt, wo seine Form passt.`,
+  'fisher4.centres.three': `Drei Mitten`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` tauscht drei Mittelsteine.`,
   'axis.intro.title': 'Der Axis Cube',
   'axis.intro.text': `Der Axis Cube ist ein schräg geschnittener 3x3: er ändert beim Drehen seine Form, und jeder Stein hat eine eigene Form. Suche zuerst die Mittelstücke: die Steine, die sich beim Drehen einer Seite nur auf der Stelle drehen. Eine Kante oder Ecke gehört dorthin, wo ihre Farben und ihre Form die der Nachbarn fortsetzen, sodass die Seiten eben werden.
 

@@ -186,7 +186,7 @@ function tidy(moves) {
 // ms: one rotation matrix per cubie, in the order of new Cube(n).cubies.
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
 export function solveBig(n, ms) {
-  if (!Number.isInteger(n) || n < 4 || n > 15) return { ok: false, error: 'size' };
+  if (!Number.isInteger(n) || n < 4 || n > 21) return { ok: false, error: 'size' };
   const start = new Cube(n);
   if (!Array.isArray(ms) || ms.length !== start.cubies.length
     || ms.some((m) => !Array.isArray(m) || m.length !== 9 || m.some((v) => v !== 0 && v !== 1 && v !== -1)))

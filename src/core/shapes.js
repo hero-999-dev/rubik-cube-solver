@@ -1,6 +1,7 @@
-// Puzzles that are a 2x2 or a 3x3 inside another solid: the layers turn exactly as in a cube, only
-// the outside is cut to a different shape. A shape is the solid (planes n·p ≤ d, each with a colour)
-// and how far from the middle the cuts between the layers lie on each axis. One cubie is one unit.
+// Puzzles that are a 2x2, a 3x3 or a 4x4 inside another solid: the layers turn exactly as in a cube,
+// only the outside is cut to a different shape. A shape is the solid (planes n·p ≤ d, each with a
+// colour) and how far from the middle the cuts between the layers lie on each axis (a 4x4 has one
+// more cut, through the middle). One cubie is one unit.
 // The proportions are drawn here by eye, not measured from the toys.
 
 const H = Math.SQRT1_2, T = 1 / Math.sqrt(3);
@@ -18,16 +19,20 @@ const box = (lo, hi, colors) => [0, 1, 2].flatMap((a) => {
 });
 // A cube stood on its corner: turned 60° about the diagonal (1, 1, 1).
 const TILT = [[2 / 3, 2 / 3, -1 / 3], [-1 / 3, 2 / 3, 2 / 3], [2 / 3, -1 / 3, 2 / 3]];
+// A cube turned 45° about the up axis.
+const FISHER = [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
+  plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')];
 
 export const SHAPES = {
   fisher: {
     // One cut for all three axes, as on every 3x3: a turn carries one axis's layers onto another's, so
     // cuts that differed let a turned piece reach across the next turn's cut, into its neighbours.
     // 1.5 / (1 + √2) makes the sides' middle row and column as wide as each other.
-    label: 'Fisher', n: 3, cuts: [0.62, 0.62, 0.62], size: 3.1,
-    planes: [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
-      plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')],
+    label: 'Fisher', n: 3, cuts: [0.62, 0.62, 0.62], size: 3.1, planes: FISHER,
   },
+  // The same solid on a 4x4. Its cut through the middle meets each side at a corner, so a side shows
+  // three columns; 0.72 makes them, and the rows, about as wide as each other.
+  fisher4: { label: 'Fisher 4x4', n: 4, cuts: [0.72, 0.72, 0.72], size: 3.1, planes: FISHER },
   axis: {
     label: 'Axis', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.1,
     planes: TILT.flatMap((v, i) => [plane(v, 1.5, 'RWG'[i]), plane(v.map((x) => -x), 1.5, 'OYB'[i])]),
@@ -73,11 +78,12 @@ export function pieceFaces(shape, home) {
     const e = [0, 0, 0];
     e[a] = 1;
     const back = e.map((v) => -v);
-    const side = Math.sign(home[a]);
-    if (shape.n === 2) planes.push({ n: side < 0 ? e : back, d: 0, color: null });
-    else if (side < 0) planes.push({ n: e, d: -shape.cuts[a], color: null });
-    else if (side > 0) planes.push({ n: back, d: -shape.cuts[a], color: null });
-    else planes.push({ n: e, d: shape.cuts[a], color: null }, { n: back, d: shape.cuts[a], color: null });
+    // The cuts on this axis from low to high, and the layer the piece is in (0: the lowest).
+    const c = shape.cuts[a];
+    const cuts = shape.n === 2 ? [0] : shape.n === 3 ? [-c, c] : [-c, 0, c];
+    const layer = (home[a] + shape.n - 1) / 2;
+    if (layer > 0) planes.push({ n: back, d: -cuts[layer - 1], color: null });
+    if (layer < cuts.length) planes.push({ n: e, d: cuts[layer], color: null });
   }
   return cell(planes);
 }

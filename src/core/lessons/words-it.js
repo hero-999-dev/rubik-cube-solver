@@ -204,6 +204,19 @@ Con il giallo in alto fai \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` ruot
 - Sopra e sotto, quello che sembra un angolo è uno spigolo del 3x3, e quello che sembra il mezzo di un lato è un angolo.
 
 Guarda come si muovono i pezzi, non come appaiono, e segui i passi del 3x3: il 3D mostra ognuno sul Fisher Cube. Si vede come sono ruotati i suoi centri: il passo 8 li sistema.`,
+  'fisher4.intro.title': `Il Fisher 4x4`,
+  'fisher4.intro.text': `Il Fisher 4x4 è un 4x4 tagliato a 45 gradi: ogni strato ruota come su un 4x4, ma i pezzi hanno altre forme.
+
+Si risolve come un 4x4 (centri, poi spigoli, poi come un 3x3), con un passo in più: qui ogni pezzo centrale ha un suo posto, che la sua forma mostra. Scegli qui sotto un tipo di pezzo e guarda le mosse.`,
+  'fisher4.centres.title': `Ultimo passo: i centri al loro posto`,
+  'fisher4.centres.text': `Obiettivo: ogni pezzo centrale al suo posto, il puzzle risolto.
+
+I passi precedenti mettono i centri solo per colore. Uno scambio a tre sposta tre pezzi centrali e nient'altro: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Ruota prima tutto il puzzle (x, y o z) o lo strato in alto, così che i pezzi da spostare siano tra i tre che scambia; fai lo scambio, poi annulla le prime mosse.
+- Ripeti finché ogni pezzo centrale sta dove la sua forma combacia.`,
+  'fisher4.centres.three': `Tre centri`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` scambia tre pezzi centrali.`,
   'axis.intro.title': 'L’Axis Cube',
   'axis.intro.text': `L'Axis Cube è un 3x3 tagliato di sbieco: cambia forma quando lo ruoti e ogni pezzo ha una forma tutta sua. Trova prima i centri: i pezzi che, girando una faccia, ruotano solo su se stessi. Uno spigolo o un angolo va dove i suoi colori e la sua forma continuano quelli dei vicini, così che le facce diventino piatte.
 

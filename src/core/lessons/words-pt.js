@@ -205,6 +205,19 @@ Com o amarelo em cima faça \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` gi
 - Em cima e embaixo, o que parece uma quina é uma aresta do 3x3, e o que parece o meio de um lado é uma quina.
 
 Guie-se por como as peças se movem, não pela aparência, e siga os passos do 3x3: o 3D mostra cada um no Fisher Cube. Dá para ver como os centros estão girados: o passo 8 os acerta.`,
+  'fisher4.intro.title': `O Fisher 4x4`,
+  'fisher4.intro.text': `O Fisher 4x4 é um 4x4 cortado a 45 graus: cada camada gira como num 4x4, mas as peças têm outras formas.
+
+Resolve-se como um 4x4 (centros, depois arestas, depois como um 3x3), com um passo a mais: aqui cada peça de centro tem o seu próprio lugar, que a sua forma mostra. Escolha abaixo um tipo de peça e veja os giros.`,
+  'fisher4.centres.title': `Último passo: os centros no seu lugar`,
+  'fisher4.centres.text': `Objetivo: cada peça de centro no seu próprio lugar, o quebra-cabeça resolvido.
+
+Os passos anteriores colocam os centros só pela cor. Uma troca de três move três peças de centro e mais nada: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Gire antes todo o quebra-cabeça (x, y ou z) ou a camada de cima, para que as peças a mover estejam entre as três que ela troca; faça a troca e depois desfaça os primeiros giros.
+- Repita até cada peça de centro ficar onde a sua forma encaixa.`,
+  'fisher4.centres.three': `Três centros`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` troca três peças de centro.`,
   'axis.intro.title': 'O Axis Cube',
   'axis.intro.text': `O Axis Cube é um 3x3 cortado na diagonal: muda de forma quando você gira e cada peça tem um formato próprio. Ache primeiro os centros: as peças que só giram no lugar quando você gira uma face. Uma aresta ou uma quina vai onde as cores e o formato dela continuam os das vizinhas, de modo que as faces fiquem planas.
 

@@ -204,6 +204,19 @@ Z żółtym na górze zrób \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` ob
 - Na górze i na dole to, co wygląda jak narożnik, jest krawędzią 3x3, a to, co wygląda jak środek boku, jest narożnikiem.
 
 Kieruj się tym, jak elementy się ruszają, a nie jak wyglądają, i idź krokami 3x3: widok 3D pokazuje każdy z nich na Fisher cube. Widać, jak obrócone są jej środki: krok 8 je poprawia.`,
+  'fisher4.intro.title': `Fisher 4x4`,
+  'fisher4.intro.text': `Fisher 4x4 to kostka 4x4 przecięta pod kątem 45 stopni: każda warstwa obraca się jak w 4x4, ale elementy mają inne kształty.
+
+Układa się ją jak 4x4 (środki, potem krawędzie, potem jak 3x3), z jednym krokiem więcej: tutaj każdy element środkowy ma własne miejsce, które pokazuje jego kształt. Wybierz poniżej rodzaj elementów i patrz na ruchy.`,
+  'fisher4.centres.title': `Ostatni krok: środki na własne miejsca`,
+  'fisher4.centres.text': `Cel: każdy element środkowy na własnym miejscu, łamigłówka ułożona.
+
+Wcześniejsze kroki ustawiają środki tylko według koloru. Zamiana trzech przesuwa trzy elementy środkowe i nic więcej: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Najpierw obróć całą łamigłówkę (x, y lub z) albo górną warstwę, tak by elementy do przesunięcia były wśród trzech, które zamienia; wykonaj zamianę, a potem cofnij pierwsze ruchy.
+- Powtarzaj, aż każdy element środkowy będzie tam, gdzie pasuje jego kształt.`,
+  'fisher4.centres.three': `Trzy środki`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` zamienia trzy elementy środkowe.`,
   'axis.intro.title': 'Axis cube',
   'axis.intro.text': `Axis cube to 3x3 przecięta ukośnie: przy obracaniu zmienia kształt, a każdy element ma swój własny kształt. Najpierw znajdź środki: elementy, które przy obrocie ściany tylko obracają się w miejscu. Krawędź albo narożnik pasuje tam, gdzie jego kolory i kształt przedłużają te sąsiadów, tak że ściany stają się płaskie.
 

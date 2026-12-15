@@ -228,6 +228,9 @@ progress { accent-color: var(--accent); }
 #turns { flex: 1 1 260px; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 #turns > div { display: grid; grid-auto-rows: minmax(26px, 1fr); gap: 4px; }
 #turns button { min-width: 0; padding: 4px 0; font-family: var(--mono); }
+#turns.many button { font-size: 12px; }
+#turns.long button { font-size: 11px; letter-spacing: -.4px; }
+#turns button.on { border-color: var(--accent); background: var(--accent-2); }
 #side { display: flex; flex-direction: column; gap: 8px; margin-left: auto; align-items: flex-end; }
 #paint-row { display: flex; gap: 14px; align-items: center; min-height: 26px; }
 #layer-row { display: flex; align-items: center; gap: 8px; }
@@ -562,7 +565,7 @@ code.mv.long { white-space: normal; }
   #speed { width: 64px; min-width: 0; }
   #controls { flex: none; flex-direction: column; flex-wrap: nowrap; gap: 10px; padding: 10px; max-height: 46dvh; overflow-y: auto; }
   #controls > * { min-width: 0; max-width: 100%; }
-  #turns { flex: none; width: 100%; overflow-x: auto; grid-auto-columns: minmax(40px, 1fr); padding-bottom: 2px; }
+  #turns { flex: none; width: 100%; overflow-x: auto; grid-auto-columns: minmax(40px, 1fr); --turn-min: 40px; padding-bottom: 2px; }
   #turns > div { grid-auto-rows: 36px; }
   #side { margin-left: 0; align-items: stretch; }
   #paint-row { flex-wrap: wrap; gap: 8px 14px; }

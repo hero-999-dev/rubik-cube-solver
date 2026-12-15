@@ -504,7 +504,7 @@ export function createLearn(host) {
       stop();
       renderMode();
       $('l-puzzle').textContent = host.puzzleName();
-      $('l-none').textContent = t('{puzzle} için eğitim henüz hazır değil. 2x2–15x15 küplerin ve 3x3 biçimli bulmacaların eğitimi hazır.', { puzzle: host.puzzleName() });
+      $('l-none').textContent = t('{puzzle} için eğitim henüz hazır değil. 2x2–21x21 küplerin ve 3x3 biçimli bulmacaların eğitimi hazır.', { puzzle: host.puzzleName() });
       host.view.focus = null;
       shown = null;
       host.show(null);

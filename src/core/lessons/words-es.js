@@ -204,6 +204,19 @@ Con el amarillo arriba haz \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` gir
 - Arriba y abajo, lo que parece una esquina es una arista del 3x3, y lo que parece el medio de un lado es una esquina.
 
 Guíate por cómo se mueven las piezas, no por su aspecto, y sigue los pasos del 3x3: el 3D muestra cada uno en el Fisher Cube. Sus centros muestran hacia dónde están girados: el paso 8 los orienta.`,
+  'fisher4.intro.title': `El Fisher 4x4`,
+  'fisher4.intro.text': `El Fisher 4x4 es un 4x4 cortado a 45 grados: cada capa gira como en un 4x4, pero las piezas tienen otras formas.
+
+Se resuelve como un 4x4 (centros, luego aristas, luego como un 3x3), con un paso más: aquí cada pieza de centro tiene su propio sitio, que su forma muestra. Elige abajo un tipo de pieza y mira los giros.`,
+  'fisher4.centres.title': `Último paso: los centros a su sitio`,
+  'fisher4.centres.text': `Objetivo: cada pieza de centro en su propio sitio, el puzle resuelto.
+
+Los pasos anteriores colocan los centros solo por color. Un intercambio de tres mueve tres piezas de centro y nada más: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Gira antes todo el puzle (x, y o z) o la capa de arriba para que las piezas que hay que mover estén entre las tres que intercambia; haz el intercambio y deshaz después los primeros giros.
+- Repite hasta que cada pieza de centro quede donde encaja su forma.`,
+  'fisher4.centres.three': `Tres centros`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` intercambia tres piezas de centro.`,
   'axis.intro.title': 'El Axis Cube',
   'axis.intro.text': `El Axis Cube es un 3x3 cortado en diagonal: cambia de forma al girarlo y cada pieza tiene una forma propia. Busca primero los centros: las piezas que solo giran en su sitio al girar una cara. Una arista o una esquina va donde sus colores y su forma continúan los de sus vecinas, de modo que las caras quedan planas.
 

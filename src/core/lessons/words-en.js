@@ -204,6 +204,19 @@ Hold yellow on top and do \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` turn
 - On top and at the bottom, what looks like a corner is an edge of the 3x3, and what looks like the middle of a side is a corner.
 
 Go by how the pieces move, not by how they look, and follow the 3x3 steps: the 3D plays each one on the Fisher cube. Its centres show which way they are turned: step 8 sets them right.`,
+  'fisher4.intro.title': `The Fisher 4x4`,
+  'fisher4.intro.text': `The Fisher 4x4 is a 4x4 cut at 45 degrees: every layer turns as on a 4x4, but the pieces have other shapes.
+
+It is solved like a 4x4 (centres, then edges, then as a 3x3), with one step more: here every centre piece has a place of its own, which its shape shows. Pick a kind of piece below and watch the turns.`,
+  'fisher4.centres.title': `Last step: centres to their own places`,
+  'fisher4.centres.text': `Goal: every centre piece in its own place, the puzzle solved.
+
+The steps before place the centres by colour only. A three-piece swap moves three centre pieces and nothing else: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Turn the whole puzzle (x, y or z) or the top first, so that the pieces to move are among the three it swaps; make the swap, then undo the first turns.
+- Repeat until every centre piece sits where its shape fits.`,
+  'fisher4.centres.three': `Three centres`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` swaps three centre pieces.`,
   'axis.intro.title': 'The Axis cube',
   'axis.intro.text': `The Axis cube is a 3x3 cut on a slant: it changes shape as you turn it, and every piece has a shape of its own. Find the centres first: the pieces that only turn in place when you turn a face. An edge or a corner belongs where its colours and its shape continue those of its neighbours, so that the faces become flat.
 

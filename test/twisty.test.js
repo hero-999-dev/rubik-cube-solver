@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Twisty, TWISTY, stepOf } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
-const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, kilominx: 20, square1: 18 };
-const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, kilominx: 60, square1: 24 };
+const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26 };
+const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24 };
 // Pieces one face turn carries (Megaminx: centre, five edges, five corners).
 const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
 
@@ -46,7 +46,7 @@ for (const name of Object.keys(TWISTY)) {
       assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
       longest = Math.max(longest, r.moves.length);
     }
-    assert.ok(longest > 0 && longest < (TWISTY[name].big ? 700 : TWISTY[name].square1 ? 90 : 40), String(longest));
+    assert.ok(longest > 0 && longest < (TWISTY[name].deep ? 1700 : TWISTY[name].big ? 700 : TWISTY[name].square2 ? 260 : TWISTY[name].square1 ? 90 : 40), String(longest));
   });
 }
 

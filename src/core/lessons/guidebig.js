@@ -1,4 +1,4 @@
-// The guided solve of a big cube (4x4 … 15x15), the way its lesson teaches (lessons/big.js): the centres
+// The guided solve of a big cube (4x4 … 21x21), the way its lesson teaches (lessons/big.js): the centres
 // in bars, the edges paired, then the cube turned like a 3x3 (guide.js does that part).
 //
 // The state is followed as the 6·n² colours. Each stage counts what it has built (stickers of one colour
@@ -569,7 +569,7 @@ function parityOf(n) {
   };
 }
 
-export const BIG_GUIDED = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+export const BIG_GUIDED = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 
 // guideBig(puzzle) → { ok, steps, solved } like guide(): a big cube (its model, left as it is) solved
 // as its lesson teaches, from the state it is in.

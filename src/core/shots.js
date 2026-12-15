@@ -14,6 +14,7 @@
 import { findBlobs } from './stickers.js';
 import { colourKinds } from './colors.js';
 import { photoModel, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
+import { reachable } from './reach.js';
 
 // The colours of the 3D view, as the photos are first compared with.
 const PAINT = {
@@ -568,6 +569,12 @@ function arrowOf(n) {
 const reach = new Map();
 export function reachOf(model) {
   if (reach.has(model.kind)) return reach.get(model.kind);
+  // A puzzle of many layers (a Gigaminx): the table below would be far too big, and pieces that
+  // look alike may stand in each other's places. It is judged kind by kind (core/reach.js).
+  if (model.make().def?.deep) {
+    reach.set(model.kind, (rs) => { const q = model.make(); q.setState(Array.from(rs)); return reachable(q) !== false; });
+    return reach.get(model.kind);
+  }
   const { parts, group, mul } = model;
   const key = (v) => v.map((x) => Math.round(x * 100)).join(',');
   const spots = new Map();
@@ -919,7 +926,7 @@ function readSquare1(images, { upright = false } = {}) {
 }
 
 // Which puzzle a set of photos shows. kinds: those to weigh, each a kind the photos are read as
-// (photoModel) or a plain cube's size ('2x2' … '15x15': the stickers of a face in a square grid).
+// (photoModel) or a plain cube's size ('2x2' … '21x21': the stickers of a face in a square grid).
 // Returns { mirror, kinds: [{ kind, fit }] best first }. fit: how well the photos lie over the
 // kind's faces, each photo given to a face of its own (as many photos of each kind of face as the
 // puzzle has): 1 when every sticker of every face is found where it should be, of its shape (one

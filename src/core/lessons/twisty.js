@@ -67,7 +67,8 @@ function pick(p, name, test) {
 // The rotations g (as indices) under which every listed piece looks as on a solved puzzle.
 function frames(p, list) {
   const { group, pieces } = p.built;
-  return group.map((_, g) => g).filter((g) => list.every((i) => pieces[i].canon[p.cubies[i].r] === pieces[i].canon[g]));
+  const { solved } = p.built;
+  return group.map((_, g) => g).filter((g) => list.every((i) => solved[g].has(pieces[i].look[p.cubies[i].r])));
 }
 export const together = (p, list) => frames(p, list).length > 0;
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
@@ -118,9 +119,18 @@ const SETS = {
     lower: (q) => !has(q, 'W') || size(q) === 1, topEdges: (q) => size(q) === 2 && has(q, 'W'), topCorners: (q) => size(q) === 3 && has(q, 'W'),
   },
   kilominx: { first: (q) => has(q, 'E'), lower: (q) => !has(q, 'W'), top: (q) => has(q, 'W') },
+  gigaminx: {
+    centres: (q) => size(q) === 1, edges: (q) => size(q) === 2, corners: (q) => size(q) === 3,
+    noCorners: (q) => size(q) < 3,
+  },
   square1: {
     corners: (q) => size(q) === 3 && far(q) > 0.6, edges: (q) => size(q) === 2, middle: (q) => size(q) === 3 && far(q) < 0.6,
     cornersAndMiddle: (q) => size(q) === 3,
+  },
+  // Square-2: every wedge shows two colours; an edge lies nearer the middle than half a corner does.
+  square2: {
+    corners: (q) => size(q) === 2 && far(q) > 0.95, edges: (q) => size(q) === 2 && far(q) <= 0.95, middle: (q) => size(q) === 3,
+    bottom: (q) => size(q) === 2 && has(q, 'Y'), top: (q) => size(q) === 2 && has(q, 'W'),
   },
 };
 const set = (p, name) => pick(p, name, SETS[p.kind][name]);
@@ -134,7 +144,23 @@ const all = (kind, names, more) => (p) => {
 // A goal on a puzzle that cannot stand turned as a whole (the Floppy's edges never leave their side):
 // these sets stand at home.
 const home = (kind, names) => (p) => p.kind === kind
-  && sets(p, names).every((i) => p.built.pieces[i].canon[p.cubies[i].r] === p.built.pieces[i].canon[0]);
+  && sets(p, names).every((i) => p.built.solved[0].has(p.built.pieces[i].look[p.cubies[i].r]));
+
+// Square-2: whether the top's pieces stand in an even order (the bottom being at home, they are all
+// on top). Three pieces going round keep the order even or odd as it was; one step of the top changes it.
+const spot = (v) => ((Math.round(Math.atan2(v[0], v[2]) / (Math.PI / 6)) % 12) + 12) % 12;
+function topEven(p) {
+  const to = new Array(12).fill(-1), seen = new Array(12).fill(false);
+  for (const i of set(p, 'top')) to[spot(p.built.pieces[i].home)] = spot(p.position(p.cubies[i]));
+  if (new Set(to).size !== 12 || to.includes(-1)) return false;
+  let even = true;
+  for (let s = 0; s < 12; s++) {
+    let n = 0;
+    for (let t = s; !seen[t]; t = to[t]) { seen[t] = true; n++; }
+    if (n && n % 2 === 0) even = !even;
+  }
+  return even;
+}
 
 // Square-1: cube shape = each layer goes corner, edge, corner, edge … all round (it may stand turned),
 // and the middle layer's right half is not turned over.
@@ -229,6 +255,10 @@ export const TWISTY_GOALS = {
   megaEdges: all('megaminx', ['lower', 'topEdges']),
   megaCornersPlaced: all('megaminx', ['lower', 'topEdges'], (p, g) => set(p, 'topCorners').every((i) => placedIn(p, g, i))),
   // Kilominx: the grey face, the corners up to the last face, the last corners placed.
+  // Gigaminx: every face one colour inside (its inner pieces look alike and may stand in each other's
+  // places), then every edge whole.
+  gigaCentres: all('gigaminx', ['centres']),
+  gigaEdges: all('gigaminx', ['centres', 'edges']),
   kiloFirst: all('kilominx', ['first']),
   kiloLower: all('kilominx', ['lower']),
   kiloPlaced: all('kilominx', ['lower'], (p, g) => set(p, 'top').every((i) => placedIn(p, g, i))),
@@ -237,6 +267,11 @@ export const TWISTY_GOALS = {
   sq1Shape: (p) => p.kind === 'square1' && cubeShape(p),
   sq1Split: (p) => p.kind === 'square1' && cubeShape(p) && whiteUp(p),
   sq1Corners: (p) => p.kind === 'square1' && cubeShape(p) && whiteUp(p) && together(p, set(p, 'cornersAndMiddle')),
+  // Square-2 (its left middle half never moves, so nothing stands turned as a whole): the middle,
+  // the bottom layer, a top that three at a time can finish.
+  sq2Middle: home('square2', ['middle']),
+  sq2Bottom: home('square2', ['middle', 'bottom']),
+  sq2Even: (p) => home('square2', ['middle', 'bottom'])(p) && topEven(p),
 };
 
 // The pieces a goal asks for stand at home, the puzzle not turned as a whole (the view shows them still).
@@ -249,13 +284,15 @@ const GOAL_SETS = {
   ftoCorners: ['corners'], ftoEdges: ['corners', 'edges'],
   megaStar: ['star'], megaFirst: ['first'], megaLower: ['lower'], megaEdgesUp: ['lower'], megaEdges: ['lower', 'topEdges'], megaCornersPlaced: ['lower', 'topEdges'],
   kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
+  gigaCentres: ['centres'], gigaEdges: ['centres', 'edges'],
+  sq2Middle: ['middle'], sq2Bottom: ['middle', 'bottom'], sq2Even: ['middle', 'bottom'],
 };
 export function inPlace(p, goal) {
   if (!GOAL_SETS[goal]) return true;
   const { pieces } = p.built;
   // Pyraminx tips: the tip of the top corner may stand turned with its centre (both turn with U).
   const list = goal === 'pyraTips' ? [] : sets(p, GOAL_SETS[goal]);
-  return list.every((i) => pieces[i].canon[p.cubies[i].r] === pieces[i].canon[0]);
+  return list.every((i) => p.built.solved[0].has(pieces[i].look[p.cubies[i].r]));
 }
 
 // Pieces drawn in colour in a step (the rest grey): FOCUS keys 'tw.<puzzle>.<set>'.
@@ -505,6 +542,25 @@ const MEGAMINX = {
 };
 
 // Kilominx: the Megaminx's corners alone.
+// Gigaminx: three pieces at a time (a turn, a second turn, both back), the kinds from the inside
+// out, so that what a step disturbs is always a kind that comes later.
+const GIGAMINX = {
+  method: 'gigaminx.method',
+  steps: [
+    intro('gigaminx', "Rw U F' DRw L2 Uw'", ['centres', 'edges', 'corners']),
+    notation('gigaminx', [['U', 'U'], ['Uw', 'Uw'], ['Uwi', "Uw'"], ['DRw', 'DRw']]),
+    { id: 'gigaminx.centres', focus: 'tw.gigaminx.centres', goal: 'gigaCentres', keep: [], cases: [
+      c('gigaminx.centres.cross', "F Uw F' Uw'"), c('gigaminx.centres.points', "F DRw F' Uw F DRw' F' Uw'"),
+    ] },
+    { id: 'gigaminx.edges', focus: 'tw.gigaminx.noCorners', goal: 'gigaEdges', keep: ['gigaCentres'], cases: [
+      c('gigaminx.edges.middle', "F U F' U'"), c('gigaminx.edges.wing', "F DR F' Uw F DR' F' Uw'"),
+    ] },
+    { id: 'gigaminx.corners', goal: 'solved', keep: ['gigaEdges'], cases: [
+      c('gigaminx.corners.three', "F DR F' U F DR' F' U'"),
+    ] },
+  ],
+};
+
 const KILOMINX = {
   method: 'kilominx.method',
   steps: [
@@ -568,8 +624,31 @@ const SQUARE1 = {
   ],
 };
 
+// Square-2: one sequence does all the work. SQ2_SWAP swaps the top's front piece with the one right of
+// it and the two under them; made between «/ (-1,0)» and its undoing it swaps the top's back piece with
+// the bottom's front one (and two top pieces); made twice with a top step between, the swaps below undo
+// each other and three top pieces go round. (Found on the model: solver/square2.js uses the same swap.)
+const SQ2_SWAP = '/ (-1,0) / (1,1) / (0,-1) /';
+const SQUARE2 = {
+  method: 'square2.method',
+  steps: [
+    intro('square2', '/ (1,0) / (0,2) / (-3,1)', ['corners', 'edges', 'middle']),
+    notation('square2', [['u1', '(1,0)'], ['d1', '(0,1)'], ['slash', '/'], ['ud', '(-1,0)']]),
+    { id: 'square2.middle', focus: 'tw.square2.middle', goal: 'sq2Middle', keep: [], cases: [c('square2.middle.over', '/')] },
+    { id: 'square2.bottom', focus: 'tw.square2.bottom', goal: 'sq2Bottom', keep: ['sq2Middle'], cases: [
+      c('square2.bottom.in', `/ (-1,0) ${SQ2_SWAP} (1,0) /`),
+    ] },
+    // The order of the top: one step of the top is twelve pieces going round, which three at a time
+    // cannot make; the case is that step alone.
+    { id: 'square2.parity', focus: 'tw.square2.top', goal: 'sq2Even', keep: ['sq2Bottom'], cases: [c('square2.parity.step', '(1,0)')] },
+    { id: 'square2.top', goal: 'solved', keep: ['sq2Even'], cases: [
+      c('square2.top.round', `${SQ2_SWAP} (1,0) ${SQ2_SWAP} (-1,0)`), c('square2.top.back', `(1,0) ${SQ2_SWAP} (-1,0) ${SQ2_SWAP}`),
+    ] },
+  ],
+};
+
 export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
-  fto: FTO, megaminx: MEGAMINX, kilominx: KILOMINX, square1: SQUARE1,
+  fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
 };
 

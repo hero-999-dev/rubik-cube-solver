@@ -194,6 +194,8 @@ export const GOALS = {
   pieces: (p) => pieces(p, (q) => kindOf(q) > 1).every(solvedIn(frame(p))),
   // All of it, centres too, as the app's own check says.
   solved: (p) => p.isSolved(),
+  // Every face of one colour, whatever the centre pieces' own places (Fisher 4x4 before its last step).
+  looksSolved: (p) => { const a = p.n * p.n, f = p.facelets('color'); return f.every((v, i) => v === f[i - (i % a)]); },
   // 2x2: the white layer whole (its four corners turned alike), then the yellow corners placed to it.
   layer: (p) => pieces(p, (q, n) => top(q, n)).every(solvedIn(frame(p, 'corner'))),
   cornersPlaced2: (p) => pieces(p, (q, n) => bottom(q, n)).every(placedIn(p, frame(p, 'corner'))),
@@ -364,6 +366,19 @@ const CUBE2 = [notation('cube2.notation'), layer2, placed2, turned2];
 const introStep = (id) => ({ ...intro3, id, cases: intro3.cases.map((c) => ({ ...c })) });
 const intro2 = { id: 'cube2.intro', goal: null, cases: [{ id: 'cube2.intro.corners', focus: 'all', alg: "R U F' R' U' F" }] };
 
+// Fisher 4x4: the 4x4 steps, where "solved" means every face of one colour; on this puzzle each
+// centre piece has a place of its own, which the last step gives it with a three-piece swap of centres.
+function fisher4Lesson() {
+  const base = bigLesson(4);
+  const steps = base.steps.map((s) => (s.id === 'big.intro' ? { ...s, id: 'fisher4.intro' }
+    : s.goal === 'solved' ? { ...s, goal: 'looksSolved' } : s));
+  steps.push({
+    id: 'fisher4.centres', focus: 'centres', goal: 'solved', keep: ['looksSolved'],
+    cases: [{ id: 'fisher4.centres.three', alg: "2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2" }],
+  });
+  return { ...base, steps };
+}
+
 export const LESSONS = {
   '2x2': { method: 'cube2.method', steps: [intro2, ...CUBE2] },
   '3x3': { method: 'cube3.method', steps: [intro3, ...CUBE3] },
@@ -378,8 +393,9 @@ export const LESSONS = {
   barrel: { method: 'cube3.method', steps: [introStep('barrel.intro'), ...CUBE3] },
   pyramorphix: { method: 'cube2.method', steps: [{ ...intro2, id: 'pyramorphix.intro' }, ...CUBE2] },
   mirror2: { method: 'cube2.method', steps: [{ ...intro2, id: 'mirror2.intro' }, ...CUBE2] },
-  // 4x4 … 15x15: the reduction method, the same steps on each size with its own slices (big.js).
+  // 4x4 … 21x21: the reduction method, the same steps on each size with its own slices (big.js).
   ...Object.fromEntries(BIG_SIZES.map((n) => [`${n}x${n}`, bigLesson(n)])),
+  fisher4: fisher4Lesson(),
   // The puzzles of core/twisty.js, each its own beginner method (twisty.js).
   ...TWISTY_LESSONS,
 };

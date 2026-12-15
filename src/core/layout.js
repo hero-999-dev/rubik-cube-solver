@@ -31,7 +31,8 @@ const area2 = (poly) => {
 
 // Kinds of the cube family read here.
 export const CUBE_KINDS = ['void', 'super'];
-export const canRead = (kind) => !!TWISTY[kind] || CUBE_KINDS.includes(kind);
+// (A puzzle marked noPhotos, the Square-2, is set by hand: its 24 wedges are too narrow to read.)
+export const canRead = (kind) => (!!TWISTY[kind] && !TWISTY[kind].noPhotos) || CUBE_KINDS.includes(kind);
 
 // The 24 turns of a cube, as matrices.
 function cubeTurns() {

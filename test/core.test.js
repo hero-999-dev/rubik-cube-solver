@@ -53,8 +53,8 @@ test('moves undo, wide and slice turns parse on every size', () => {
   assert.throws(() => parseMove('Q', 3));
 });
 
-test('13x13, 14x14 and 15x15: a scramble turns layers down to the middle, is a cube, and undoes', () => {
-  for (const n of [13, 14, 15]) {
+test('13x13 … 21x21: a scramble turns layers down to the middle, is a cube, and undoes', () => {
+  for (const n of [13, 14, 15, 16, 20, 21]) {
     const moves = scramble(n);
     assert.equal(moves.length, n * 12);
     const deepest = Math.max(...moves.map((m) => parseInt(m, 10) || 1));

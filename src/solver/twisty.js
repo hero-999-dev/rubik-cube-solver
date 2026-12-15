@@ -5,6 +5,7 @@
 
 import { Twisty, TWISTY, stepOf } from '../core/twisty.js';
 import { solveSquare1 } from './square1.js';
+import { solveSquare2 } from './square2.js';
 
 const LIMIT = 4000000; // states remembered before giving up
 
@@ -13,6 +14,7 @@ const LIMIT = 4000000; // states remembered before giving up
 export function solveTwisty(name, state) {
   if (!TWISTY[name]) return { ok: false, error: 'size' };
   if (TWISTY[name].big) return solveBigTwisty(name, state);
+  if (TWISTY[name].square2) return solveSquare2(state);
   if (TWISTY[name].square1) return solveSquare1(state);
   const model = new Twisty(name);
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
@@ -184,7 +186,20 @@ function prepare(name) {
     return p;
   });
   const moving = kinds.filter((kind) => kind.perms.some((p) => p.some((t, s) => kind.slotPos[t] !== kind.slotPos[s])));
-  findCycles(kinds, moving, moves, perms, N);
+  // Deep: the inner pieces (fewest colours) first. The turns A may begin with: one of each set the
+  // rotations round the first face carry onto each other, and none that lies along that face.
+  let firsts = null;
+  if (def.deep) {
+    moving.sort((a, b) => a.colours - b.colours);
+    kinds.forEach((kind) => { kind.turn = moving.indexOf(kind); });
+    const axis = def.cuts[turns[def.solve[0]].cut].n;
+    const round = group.filter((m) => near(carry(m, axis), axis));
+    const along = (key) => Math.abs(Math.abs(dot(def.cuts[turns[key].cut].n, axis)) - 1) < 1e-6;
+    const same = (a, b) => Math.abs(def.cuts[turns[a].cut].d - def.cuts[turns[b].cut].d) < 1e-6 && turns[a].side === turns[b].side
+      && round.some((m) => near(carry(m, def.cuts[turns[a].cut].n), def.cuts[turns[b].cut].n));
+    firsts = new Set(def.solve.filter((key, i) => !along(key) && !def.solve.slice(0, i).some((other) => same(other, key))));
+  }
+  findCycles(kinds, moving, moves, perms, N, def.deep, firsts);
   for (const kind of moving) {
     if (!kind.cycles.length) throw new Error('no cycle for a kind of ' + name);
     makeTable(kind, moves);
@@ -195,10 +210,13 @@ function prepare(name) {
 }
 
 // Commutators A B A' B' with B a quarter of the first face (the set-up turns carry a cycle anywhere,
-// so one face is enough) and A as short as finds a cycle for every kind.
-function findCycles(kinds, moving, moves, perms, N) {
+// so one face is enough) and A as short as finds a cycle for every kind. On a deep puzzle B is each
+// of the turns named (the face alone, the face with the layer under it), a cycle of a kind may
+// disturb the kinds put right after it (kind.turn), and A does not begin with a turn that only
+// gives the same cycles turned round the first face.
+function findCycles(kinds, moving, moves, perms, N, deep, firsts) {
   for (const kind of kinds) kind.cycles = [];
-  const ones = [moves[0]];
+  const ones = deep ? deep.map((text) => moves.find((m) => m.text === text)) : [moves[0]];
   const A = new Int16Array(N), Ai = new Int16Array(N), X = new Int16Array(N), seen = new Uint8Array(N);
   const seq = [];
   const visit = (perm) => {
@@ -227,11 +245,14 @@ function findCycles(kinds, moving, moves, perms, N) {
       const inCycle = new Set(away.flatMap((pos) => kind.at[pos].map((s) => o + s)));
       seen.fill(0);
       let power = 1;
-      for (let x = 0; x < N && power <= 6; x++) {
-        if (seen[x] || inCycle.has(x)) continue;
-        let len = 0;
-        for (let y = x; !seen[y]; y = X[y]) { seen[y] = 1; len++; }
-        power = lcm(power, len);
+      for (const other of kinds) {
+        if (deep && other.turn > kind.turn) continue;
+        for (let x = other.offset, end = x + other.slots.length; x < end && power <= 6; x++) {
+          if (seen[x] || inCycle.has(x)) continue;
+          let len = 0;
+          for (let y = x; !seen[y]; y = X[y]) { seen[y] = 1; len++; }
+          power = lcm(power, len);
+        }
       }
       if (power > 6 || power % 3 === 0) continue;
       const one = [...seq, b.i, ...seq.slice().reverse().map((i) => moves[i].back), b.back];
@@ -252,7 +273,7 @@ function findCycles(kinds, moving, moves, perms, N) {
     const go = (depth, perm, last) => {
       if (depth === limit) { visit(perm); return; }
       for (const m of moves) {
-        if (m.key === last) continue;
+        if (m.key === last || (firsts && !depth && !firsts.has(m.key))) continue;
         const next = new Int16Array(N);
         const p = perms[m.i];
         for (let x = 0; x < N; x++) next[x] = p[perm[x]];
@@ -331,6 +352,46 @@ function cycleFor(kind, moves, x1, y1, x2, y2) {
   return null;
 }
 
+// Pieces that look alike (the five inner pieces of one colour) may stand in each other's places: one
+// that already stands where a twin belongs stays there, and the rest share the places left. The
+// places are dealt so that the whole is still an even number of swaps away.
+function twins(kind, pieces, solved, cur, goal) {
+  // key[j]: the first piece in whose place piece j looks right (two wings of one edge do not: each
+  // would stand there turned over).
+  const n = goal.length, own = goal.slice(), at = new Map(own.map((s, j) => [s, j]));
+  const key = kind.pieces.map((i, j) => {
+    const r = new Map(kind.slotAt[j].map((s, g) => [s, g]));
+    return own.findIndex((s) => r.has(s) && solved.has(pieces[i].look[r.get(s)]));
+  });
+  if (new Set(key).size === key.length) return;
+  const mine = new Array(n).fill(-1), taken = new Array(n).fill(false);
+  const take = (j, t) => { mine[j] = t; taken[t] = true; };
+  for (let j = 0; j < n; j++) { const t = at.get(cur[j]); if (t !== undefined && key[t] === key[j] && !taken[t]) take(j, t); }
+  for (let j = 0; j < n; j++) if (mine[j] < 0 && !taken[j]) take(j, j);
+  for (let j = 0; j < n; j++) if (mine[j] < 0) take(j, key.findIndex((k, t) => k === key[j] && !taken[t]));
+  // Odd: two twins change places (two that still have to move, if there are such).
+  const pos = (s) => kind.slotPos[s];
+  const to = new Map(cur.map((s, j) => [pos(s), pos(own[mine[j]])]));
+  let odd = false;
+  const seen = new Set();
+  for (const start of to.keys()) {
+    let len = 0;
+    for (let x = start; !seen.has(x); x = to.get(x)) { seen.add(x); len++; }
+    if (len && len % 2 === 0) odd = !odd;
+  }
+  if (odd) {
+    const loose = (j) => cur[j] !== own[mine[j]];
+    let pair = null;
+    for (const want of [true, false]) {
+      for (let a = 0; a < n && !pair; a++) for (let b = a + 1; b < n && !pair; b++)
+        if (key[a] === key[b] && (!want || (loose(a) && loose(b)))) pair = [a, b];
+      if (pair) break;
+    }
+    if (pair) [mine[pair[0]], mine[pair[1]]] = [mine[pair[1]], mine[pair[0]]];
+  }
+  for (let j = 0; j < n; j++) goal[j] = own[mine[j]];
+}
+
 function solveBigTwisty(name, state) {
   let prep;
   try { prep = prepare(name); } catch { return { ok: false, error: 'search' }; }
@@ -343,10 +404,13 @@ function solveBigTwisty(name, state) {
   const g0 = held >= 0 ? state[held] : 0;
 
   const out = [], stages = [];
-  const order = moving.slice().sort((a, b) => b.colours - a.colours);
+  const deep = !!model.def.deep;
+  const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours);
+  let now = state; // deep: a kind's cycles may have moved the kinds after it
   for (const kind of order) {
-    const cur = kind.pieces.map((i, j) => kind.slotAt[j][state[i]]);
+    const cur = kind.pieces.map((i, j) => kind.slotAt[j][now[i]]);
     const goal = kind.pieces.map((i, j) => kind.slotAt[j][g0]);
+    if (deep) twins(kind, pieces, model.built.solved[g0], cur, goal);
     const done = [];
     const run = (list) => {
       for (const m of list) for (let j = 0; j < cur.length; j++) cur[j] = kind.perms[m][cur[j]];
@@ -408,9 +472,10 @@ function solveBigTwisty(name, state) {
     if (tidy.length) {
       out.push(...tidy);
       stages.push({ label: kind.colours >= 3 ? 'Köşeler' : kind.colours === 2 ? 'Kenarlar' : 'Merkezler', count: tidy.length });
+      if (deep) now = model.apply(tidy.join(' ')).state;
     }
   }
-  if (!model.apply(out.join(' ')).isSolved()) return { ok: false, error: 'check' };
+  if (!(deep ? model : model.apply(out.join(' '))).isSolved()) return { ok: false, error: 'check', tried: out };
   return { ok: true, moves: out, stages };
 }
 

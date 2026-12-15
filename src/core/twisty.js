@@ -62,6 +62,11 @@ const MEGA_R = 1.25, KILO_R = 1.1, FTO_R = 1;
 // A Megaminx cut shows on each neighbouring face as a line 0.3 of the way from its middle to the
 // edge; cos θ = 1/√5 between neighbouring faces, sin θ = 2/√5.
 const MEGA_CUT = MEGA_R * (0.3 * 2 * UP5 + UP5);
+// Gigaminx: two cuts under each face, 0.46 and 0.3 of the way (an edge then reads corner, wing,
+// middle, wing, corner in near equal parts). A face turns alone ("U") or with the layer under it
+// ("Uw"), as the toy is written.
+const GIGA_R = 1.4;
+const gigaCut = (t) => GIGA_R * (t * 2 * UP5 + UP5);
 
 // Kilominx: corners only, each the part of the solid nearer its own point than any other, so each
 // face shows five kites. A cut only says which corners a turn carries.
@@ -95,6 +100,19 @@ function square1Pieces() {
   return out;
 }
 const SQ_STEPS = [1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5];
+// Square-2: a Square-1 with every corner cut in two along its diagonal, so each thick layer is twelve
+// pieces of 30° (an edge, and to its right and left the halves of two corners) and no piece ever
+// lies across the cut of «/».
+function square2Pieces() {
+  const out = [];
+  for (const up of [1, -1])
+    for (let k = 0; k < 12; k++)
+      out.push([{ n: [0, -up, 0], d: -SQ_H, color: null },
+        { n: across(30 * k - 15).map((v) => -v), d: 0, color: null }, { n: across(30 * k + 15), d: 0, color: null }]);
+  const middle = [{ n: [0, 1, 0], d: SQ_H, color: null }, { n: [0, -1, 0], d: SQ_H, color: null }];
+  for (const side of [1, -1]) out.push([...middle, { n: across(SQ_SLASH).map((v) => -side * v), d: 0, color: null }]);
+  return out;
+}
 
 // label, size (for the camera), planes (the solid: n·p ≤ d, with a colour), cuts ({ n, d }),
 // turns: name → { cut, side (+1: what lies beyond the cut, −1: what lies before it), order (turns
@@ -162,6 +180,18 @@ export const TWISTY = {
     planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_CUT).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
   },
+  // deep: its inner pieces are put right first, by cycles that may disturb the pieces done after
+  // them, found with the wide turn of the first face as well (solver/twisty.js).
+  gigaminx: {
+    label: 'Gigaminx', size: 2.2, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'],
+    planes: facesOf(DODECA, GIGA_R),
+    cuts: [...facesOf(DODECA, gigaCut(0.46)), ...facesOf(DODECA, gigaCut(0.3))].map(({ n, d }) => ({ n, d })),
+    turns: {
+      ...faceTurns(DODECA, 5, [1, -1, 2, -2]),
+      ...Object.fromEntries(DODECA.map((f, i) => [f[0] + 'w', { cut: 12 + i, side: 1, order: 5, steps: [1, -1, 2, -2], text: f[4], wide: true }])),
+    },
+    solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w')], loose: [],
+  },
   kilominx: {
     label: 'Kilominx', size: 1.65, look: 'o yüze bakarak', big: true,
     // Its kites do not part along the cuts, so a turning face rises off the rest while it turns, as
@@ -184,6 +214,19 @@ export const TWISTY = {
       '/': { cut: 2, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
     },
     blocked: ['/'], solve: [], loose: [],
+  },
+  // Written and turned as a Square-1; «/» can always be made. Every order of its 24 pieces can be
+  // reached, and it is solved three pieces at a time (solver/square2.js). Its photos are not read.
+  square2: {
+    label: 'Square-2', size: 2.1, look: '', square1: true, square2: true, noPhotos: true,
+    planes: box(1, 1, 1), pieces: square2Pieces,
+    cuts: [{ n: [0, 1, 0], d: SQ_H }, { n: [0, 1, 0], d: -SQ_H }, { n: across(SQ_SLASH), d: 0 }],
+    turns: {
+      U: { cut: 0, side: 1, order: 12, steps: SQ_STEPS, text: 'Üst katmanı' },
+      D: { cut: 1, side: -1, order: 12, steps: SQ_STEPS, text: 'Alt katmanı' },
+      '/': { cut: 2, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
+    },
+    solve: [], loose: [],
   },
 };
 
@@ -211,7 +254,7 @@ export const stepOf = (k, order) => {
 
 // Everything about a puzzle that does not change while it is played, worked out once:
 //   group: the rotations, mul[a][b]: index of group[a]·group[b]
-//   pieces: [{ home, faces, colored, loose, canon }] — canon[r]: one index for all rotations that
+//   pieces: [{ home, faces, colored, loose, canon, look }] — canon[r]: one index for all rotations that
 //     leave the piece looking the same as r does
 //   turns: name → { ...definition, dir (axis, pointing away from the middle of what turns),
 //     g: step → rotation index, hit[piece][r]: does the turn carry the piece standing at r }
@@ -222,17 +265,22 @@ function build(name) {
   const pieces = [];
   // The cells the cuts leave, one cut at a time so an empty part is not cut again; in the order of
   // which side of each cut they lie (bit i: beyond cut i or not).
-  let parts = [{ sides: [], bits: 0 }];
+  // A cut that leaves the whole of a part on one side does not cut it (told from the part's corners).
+  let parts = [{ sides: [], bits: 0, faces: def.pieces ? [] : cell(def.planes) }];
   if (!def.pieces)
     def.cuts.forEach((cut, i) => {
-      parts = parts.flatMap((part) => [0, 1].map((flip) => ({
-        sides: [...part.sides, flip ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }],
-        bits: part.bits | (flip << i),
-      })).filter((p) => cell([...def.planes, ...p.sides]).length));
+      parts = parts.flatMap((part) => {
+        const off = part.faces.flatMap((f) => f.points.map((q) => q[0] * cut.n[0] + q[1] * cut.n[1] + q[2] * cut.n[2] - cut.d));
+        if (Math.max(...off) <= 1e-7) return [part];
+        if (Math.min(...off) >= -1e-7) return [{ ...part, bits: part.bits | (1 << i) }];
+        return [0, 1].map((flip) => {
+          const sides = [...part.sides, flip ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }];
+          return { sides, bits: part.bits | (flip << i), faces: cell([...def.planes, ...sides]) };
+        }).filter((p) => p.faces.length);
+      });
     });
-  const sideLists = def.pieces ? def.pieces() : parts.sort((a, b) => a.bits - b.bits).map((p) => p.sides);
-  for (const sides of sideLists) {
-    const faces = cell([...def.planes, ...sides]);
+  const cells = def.pieces ? def.pieces().map((sides) => cell([...def.planes, ...sides])) : parts.sort((a, b) => a.bits - b.bits).map((p) => p.faces);
+  for (const faces of cells) {
     if (!faces.length) continue;
     const points = faces.flatMap((f) => f.points);
     const home = points.reduce((sum, p) => sum.map((v, i) => v + p[i] / points.length), [0, 0, 0]);
@@ -272,7 +320,22 @@ function build(name) {
     p.canon = group.map((_, r) => Math.min(...group.map((__, s) => (stays[s] ? mul[r][s] : Infinity))));
     p.loose = def.loose.some((key) => turns[key].hit[i][0]);
   }
-  const all = { def, group, mul, pieces, turns };
+  // look[r]: what is seen where the piece stands at rotation r — one number for any two pieces
+  // that look alike there (nothing tells the five inner pieces of a Gigaminx face apart). solved[g]:
+  // the looks of the solved puzzle turned by g.
+  const spots = [], looks = new Map();
+  const spot = (q) => { let k = spots.findIndex((o) => near(o, q)); if (k < 0) k = spots.push(q) - 1; return k; };
+  for (const p of pieces) {
+    const colored = p.faces.filter((f) => f.color)
+      .map((f) => [f.color, f.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / f.points.length), [0, 0, 0])]);
+    p.look = group.map((g) => {
+      const key = colored.map(([color, mid]) => color + spot(carry(g, mid))).sort().join(' ');
+      if (!looks.has(key)) looks.set(key, looks.size);
+      return looks.get(key);
+    });
+  }
+  const solved = group.map((_, g) => new Set(pieces.map((p) => p.look[g])));
+  const all = { def, group, mul, pieces, turns, solved };
   built.set(name, all);
   return all;
 }
@@ -364,8 +427,8 @@ export class Twisty {
 
   // Every face one colour. The puzzle may have been turned over as a whole on the way.
   isSolved() {
-    const { group, pieces } = this.built;
-    return group.some((_, g) => this.cubies.every((c, i) => !pieces[i].colored || pieces[i].canon[c.r] === pieces[i].canon[g]));
+    const { pieces, solved } = this.built;
+    return solved.some((looks) => this.cubies.every((c, i) => !pieces[i].colored || looks.has(pieces[i].look[c.r])));
   }
 
   // Every move there is, as text.
@@ -375,7 +438,7 @@ export class Twisty {
 
   // A Square-1 is scrambled as the toy is: a turn of both layers to where «/» can be made, then «/»,
   // length times over — from the shape it has now.
-  scramble(length = this.def.square1 ? 12 : 25) {
+  scramble(length = this.def.square2 ? 16 : this.def.square1 ? 12 : this.def.deep ? 60 : 25) {
     if (this.def.square1) {
       const copy = new Twisty(this.kind).setState(this.state);
       const slash = copy.parse('/'), out = [];
@@ -430,7 +493,9 @@ export class Twisty {
     const how = degrees === 180 ? say('yarım tur çevir (180°)')
       : say(move.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
     const [what, at] = [].concat(t.text);
-    const out = say('{what}, {look} {how}', { what: say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' }), look: say(this.def.look), how });
+    let turned = say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' });
+    if (t.wide) turned = say('{face} ve altındaki katmanı', { face: turned });
+    const out = say('{what}, {look} {how}', { what: turned, look: say(this.def.look), how });
     return out.charAt(0).toUpperCase() + out.slice(1);
   }
 

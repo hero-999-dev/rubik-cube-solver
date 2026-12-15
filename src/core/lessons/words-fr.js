@@ -204,6 +204,19 @@ Jaune en haut, faites \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` tourne l
 - En haut et en bas, ce qui ressemble à un coin est une arête du 3x3, et ce qui ressemble au milieu d'un côté est un coin.
 
 Fiez-vous à la façon dont les pièces bougent, pas à leur aspect, et suivez les étapes du 3x3 : la 3D joue chacune sur le Fisher Cube. Ses centres montrent dans quel sens ils sont tournés : l'étape 8 les remet dans le bon sens.`,
+  'fisher4.intro.title': `Le Fisher 4x4`,
+  'fisher4.intro.text': `Le Fisher 4x4 est un 4x4 découpé à 45 degrés : chaque couche tourne comme sur un 4x4, mais les pièces ont d'autres formes.
+
+Il se résout comme un 4x4 (centres, puis arêtes, puis comme un 3x3), avec une étape de plus : ici chaque pièce centrale a sa propre place, que montre sa forme. Choisis un type de pièce ci-dessous et regarde les mouvements.`,
+  'fisher4.centres.title': `Dernière étape : les centres à leur place`,
+  'fisher4.centres.text': `But : chaque pièce centrale à sa propre place, le puzzle résolu.
+
+Les étapes précédentes placent les centres seulement par couleur. Un échange à trois déplace trois pièces centrales et rien d'autre : \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Tourne d'abord tout le puzzle (x, y ou z) ou la face du haut pour que les pièces à déplacer soient parmi les trois qu'il échange ; fais l'échange, puis annule les premiers mouvements.
+- Recommence jusqu'à ce que chaque pièce centrale soit là où sa forme s'emboîte.`,
+  'fisher4.centres.three': `Trois centres`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` échange trois pièces centrales.`,
   'axis.intro.title': 'L’Axis Cube',
   'axis.intro.text': `L'Axis Cube est un 3x3 découpé en biais : il change de forme quand on le tourne, et chaque pièce a sa propre forme. Trouvez d'abord les centres : les pièces qui tournent seulement sur place quand on tourne une face. Une arête ou un coin va là où ses couleurs et sa forme prolongent celles de ses voisins, de sorte que les faces deviennent planes.
 

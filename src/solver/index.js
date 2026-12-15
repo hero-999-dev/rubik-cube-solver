@@ -109,6 +109,102 @@ function fixCentres(cube) {
   return mergeTurns(moves);
 }
 
+// ---- a 4x4 whose centres each have their own place (a shape puzzle) ----
+// The big solver puts the centres by colour only. What is left is a shuffle of centres alone, which
+// 3-cycles finish: commutators [X, F Y F'] (X, Y inner slices, F a face) that move three centres and
+// nothing else, set up by up to two turns, cover every 3-cycle of the 24 centres. With everything
+// else in place the shuffle is always even, so 3-cycles always do it.
+const BIG_FACES = ['U', 'D', 'R', 'L', 'F', 'B'];
+let centreTable = null;
+export function centreCycles() {
+  if (centreTable) return centreTable;
+  const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const fresh = () => new Cube(4);
+  const model = fresh();
+  const centre = model.cubies.map((c, i) => (c.stickers.length === 1 ? i : -1)).filter((i) => i >= 0);
+  const slotOf = new Map(centre.map((i, k) => [model.cubies[i].home.join(), k]));
+  const permOf = (moves) => {
+    const c = fresh().apply(moves.join(' '));
+    return centre.map((i) => slotOf.get(c.position(c.cubies[i]).join()));
+  };
+  const turnsOf = (f) => [f, f + "'", f + '2'];
+  const faces = BIG_FACES.flatMap(turnsOf), slices = BIG_FACES.flatMap((f) => turnsOf('2' + f));
+  const all = [...faces, ...slices];
+  const movePerm = new Map(all.map((m) => [m, permOf([m])]));
+  const pathPerm = (moves) => moves.reduce((p, m) => p.map((v) => movePerm.get(m)[v]), centre.map((_, k) => k));
+  const undo = (moves) => moves.slice().reverse().map(invertMove);
+  const keyOf = (p) => {
+    const moved = p.map((v, k) => (v !== k ? k : -1)).filter((k) => k >= 0);
+    if (moved.length !== 3) return null;
+    const a = Math.min(...moved);
+    return a + ',' + p[a] + ',' + p[p[a]];
+  };
+  const cycles = new Map();
+  const record = (p, moves) => {
+    const key = keyOf(p);
+    if (key && (!cycles.has(key) || cycles.get(key).length > moves.length)) cycles.set(key, moves);
+  };
+  const pures = [];
+  for (const X of slices)
+    for (const Y of slices)
+      for (const F of faces) {
+        const B = [F, Y, invertMove(F)];
+        const moves = [X, ...B, invertMove(X), ...undo(B)];
+        const c = fresh().apply(moves.join(' '));
+        if (!c.cubies.every((q, i) => centre.includes(i) || same(q.m, ID))) continue;
+        const p = pathPerm(moves);
+        if (keyOf(p)) { pures.push({ moves, p }); record(p, moves); }
+      }
+  // A pure move set up by s: the centre in slot k goes to s⁻¹(p(s(k))).
+  let setups = [[]];
+  for (let depth = 1; depth <= 2; depth++) {
+    setups = setups.flatMap((s) => all.filter((m) => !s.length || m.replace(/['2]$/, '') !== s[s.length - 1].replace(/['2]$/, '')).map((m) => [...s, m]));
+    for (const s of setups) {
+      const sp = pathPerm(s), back = [];
+      sp.forEach((v, k) => { back[v] = k; });
+      for (const { moves, p } of pures) record(centre.map((_, k) => back[p[sp[k]]]), [...s, ...moves, ...undo(s)]);
+    }
+  }
+  centreTable = { centre, slotOf, cycles, keyOf };
+  return centreTable;
+}
+
+// Moves that put every centre of a 4x4 in its own place. cube: solved apart from where its centres
+// stand, possibly turned as a whole (the moves are then turned with it).
+function placeCentres(cube) {
+  const { centre, slotOf, cycles, keyOf } = centreCycles();
+  const frame = cube.cubies.find((c) => c.stickers.length === 3).m;
+  // A place as seen from the cube's own frame: frameᵀ·v.
+  const own = (v) => [0, 1, 2].map((b) => frame[b] * v[0] + frame[3 + b] * v[1] + frame[6 + b] * v[2]);
+  const where = centre.map((i) => slotOf.get(own(cube.position(cube.cubies[i])).join()));
+  if (where.some((v) => v === undefined)) return null;
+  const moves = [];
+  for (let a = 0; a < where.length; a++) {
+    if (where[a] === a) continue;
+    // The centre of slot a stands at b: the cycle b → a → x → b brings it home.
+    const b = where[a];
+    let done = false;
+    for (let x = a + 1; x < where.length && !done; x++) {
+      if (x === b) continue;
+      const p = centre.map((_, k) => k);
+      p[b] = a; p[a] = x; p[x] = b;
+      const found = cycles.get(keyOf(p));
+      if (!found) continue;
+      for (let j = 0; j < where.length; j++) where[j] = where[j] === b ? a : where[j] === a ? x : where[j] === x ? b : where[j];
+      moves.push(...found);
+      done = true;
+    }
+    if (!done) return null;
+  }
+  // The table is for a cube standing at home: each face letter becomes the face it now points to.
+  const letterOf = new Map(BIG_FACES.map((f) => {
+    const n = { U: [0, 1, 0], D: [0, -1, 0], R: [1, 0, 0], L: [-1, 0, 0], F: [0, 0, 1], B: [0, 0, -1] }[f];
+    const w = [0, 1, 2].map((r) => frame[r * 3] * n[0] + frame[r * 3 + 1] * n[1] + frame[r * 3 + 2] * n[2]);
+    return [f, BIG_FACES.find((g) => same({ U: [0, 1, 0], D: [0, -1, 0], R: [1, 0, 0], L: [-1, 0, 0], F: [0, 0, 1], B: [0, 0, -1] }[g], w))];
+  }));
+  return mergeTurns(moves.map((m) => m.replace(/[UDRLFB]/, (f) => letterOf.get(f))));
+}
+
 // { n, colors, cubies, method, pattern, twists } — or { twisty, state } for a puzzle of core/twisty.js
 // (its name and one rotation index per piece), which is solved the short way only.
 //   colors: 6·n² facelets (sizes 2 and 3; sizes 4 and up when the cube was painted or read from
@@ -116,7 +212,7 @@ function fixCentres(cube) {
 //   cubie, in the order of new Cube(n).cubies (sizes 4 and up, and size 3 when twists is set)
 //   method: 'short' (default), 'layers', or a part of it: 'cross', 'first', 'f2l' (3x3 only)
 //   pattern: '' or a key of PATTERNS, made after the cube is solved
-//   twists: the centres must end the right way round too (3x3 only)
+//   twists: the centres must end the right way round too (3x3), or each in its own place (4x4)
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
 export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, twisty, state }) {
   if (twisty) return method === 'short' && !pattern ? solveTwisty(twisty, state) : { ok: false, error: 'method' };
@@ -129,6 +225,18 @@ export function solveAny({ n, colors, cubies, method = 'short', pattern = '', tw
     const r = solveBig(n, cubies || piecesOf(colors, n).ms);
     if (!r.ok) return r;
     ({ moves, stages } = r);
+    if (twists) {
+      if (n !== 4 || !cubies) return { ok: false, error: 'size' };
+      const model = new Cube(4);
+      model.cubies.forEach((c, i) => { c.m = cubies[i].slice(); });
+      model.apply(moves.join(' '));
+      const fix = placeCentres(model);
+      if (!fix) return { ok: false, error: 'check' };
+      if (fix.length) {
+        moves = [...moves, ...fix];
+        stages = [...stages, { label: 'Merkezlerin yeri', count: fix.length }];
+      }
+    }
   } else {
     if (n !== 2 && n !== 3) return { ok: false, error: 'size' };
     const letters = toFaceLetters(colors, n);

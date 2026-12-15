@@ -16,7 +16,7 @@ const logged = (puzzle, text) => {
 
 test('cubes of every size and kind: the way back solves them', () => {
   const rnd = seeded(5);
-  for (const n of [2, 3, 4, 5, 7, 12, 13, 14, 15]) for (const kind of n === 3 ? ['nxn', 'mirror', 'void', 'super'] : ['nxn']) {
+  for (const n of [2, 3, 4, 5, 7, 12, 13, 14, 15, 18, 21]) for (const kind of n === 3 ? ['nxn', 'mirror', 'void', 'super'] : ['nxn']) {
     const extra = n === 2 ? ' Rw x' : n === 3 ? " M E' S2 x y' z2 Lw' Dw2" : " 2Rw' 3U 2L x Lw' 3Bw2";
     const c = new Cube(n, kind);
     const back = undoMoves(c, logged(c, scramble(n, 30, rnd).join(' ') + extra));

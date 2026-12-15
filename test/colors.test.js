@@ -227,7 +227,7 @@ const cubeOf = (n, held = '') => new Cube(n).apply(held + ' ' + scramble(n, 0, s
 const facesOf = (colors, n, turns = TURNS) => [0, 1, 2, 3, 4, 5].map((f) => rotateFace(colors.slice(f * n * n, (f + 1) * n * n), n, turns[f]));
 const LOST = { x: NaN, y: NaN, bw: NaN, bh: NaN };
 
-for (const n of [2, 4, 5, 7, 12, 13, 14, 15])
+for (const n of [2, 4, 5, 7, 12, 13, 14, 15, 16, 18, 21])
   test(`six drawn photos of a ${n}x${n} are read to the cube they show`, () => {
     const colors = cubeOf(n), faces = facesOf(colors, n);
     const found = [], seen = faces.map((face, f) => {
@@ -253,7 +253,7 @@ test('the size of the cube is what most photos show', () => {
   assert.equal(sideOf([{ ok: true, rows: 4, cols: 5 }, ...of(5, 5, 4, 4, 4)]), 5);
   assert.equal(sideOf(of(3, 3, 3, 4, 4, 4)), 4);
   assert.equal(sideOf(of(3, 3, 3, 4, 4, 4), 3), 3);
-  assert.equal(sideOf(of(0, 0, 16, 1)), 0);
+  assert.equal(sideOf(of(0, 0, 22, 1)), 0);
   assert.equal(sideOf(of(15, 15, 14, 0, 15, 15)), 15);
 });
 

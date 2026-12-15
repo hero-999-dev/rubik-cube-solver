@@ -32,8 +32,9 @@ const memo = new Map();
 export function reachOf(cube) {
   const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
   if (!name) return null;
+  if (cube.twisty && TWISTY[name].square2) return SQUARE2;
   if (cube.twisty && TWISTY[name].square1) return SQUARE1;
-  if (!memo.has(name)) memo.set(name, build(name));
+  if (!memo.has(name)) memo.set(name, TWISTY[name] && TWISTY[name].deep ? buildKinds(name) : build(name));
   return memo.get(name);
 }
 
@@ -54,7 +55,49 @@ const SQUARE1 = {
   test: (cube) => cube.cubies.every((c) => c.faces.every((f) => !f.color || Math.abs(f.normal[1]) < 0.9 || Math.abs(turnY(c.m, f.normal)) > 0.9)),
 };
 
-function build(name) {
+// A Square-2: the left half of its middle never moves and the right half stands as at home or turned
+// over by «/»; its 24 wedges are all as wide as each other, so turns bring them into any order
+// (solver/square2.js brings every order home). What is left to ask: no two stand in one place.
+let sq2 = null;
+const SQUARE2 = {
+  test: (cube) => {
+    if (!sq2) {
+      const p = new Twisty(cube.kind), { pieces } = p.built;
+      const middle = pieces.map((q, i) => i).filter((i) => Math.abs(pieces[i].home[1]) < 0.2);
+      const right = middle.find((i) => pieces[i].home[0] > 0), left = middle.find((i) => i !== right);
+      sq2 = { left, right, over: p.apply('/').cubies[right].r };
+    }
+    const { left, right, over } = sq2;
+    if (cube.cubies[left].r !== 0 || ![0, over].includes(cube.cubies[right].r)) return false;
+    return new Set(cube.cubies.map((c, i) => (i === left || i === right ? '' : keyOf(cube.position(c))))).size === cube.cubies.length - 1;
+  },
+};
+
+// A puzzle of many layers (a Gigaminx), judged kind by kind: its kinds of pieces are free of each
+// other (each has three-cycles of its own, see solver/twisty.js), so the state can be reached when
+// each kind's can. Pieces of one colour that look alike may stand in each other's places: that kind
+// is always right.
+function buildKinds(name) {
+  const { pieces } = new Twisty(name).built;
+  const kinds = new Map();
+  pieces.forEach((q, i) => {
+    if (!q.colored) return;
+    const colours = q.faces.filter((f) => f.color).map((f) => f.color).sort().join('');
+    const key = colours.length + ':' + Math.hypot(...q.home).toFixed(2);
+    if (!kinds.has(key)) kinds.set(key, []);
+    kinds.get(key).push([i, colours]);
+  });
+  const parts = [];
+  for (const list of kinds.values()) {
+    if (list[0][1].length === 1 && new Set(list.map(([, c]) => c)).size < list.length) continue;
+    parts.push(build(name, new Set(list.map(([i]) => i))));
+  }
+  if (parts.some((part) => !part)) return null;
+  return { points: parts.reduce((sum, part) => sum + part.points, 0), test: (cube) => parts.every((part) => part.test(cube)) };
+}
+
+// only: the pieces judged (all when not given).
+function build(name, only = null) {
   const fresh = () => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
   const model = fresh();
   const solid = solidOf(model);
@@ -62,12 +105,12 @@ function build(name) {
   const at = new Map(homes.map((h, i) => [keyOf(h), i]));
 
   // The middle of every sticker, piece by piece, where the solved puzzle has it.
-  const marks = model.cubies.map((c) => solid.faces(c).filter((f) => f.color).map((f) => middleOf(f.points)));
+  const marks = model.cubies.map((c, i) => (only && !only.has(i) ? [] : solid.faces(c).filter((f) => f.color).map((f) => middleOf(f.points))));
 
   // Every turn (and turning the whole puzzle over) as the rotation it gives the piece in each place.
   const moveTexts = TWISTY[name]
     ? Object.entries(model.built.turns).map(([key, t]) => model.moveText(key, t.steps[0]))
-    : ['U', 'R', 'F', 'D', 'L', 'B', ...(model.n === 3 ? ['M', 'E', 'S'] : []), 'x', 'y', 'z'];
+    : ['U', 'R', 'F', 'D', 'L', 'B', ...(model.n === 3 ? ['M', 'E', 'S'] : model.n === 4 ? ['2U', '2R', '2F'] : []), 'x', 'y', 'z'];
   const motions = moveTexts.map((text) => fresh().apply(text).cubies.map((c) => c.m));
   if (TWISTY[name]) {
     const seen = new Set();

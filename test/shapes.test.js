@@ -5,7 +5,7 @@ import { SHAPES, pieceFaces, inset } from '../src/core/shapes.js';
 import { solveAny } from '../src/solver/index.js';
 
 const ask = (c, more = {}) => solveAny({
-  n: c.n, colors: c.facelets('face'), cubies: c.cubies.map((x) => x.m), twists: c.n === 3, ...more,
+  n: c.n, colors: c.facelets('face'), cubies: c.cubies.map((x) => x.m), twists: c.n === 3 || c.n === 4, ...more,
 });
 
 test('every piece of every shape is a closed solid with a coloured face', () => {

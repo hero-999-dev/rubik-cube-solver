@@ -204,6 +204,19 @@ Sarı üstte \`U M' U M' U2 M' U M' U M' U' M' U' M'\` yap (\`M'\` orta dilimi \
 - Üstte ve altta köşe gibi görünen parça 3x3'ün bir kenarı, bir yanın ortası gibi görünen parça bir köşesidir.
 
 Parçalara görünüşlerine göre değil, hareketlerine göre bak ve 3x3 adımlarını izle: 3D her birini Fisher küpte oynatır. Merkezlerinin nasıl döndüğü görünür: 8. adım onları düzeltir.`,
+  'fisher4.intro.title': `Fisher 4x4`,
+  'fisher4.intro.text': `Fisher 4x4, 45 derece açıyla kesilmiş bir 4x4'tür: her katman 4x4'teki gibi döner ama parçaların biçimi farklıdır.
+
+4x4 gibi çözülür (önce merkezler, sonra kenarlar, sonra 3x3 gibi), bir adım fazlasıyla: burada her merkez parçasının biçiminden belli olan kendi yeri vardır. Aşağıdan bir parça türü seç ve dönüşleri izle.`,
+  'fisher4.centres.title': `Son adım: merkezler kendi yerine`,
+  'fisher4.centres.text': `Hedef: her merkez parçası kendi yerinde, bulmaca çözülmüş.
+
+Önceki adımlar merkezleri yalnızca renge göre yerleştirir. Üçlü değiş tokuş üç merkez parçasını taşır, başka hiçbir şeyi değil: \`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\`.
+
+- Taşınacak parçalar bu üçün arasına girsin diye önce bütün bulmacayı (x, y ya da z) ya da üstü çevir; değiş tokuşu yap, sonra ilk dönüşleri geri al.
+- Her merkez parçası biçimine uyan yere oturana dek tekrarla.`,
+  'fisher4.centres.three': `Üç merkez`,
+  'fisher4.centres.three.text': `\`2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2\` üç merkez parçasının yerini değiştirir.`,
   'axis.intro.title': 'Axis küp',
   'axis.intro.text': `Axis küp eğik kesilmiş bir 3x3'tür: çevirdikçe şekli değişir ve her parçanın kendine ait bir şekli vardır. Önce merkezleri bul: bir yüzü çevirince yalnızca yerinde dönen parçalar. Bir kenar ya da köşe, renkleri ve şekli komşularınınkini sürdürdüğü, yüzleri düzleştirdiği yere aittir.
 

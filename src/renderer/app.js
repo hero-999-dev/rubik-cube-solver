@@ -29,13 +29,13 @@ const THEMES = ['dark', 'light', 'white'];
 const setTheme = (theme) => { document.documentElement.dataset.theme = THEMES.includes(theme) ? theme : 'dark'; };
 setTheme(localStorage.getItem('theme'));
 translatePage(document);
-const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
+const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
 const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3' };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
 const KIND = { mirror: 'mirror', void: 'void', super: 'super' };
 // Puzzles whose centre pieces show which way they are turned.
-const twisted = () => cube.n === 3 && (cube.kind === 'super' || !!SHAPES[cube.kind]);
+const twisted = () => (cube.n === 3 && cube.kind === 'super') || !!SHAPES[cube.kind];
 const COLOR_NAME = { W: 'Beyaz', Y: 'Sarı', R: 'Kırmızı', O: 'Turuncu', G: 'Yeşil', B: 'Mavi' };
 // The palette also has the colours of puzzles with more than six (Megaminx, Diamond, Barrel…).
 const PAINT_NAME = { ...COLOR_NAME, P: 'Mor', K: 'Pembe', C: 'Turkuaz', L: 'Açık yeşil', E: 'Gri', N: 'Krem' };
@@ -197,6 +197,7 @@ function setPuzzle(name, made) {
   closeSolution();
   for (const b of $('puzzles').children) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
   namePick();
+  wideTurns = false;
   buildTurnButtons();
   // The short search's tables are made now, so the first «Çöz» does not wait for them.
   if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
@@ -320,7 +321,11 @@ function doReset() {
 
 // One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
 // and the columns share the width and the height of the row between them.
+const hasWideTurns = () => !!cube.twisty && Object.values(cube.def.turns).some((def) => def.wide);
+let wideTurns = false; // whether the keys of such a puzzle make its wide turns
 function buildTurnButtons() {
+  $('turns').classList.remove('many', 'long');
+  $('turns').style.gridTemplateColumns = '';
   const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
   const button = (text, act) => {
     const b = document.createElement('button');
@@ -336,9 +341,21 @@ function buildTurnButtons() {
     return;
   }
   if (cube.twisty) {
-    $('turns').replaceChildren(...Object.entries(cube.def.turns).map(([key, def]) => column(
+    // A puzzle with wide turns (Gigaminx) shows one kind at a time; the «w» key at the end changes it.
+    const many = hasWideTurns(), wide = many && wideTurns;
+    $('turns').classList.toggle('many', many);
+    $('turns').classList.toggle('long', wide);
+    $('turns').replaceChildren(...Object.entries(cube.def.turns).filter(([, def]) => !many || !!def.wide === wide).map(([key, def]) => column(
       [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
         .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
+    if (many) {
+      const key = button('w', () => { wideTurns = !wideTurns; buildTurnButtons(); });
+      key.title = t('Dış yüzden seçilen katmana kadar hepsi birlikte döner');
+      key.setAttribute('aria-pressed', String(wide));
+      key.classList.toggle('on', wide);
+      $('turns').append(column([key]));
+      $('turns').style.gridTemplateColumns = `repeat(${$('turns').children.length - 1}, minmax(var(--turn-min, 0px), 1fr)) 34px`;
+    }
     return;
   }
   const faces = [...FACES];
@@ -1786,7 +1803,7 @@ function fillModels() {
     $('set-model').replaceChildren();
     $('set-effort').replaceChildren();
     $('set-where').textContent = (settings.clis.length ? '' : t('Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.') + ' ')
-      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–15x15) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.');
+      + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–21x21) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.');
     return;
   }
   options($('set-model'), tool.models.length ? tool.models.map((m) => [m.id, modelName(m.label)]) : [['', t('Aracın kendi modeli (liste alınamadı)')]], want.model);
@@ -1849,7 +1866,7 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Bulmacanı fotoğraflarından kur ve çöz. 34 bulmaca desteklenir: 2x2–15x15 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanı fotoğraflarından kur ve çöz. 43 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   ['1 · «Fotoğraf ekle» ile her yüzden bir fotoğraf ekle: küpte altı, diğer bulmacalarda yüz sayısı kadar. Her yüzü tam karşıdan, bulmacadan farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir.',
     'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
     '2 · «Küpü kur»a bas.',
@@ -1858,7 +1875,7 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
     'Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
     'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ] : [
-  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 34 bulmaca desteklenir: 2x2–15x15 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 43 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   'Her yüz görünmeli: küpte her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz), diğer bulmacalarda her yüzden bir fotoğraf. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir. Bulmaca ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
   'Katmanları fareyle de çevirebilirsin: bulmacanın üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
   ['Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
@@ -2023,7 +2040,7 @@ window.selftest = async (options = {}) => {
     await queue;
     report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
   }
-  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15']) {
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
     setPuzzle(p);
     const mixed = randomMoves(25);
     if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
@@ -2193,7 +2210,10 @@ window.selftest = async (options = {}) => {
     { name: 'app-net-only', puzzle: '5x5', moves: "R U 2F' D2 2R B'", view: 'net' },
     { name: 'app-net-pyraminx', puzzle: 'pyraminx', moves: "U R' l B u", view: 'both' },
     { name: 'app-net-megaminx', puzzle: 'megaminx', moves: "R U F'", view: 'both' },
+    { name: 'app-net-gigaminx', puzzle: 'gigaminx', moves: "R Uw F' DRw", view: 'both' },
+    { name: 'app-gigaminx-wide', puzzle: 'gigaminx', moves: "R Uw F' DRw", wide: true },
     { name: 'app-net-square1', puzzle: 'square1', moves: '', view: 'both' },
+    { name: 'app-net-square2', puzzle: 'square2', moves: '/ (1,0) / (0,2) / (-3,1)', view: 'both' },
     { name: 'app-net-barrel', puzzle: 'barrel', moves: "R U F'", view: 'net' },
     { name: 'app-net-axis-light', puzzle: 'axis', moves: "R U F'", view: 'both', theme: 'light' },
     ...(report.dropped ? [{ name: 'app-dropped', keep: true }] : []),
@@ -2220,12 +2240,15 @@ window.selftest = async (options = {}) => {
     { name: 'app-pyramorphix', puzzle: 'pyramorphix', moves: '' },
     { name: 'app-mirror2', puzzle: 'mirror2', moves: '' },
     { name: 'app-fisher-mixed', puzzle: 'fisher', moves: "R U F' L2 D B' M", solve: 'short', steps: 4 },
+    { name: 'app-fisher4', puzzle: 'fisher4', moves: '' },
+    { name: 'app-fisher4-mixed', puzzle: 'fisher4', moves: "R 2U F' L2 2R D B'" },
     { name: 'app-axis-mixed', puzzle: 'axis', moves: "R U F'" },
     { name: 'app-morphix-mixed', puzzle: 'morphix', moves: "R U F'" },
     { name: 'app-octa-mixed', puzzle: 'octa', moves: "R U' F" },
     { name: 'app-4x4', puzzle: '4x4', moves: "R U 2F' D2 2R B'", solve: 'short', steps: 40 },
     { name: 'app-10x10', puzzle: '10x10', moves: "R U 3F' 5D2 2R B'" },
     { name: 'app-15x15', puzzle: '15x15', moves: "R U 3F' 7D2 2R B' 6Lw" },
+    { name: 'app-21x21', puzzle: '21x21', moves: "R U 3F' 10D2 2R B' 9Lw", view: 'both' },
     { name: 'app-mirror', puzzle: 'mirror', moves: "R U F' L2 D B'" },
     { name: 'app-7x7', puzzle: '7x7', moves: "R U 2F' 3Lw D2 B'" },
     { name: 'app-floppy-mixed', puzzle: 'floppy', moves: 'R2 F2' },
@@ -2299,6 +2322,9 @@ window.selftest = async (options = {}) => {
     { name: 'g3-learn-fto-centres-es', puzzle: 'fto', moves: '', learn: { step: 4, case: 0, made: 5 }, lang: 'es' },
     { name: 'g3-learn-kilominx-intro-pt', puzzle: 'kilominx', moves: '', learn: { step: 0, case: 2, made: 0 }, lang: 'pt' },
     { name: 'g3-learn-square1-shape', puzzle: 'square1', moves: '', learn: { step: 2, case: 1, made: 1 } },
+    { name: 'g3-learn-gigaminx-centres', puzzle: 'gigaminx', moves: '', learn: { step: 2, case: 0, made: 1 } },
+    { name: 'g3-learn-square2-bottom', puzzle: 'square2', moves: '', learn: { step: 3, case: 0, made: 2 } },
+    { name: 'g3-learn-fisher4-centres', puzzle: 'fisher4', moves: '', learn: { step: 11, case: 0, made: 3 } },
     { name: 'g3-learn-square1-parity-it-light', puzzle: 'square1', moves: '', learn: { step: 6, case: 0, made: 10 }, lang: 'it', theme: 'light' },
     { name: 'g3-learn-skewb-layer-pl', puzzle: 'skewb', moves: '', learn: { step: 2, case: 2, made: 1 }, lang: 'pl' },
   ];
@@ -2885,6 +2911,7 @@ window.selftestShot = async (step) => {
   setPuzzle(step.puzzle);
   for (const m of parseMoves(step.moves || '')) turn(m, 0);
   await queue;
+  if (step.wide) { wideTurns = true; buildTurnButtons(); }
   if (step.solve) {
     await solve(step.solve);
     for (let i = 0; i < (step.steps || 0); i++) stepForward(0);
