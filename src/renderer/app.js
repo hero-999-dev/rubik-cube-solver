@@ -1847,12 +1847,14 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Küpünü altı fotoğraftan kur ve çöz. 2x2–15x15 küpler ve ayna küp desteklenir.',
-  ['1 · «Fotoğraf ekle» ile altı yüzün her birinden bir fotoğraf ekle. Her yüzü tam karşıdan, küpten farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır.',
+  'Bulmacanı fotoğraflarından kur ve çöz. 34 bulmaca desteklenir: 2x2–15x15 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  ['1 · «Fotoğraf ekle» ile her yüzden bir fotoğraf ekle: küpte altı, diğer bulmacalarda yüz sayısı kadar. Her yüzü tam karşıdan, bulmacadan farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir.',
     'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
     '2 · «Küpü kur»a bas.',
-    '3 · Küp ekranda görününce altındaki «Çöz»e bas. Yanındaki listeden çözüm yolunu seçebilirsin; hamleler solda tek tek gösterilir.'],
-  'Karıştır, Sıfırla, Geri al ve İleri al düğmeleri küpün altında. Bir katmanı çevirmek için küpün üstünde sürükle.',
+    '3 · Bulmaca ekranda görününce altındaki «Çöz»e bas. Yanındaki listeden çözüm yolunu seçebilirsin; hamleler solda tek tek gösterilir.'],
+  ['Karıştır, Sıfırla, Geri al ve İleri al düğmeleri bulmacanın altında. Bir katmanı çevirmek için bulmacanın üstünde sürükle.',
+    'Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
+    'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ] : [
   'Küpünün fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle.',
   'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',

@@ -20,6 +20,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // The root only leads to the app's page. Kept or fetched, its answer is a followed redirect, and a
+  // browser refuses a redirected answer to a page load (ERR_FAILED); so the root answers with the
+  // redirect itself, with or without a network.
+  if (url.pathname === new URL('./', self.registration.scope).pathname) {
+    e.respondWith(Response.redirect(new URL('renderer/', self.registration.scope).href, 302));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then(async (cache) => {
     const kept = await cache.match(e.request, { ignoreSearch: true });
     if (kept) return kept;

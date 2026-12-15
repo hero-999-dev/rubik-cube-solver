@@ -84,7 +84,7 @@ fs.writeFileSync(out('index.html'), `<!doctype html>
   list.sort();
   const hash = crypto.createHash('sha256');
   for (const f of list) hash.update(f).update(fs.readFileSync(out(f)));
-  const urls = ['./', './renderer/', ...list.map((f) => './' + f)];
+  const urls = ['./renderer/', ...list.map((f) => './' + f)];
   fs.writeFileSync(out('sw.js'), fs.readFileSync(src('web', 'sw.js'), 'utf8')
     .replace("'__VERSION__'", JSON.stringify(hash.digest('hex').slice(0, 12)))
     .replace('__FILES__', JSON.stringify(urls, null, 1)));
