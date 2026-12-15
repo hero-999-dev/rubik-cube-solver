@@ -1,17 +1,23 @@
 # Rubik Cube Solver
 
-A 3D solver for 27 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 34 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **27 puzzles:** 2x2 to 12x12, mirror cube, Void, Super 3x3, Fisher, Axis, Mastermorphix,
-  Octahedron, Barrel, Pyramorphix, Mirror 2x2, Pyraminx, Skewb, Skewb Diamond, Dino, 2x2x3 and Floppy.
+- **34 puzzles:** 2x2 to 15x15, mirror cube, Void, Super 3x3, Fisher, Axis, Mastermorphix,
+  Octahedron, Barrel, Pyramorphix, Mirror 2x2, Pyraminx, Skewb, Skewb Diamond, Dino, 2x2x3, Floppy,
+  FTO, Megaminx, Kilominx and Square-1.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
   itself. Plain cubes are read by colour, the mirror cube by the size of its pieces.
 - **Solutions:** shortest way, layer by layer, part solves (cross, first layer, F2L) and patterns.
   Each step is played on the 3D cube, or you can follow it on the flat net.
+- **Nets and colour fixes:** every puzzle can be shown unfolded (Pyraminx as a triangle, Megaminx as
+  two flowers, Square-1 as its two layers and a side strip). Pick a colour and click a sticker on the
+  net or on the 3D puzzle to fix a misread colour: the piece carrying that colour moves there, so the
+  puzzle stays solvable. If the stickers can be in no state that turns can reach, a warning above the
+  net says so (on a plain cube with the colours that do not add up).
 - **Works offline:** reading, building and solving all run in code on your computer, with nothing
   sent anywhere.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,
