@@ -210,6 +210,8 @@ function setPuzzle(name, made) {
   layerHelp();
   if (timer) timer.puzzleChanged();
   if (learn) learn.puzzleChanged();
+  // Photos already waiting get the face lists of a cube, or lose them for a puzzle read whole.
+  if (pending.length) renderTray();
 }
 
 // The line under Katman / geniş: what the turn keys do now, with R as the example.
@@ -1856,9 +1858,11 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
     'Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
     'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ] : [
-  'Küpünün fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle.',
-  'Altı yüzün hepsi görünmeli: her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz). Küp ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
-  'Katmanları fareyle de çevirebilirsin: küpün üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
+  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 34 bulmaca desteklenir: 2x2–15x15 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Her yüz görünmeli: küpte her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz), diğer bulmacalarda her yüzden bir fotoğraf. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir. Bulmaca ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
+  'Katmanları fareyle de çevirebilirsin: bulmacanın üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
+  ['Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
+    'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ]).map((part) => [part].flat().map((line) => t(line)).join('\n')).join('\n\n');
 // The browser version cannot reach an AI tool: the chat's header points at the desktop app.
 $('get-app').hidden = !document.documentElement.classList.contains('web');

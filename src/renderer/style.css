@@ -292,7 +292,8 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 .msg .thumbs img, #tray img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; display: block; }
 .dots::after { content: "…"; animation: dots 1.2s steps(4) infinite; display: inline-block; width: 1.2em; overflow: hidden; vertical-align: bottom; }
 @keyframes dots { from { width: 0; } to { width: 1.2em; } }
-#tray { display: flex; gap: 6px; padding: 8px 12px 0; flex-wrap: wrap; }
+/* Wide enough gaps that one photo's × and the next one's eye, both reaching 6px outside, never touch. */
+#tray { display: flex; gap: 12px 18px; padding: 10px 12px 0; flex-wrap: wrap; }
 #tray .item { position: relative; }
 #tray .item button {
   position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border-radius: 50%;
