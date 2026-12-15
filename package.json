@@ -104,6 +104,7 @@
     "three": "^0.187.0"
   },
   "author": "hero-999-dev",
+  "license": "MIT",
   "homepage": "https://github.com/hero-999-dev/rubik-cube-solver",
   "repository": {
     "type": "git",

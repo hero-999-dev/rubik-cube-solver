@@ -86,3 +86,7 @@ release (`.github/workflows/release.yml`).
 [three.js](https://threejs.org) (MIT) draws the cube.
 [cubejs](https://github.com/ldez/cubejs) (MIT) supplies Kociemba's two-phase solver for the 3x3
 and the mirror cube. Their licences are copied into `src/vendor` by `tools/vendor.js`.
+
+## License
+
+[MIT](LICENSE): free to use, change and share, as long as the copyright notice is kept.
