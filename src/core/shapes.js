@@ -21,7 +21,10 @@ const TILT = [[2 / 3, 2 / 3, -1 / 3], [-1 / 3, 2 / 3, 2 / 3], [2 / 3, -1 / 3, 2 
 
 export const SHAPES = {
   fisher: {
-    label: 'Fisher', n: 3, cuts: [0.72, 0.5, 0.72], size: 3.1,
+    // One cut for all three axes, as on every 3x3: a turn carries one axis's layers onto another's, so
+    // cuts that differed let a turned piece reach across the next turn's cut, into its neighbours.
+    // 1.5 / (1 + √2) makes the sides' middle row and column as wide as each other.
+    label: 'Fisher', n: 3, cuts: [0.62, 0.62, 0.62], size: 3.1,
     planes: [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
       plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')],
   },

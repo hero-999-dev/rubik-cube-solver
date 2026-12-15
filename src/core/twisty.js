@@ -164,6 +164,9 @@ export const TWISTY = {
   },
   kilominx: {
     label: 'Kilominx', size: 1.65, look: 'o yüze bakarak', big: true,
+    // Its kites do not part along the cuts, so a turning face rises off the rest while it turns, as
+    // on the toy, by this much at the middle of each step (a scan of the pieces found 0.12 enough).
+    lift: 0.16,
     planes: facesOf(DODECA, KILO_R), pieces: kiloPieces, cuts: facesOf(DODECA, 0.4 * KILO_R).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]),
     // The corner of D, DBL and DL is held still, so the puzzle cannot end up solved but turned.

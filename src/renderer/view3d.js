@@ -427,6 +427,7 @@ export class CubeView {
         groups, base: groups.map((g) => g.quaternion.clone()),
         total: part.dir ? part.angle : (part.turns === 3 ? -1 : part.turns) * (Math.PI / 2),
         axis: part.dir ? new THREE.Vector3(...part.dir) : AXES[part.axis],
+        unit: part.turn && cube.built ? cube.built.turns[part.turn].unit : 0,
       };
     });
     const q = new THREE.Quaternion();
@@ -440,6 +441,7 @@ export class CubeView {
         for (const p of parts) {
           q.setFromAxisAngle(p.axis, p.total * eased);
           p.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, p.base[i]));
+          this.liftGroups(p.groups, p.axis, p.total * eased, p.unit);
         }
         if (t < 1) { requestAnimationFrame(step); return; }
         cube.applyParsed(move);
@@ -625,7 +627,17 @@ export class CubeView {
   setDragAngle(drag, angle) {
     const q = new THREE.Quaternion().setFromAxisAngle(drag.axis || AXES[drag.move.axis], angle);
     drag.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, drag.base[i]));
+    if (drag.unit) this.liftGroups(drag.groups, drag.axis, angle, drag.unit);
     drag.angle = angle;
+  }
+
+  // A puzzle whose pieces do not part along the cuts (lift in its definition) has its turning layer
+  // raised along the axis while between two steps, and down again on each step.
+  liftGroups(groups, axis, angle, unit) {
+    const lift = this.cube.twisty && this.cube.built.def.lift;
+    if (!lift || !unit) return;
+    const up = lift * Math.abs(Math.sin((Math.PI * angle) / unit));
+    for (const g of groups) g.position.copy(axis).multiplyScalar(up);
   }
 
   moveDrag(drag, dx, dy) {
