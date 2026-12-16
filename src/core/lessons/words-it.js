@@ -243,6 +243,10 @@ Guarda i pezzi, che si muovono proprio come su un 3x3; il 3D mostra ogni passo s
   'pyramorphix.intro.text': `Il Pyramorphix è un 2x2 dentro una piramide a quattro colori. Le sue quattro punte e i quattro pezzi in mezzo alle facce sono gli otto angoli del 2x2. Guarda i pezzi, che si muovono proprio come su un 2x2, e segui i passi del 2x2; il 3D mostra ognuno sul Pyramorphix. Nel 3D i pezzi in mezzo alle facce portano una piccola freccia scura che ruota con loro, così ne vedi l'orientamento; sul puzzle vero non si vede, quindi guarda le punte.`,
   'mirror2.intro.title': 'Il Mirror Cube 2x2',
   'mirror2.intro.text': `Il Mirror Cube 2x2 è un 2x2 i cui pezzi differiscono per la grandezza, non per il colore. Un angolo va dove i suoi lati sono a filo con quelli dei vicini. Nei passi, "bianco" è lo strato che fai per primo e "giallo" quello opposto. Segui i passi del 2x2: il 3D li mostra sul Mirror Cube.`,
+  'mirrorbig.intro.title': 'Il Mirror Cube {size}',
+  'mirrorbig.intro.text': `Il Mirror Cube {size} è un {size} i cui pezzi differiscono per la grandezza, non per il colore. Un pezzo va dove i suoi lati sono a filo con quelli dei vicini. Nei passi, un "colore" è la faccia a cui il pezzo appartiene: i pezzi di una stessa faccia hanno lo stesso spessore. Segui i passi del {size}: il 3D li mostra sul Mirror Cube.`,
+  'dodeca2.intro.title': 'Il Dodecaedro 2x2',
+  'dodeca2.intro.text': `Il Dodecaedro 2x2 è un 2x2 dentro un solido con dodici facce e dodici colori. I suoi otto pezzi sono gli angoli del 2x2; ognuno mostra metà di tre facce. Guarda i pezzi, che si muovono proprio come su un 2x2, e segui i passi del 2x2; il 3D mostra ognuno sul Dodecaedro. Nei passi, "bianco" è lo strato che fai per primo e "giallo" quello opposto.`,
   // Cubi grandi (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} la mossa larga fino a metà cubo.
   'big.method': 'Riduzione: centri, spigoli, poi come un 3x3',
 

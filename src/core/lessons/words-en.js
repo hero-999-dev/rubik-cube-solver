@@ -243,6 +243,10 @@ Go by the pieces, which move just as on a 3x3; the 3D plays every step on the oc
   'pyramorphix.intro.text': `The Pyramorphix is a 2x2 inside a four-coloured pyramid. Its four tips and the four pieces in the middle of the faces are the 2x2's eight corners. Go by the pieces, which move just as on a 2x2, and follow the 2x2 steps; the 3D plays each one on the Pyramorphix. In the 3D the pieces in the middle of the faces carry a small dark arrow that turns with them, so you can watch their turn; on the real puzzle it does not show, so check the tips.`,
   'mirror2.intro.title': 'The 2x2 mirror cube',
   'mirror2.intro.text': `The 2x2 mirror cube is a 2x2 whose pieces differ in size, not in colour. A corner belongs where its sides lie flush with its neighbours. In the steps, "white" is the layer you make first and "yellow" the opposite one. Follow the 2x2 steps: the 3D plays them on the mirror cube.`,
+  'mirrorbig.intro.title': 'The {size} mirror cube',
+  'mirrorbig.intro.text': `The {size} mirror cube is a {size} whose pieces differ in size, not in colour. A piece belongs where its sides lie flush with its neighbours. In the steps, a "colour" is the face a piece belongs to: the pieces of one face are equally thick. Follow the {size} steps: the 3D plays them on the mirror cube.`,
+  'dodeca2.intro.title': 'The Dodecahedron 2x2',
+  'dodeca2.intro.text': `The Dodecahedron 2x2 is a 2x2 inside a solid with twelve faces and twelve colours. Its eight pieces are the 2x2’s corners; each shows half of three faces. Go by the pieces, which move just as on a 2x2, and follow the 2x2 steps; the 3D plays each one on the Dodecahedron. In the steps, "white" is the layer you make first and "yellow" the opposite one.`,
 
   // Big cubes (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} the wide turn up to the middle.
   'big.method': 'Reduction: centres, edges, then like a 3x3',

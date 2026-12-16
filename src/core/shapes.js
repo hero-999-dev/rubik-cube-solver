@@ -1,7 +1,8 @@
-// Puzzles that are a 2x2, a 3x3 or a 4x4 inside another solid: the layers turn exactly as in a cube,
+// Puzzles that are a 2x2, a 3x3, a 4x4 or a 5x5 inside another solid: the layers turn exactly as in a cube,
 // only the outside is cut to a different shape. A shape is the solid (planes n·p ≤ d, each with a
 // colour) and how far from the middle the cuts between the layers lie on each axis (a 4x4 has one
-// more cut, through the middle). One cubie is one unit.
+// more cut, through the middle; a 5x5 has a second cut on each side, `wide` from the middle). One
+// cubie is one unit.
 // The proportions are drawn here by eye, not measured from the toys.
 
 const H = Math.SQRT1_2, T = 1 / Math.sqrt(3);
@@ -22,6 +23,12 @@ const TILT = [[2 / 3, 2 / 3, -1 / 3], [-1 / 3, 2 / 3, 2 / 3], [2 / 3, -1 / 3, 2 
 // A cube turned 45° about the up axis.
 const FISHER = [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
   plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')];
+// A regular dodecahedron standing so that each of a 2x2's three cuts halves four of its faces: the
+// first six faces, then the face opposite each in the same order.
+const PHI = (1 + Math.sqrt(5)) / 2;
+const DODECA = [[1, PHI, 0], [0, 1, PHI], [PHI, 0, 1], [PHI, 0, -1], [0, 1, -PHI], [-1, PHI, 0]];
+const dodeca = (d, colors) => [...DODECA, ...DODECA.map((v) => v.map((x) => -x))]
+  .map((v, i) => plane(v.map((x) => x / Math.hypot(1, PHI)), d, colors[i]));
 
 export const SHAPES = {
   fisher: {
@@ -52,6 +59,18 @@ export const SHAPES = {
     label: 'Mirror 2x2', n: 2, cuts: [0, 0, 0], size: 2.7, metal: true, offset: [-0.25, 0.3, -0.1],
     planes: box([-0.75, -1.3, -0.9], [1.25, 0.7, 1.1], 'MMMMMM'),
   },
+  // The bigger mirror cubes: the cuts lie as on a plain cube, the box round them is pushed aside, so
+  // the six outer layers are each of another thickness and every kind of piece has a size of its own.
+  mirror4: {
+    label: 'Mirror 4x4', n: 4, cuts: [1, 1, 1], size: 4.6, metal: true, offset: [-0.3, 0.25, -0.15],
+    planes: box([-1.7, -2.25, -1.85], [2.3, 1.75, 2.15], 'MMMMMM'),
+  },
+  mirror5: {
+    label: 'Mirror 5x5', n: 5, cuts: [0.5, 0.5, 0.5], wide: 1.5, size: 5.6, metal: true, offset: [-0.3, 0.25, -0.15],
+    planes: box([-2.2, -2.75, -2.35], [2.8, 2.25, 2.65], 'MMMMMM'),
+  },
+  // Twelve colours; every piece shows half of three faces.
+  dodeca2: { label: 'Dodekahedron 2x2', n: 2, cuts: [0, 0, 0], size: 3.4, planes: dodeca(1.6, 'WRGPYBEOLKNC') },
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -80,7 +99,7 @@ export function pieceFaces(shape, home) {
     const back = e.map((v) => -v);
     // The cuts on this axis from low to high, and the layer the piece is in (0: the lowest).
     const c = shape.cuts[a];
-    const cuts = shape.n === 2 ? [0] : shape.n === 3 ? [-c, c] : [-c, 0, c];
+    const cuts = shape.n === 2 ? [0] : shape.n === 3 ? [-c, c] : shape.n === 4 ? [-c, 0, c] : [-shape.wide, -c, c, shape.wide];
     const layer = (home[a] + shape.n - 1) / 2;
     if (layer > 0) planes.push({ n: back, d: -cuts[layer - 1], color: null });
     if (layer < cuts.length) planes.push({ n: e, d: cuts[layer], color: null });

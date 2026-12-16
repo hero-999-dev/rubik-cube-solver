@@ -4,6 +4,7 @@ import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
+import { faceCell } from '../core/cube.js';
 
 export const COLOR_HEX = {
   W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
@@ -248,9 +249,50 @@ export class CubeView {
     this.owned.push(bodyGeo, stickerGeo);
     if (cube.kind === 'nxn' && cube.n >= 4) { this.buildInstanced(cube, bodyGeo, stickerGeo); return; }
     const front = new THREE.Vector3(0, 0, 1);
+    // A picture cube: every sticker shows its own ninth of the picture of its face (cube.pictures, one
+    // picture a face in the order U R F D L B, each { data (RGBA), width, height }), drawn as the face
+    // is read: its first row at the top.
+    const skins = cube.pictures && cube.pictures.map((pic) => {
+      const map = new THREE.DataTexture(pic.data, pic.width, pic.height, THREE.RGBAFormat);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.magFilter = THREE.LinearFilter;
+      map.minFilter = THREE.LinearMipmapLinearFilter;
+      map.generateMipmaps = true;
+      map.needsUpdate = true;
+      const skin = new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0, envMapIntensity: 0.25 });
+      this.owned.push(map, skin);
+      return skin;
+    });
+    const FACE_ORDER = 'URFDLB';
+    const pictured = (cubie, s, at, n) => {
+      const f = s.face, o = faceCell(f, 0, 0, 3);
+      const right = faceCell(f, 0, 1, 3).map((v, i) => (v - o[i]) / 2), down = faceCell(f, 1, 0, 3).map((v, i) => (v - o[i]) / 2);
+      let row = 0, col = 0;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (faceCell(f, r, c, 3).every((v, i) => v === cubie.home[i])) { row = r; col = c; }
+      const mid = at.clone().addScaledVector(n, 0.502), h = 0.43;
+      const corner = (x, y) => [0, 1, 2].map((i) => mid.getComponent(i) + right[i] * x * h + down[i] * y * h);
+      // Top left, bottom left, bottom right, top right: anticlockwise seen from outside.
+      const square = [[-1, -1, 0, 0], [-1, 1, 0, 1], [1, 1, 1, 1], [1, -1, 1, 0]];
+      const position = [], uv = [], normal = [];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        const [x, y, a, b] = square[k];
+        position.push(...corner(x, y));
+        uv.push((col + a) / 3, (row + b) / 3);
+        normal.push(...s.normal);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      this.owned.push(geo);
+      const skin = skins[FACE_ORDER.indexOf(f)];
+      const mesh = new THREE.Mesh(geo, skin);
+      mesh.userData.skin = skin;
+      return mesh;
+    };
     // A super cube's centres carry an arrow, so a centre left turned round shows.
     let arrow = null;
-    if (cube.kind === 'super') {
+    if (cube.kind === 'super' && !skins) {
       const s = new THREE.Shape();
       s.moveTo(0, 0.3);
       s.lineTo(-0.22, -0.2);
@@ -271,10 +313,12 @@ export class CubeView {
       g.add(body);
       cubie.stickers.forEach((s, si) => {
         const n = new THREE.Vector3(...s.normal);
-        const mesh = new THREE.Mesh(stickerGeo, this.material(s.color));
-        mesh.position.copy(at).addScaledVector(n, 0.502);
-        mesh.quaternion.setFromUnitVectors(front, n);
-        mesh.userData = { ci, si };
+        const mesh = skins ? pictured(cubie, s, at, n) : new THREE.Mesh(stickerGeo, this.material(s.color));
+        if (!skins) {
+          mesh.position.copy(at).addScaledVector(n, 0.502);
+          mesh.quaternion.setFromUnitVectors(front, n);
+        }
+        mesh.userData = { ...mesh.userData, ci, si };
         g.add(mesh);
         this.stickerMeshes.push(mesh);
         if (arrow && cubie.stickers.length === 1) {
@@ -386,7 +430,7 @@ export class CubeView {
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
       const cubie = this.cube.cubies[ci];
-      mesh.material = dim(cubie) ? this.dimmed : this.material(cubie.stickers[si].color);
+      mesh.material = dim(cubie) ? this.dimmed : mesh.userData.skin || this.material(cubie.stickers[si].color);
     }
     for (const { mesh, cubie, color } of this.shapeStickers) mesh.material = dim(cubie) ? this.dimmed : this.material(color);
     for (const { mesh, cubie } of this.plates) mesh.material = dim(cubie) ? this.dimmed : this.mirror;

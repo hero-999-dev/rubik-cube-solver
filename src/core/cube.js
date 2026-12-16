@@ -4,6 +4,8 @@
 // A cube of size n has cubie coordinates 2i-(n-1) on each axis (integers, step 2).
 // Every cubie keeps its home position and an integer rotation matrix; its place now is m·home.
 
+import { SHAPES } from './shapes.js';
+
 export const FACES = ['U', 'R', 'F', 'D', 'L', 'B'];
 export const NORMALS = {
   U: [0, 1, 0], R: [1, 0, 0], F: [0, 0, 1],
@@ -248,11 +250,14 @@ export class Cube {
   }
 
   isSolved() {
-    if (!['nxn', 'mirror', 'void'].includes(this.kind)) {
+    // A mirror cube of another size (shapes.js, metal): its pieces differ by size alone, so those of
+    // one kind on a face may stand in each other's places, as on a plain cube.
+    const metal = !!SHAPES[this.kind] && !!SHAPES[this.kind].metal;
+    if (!metal && !['nxn', 'mirror', 'void'].includes(this.kind)) {
       const first = this.cubies[0].m;
       return this.cubies.every((c) => c.m.every((v, i) => v === first[i]));
     }
-    const f = this.facelets(this.kind === 'mirror' ? 'face' : 'color');
+    const f = this.facelets(this.kind === 'mirror' || metal ? 'face' : 'color');
     const a = this.n * this.n;
     for (let i = 0; i < f.length; i++) {
       if (this.kind === 'void' && i % a === 4) continue;

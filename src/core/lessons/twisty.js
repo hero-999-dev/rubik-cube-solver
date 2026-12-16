@@ -132,6 +132,62 @@ const SETS = {
     corners: (q) => size(q) === 2 && far(q) > 0.95, edges: (q) => size(q) === 2 && far(q) <= 0.95, middle: (q) => size(q) === 3,
     bottom: (q) => size(q) === 2 && has(q, 'Y'), top: (q) => size(q) === 2 && has(q, 'W'),
   },
+  // Mini Pyraminx: four tips round one middle piece that shows on every face.
+  minipyraminx: { tips: (q) => size(q) === 3, core: (q) => size(q) === 4 },
+  // Master Pyraminx: a tip and a corner piece at each corner, one piece in the middle of each face, and on
+  // each edge a middle piece between two wings.
+  masterpyraminx: {
+    tips: (q) => size(q) === 3 && far(q) > 2, corners: (q) => size(q) === 3 && far(q) < 2, centres: (q) => size(q) === 1,
+    middles: (q) => size(q) === 2 && far(q) < 1.2, wings: (q) => size(q) === 2 && far(q) > 1.2,
+    first: (q) => size(q) !== 2, noWings: (q) => !(size(q) === 2 && far(q) > 1.2),
+  },
+  // Professor Pyraminx: as the Master, with three more one-coloured pieces round each face's middle and
+  // five pieces on each edge (inner: the two beside the middle one).
+  professorpyraminx: {
+    tips: (q) => size(q) === 3 && far(q) > 2.5, corners: (q) => size(q) === 3 && far(q) < 2.5,
+    centres: (q) => size(q) === 1, middle: (q) => size(q) === 1 && far(q) < 1, edges: (q) => size(q) === 2,
+    first: (q) => size(q) === 3 || (size(q) === 1 && far(q) < 1), noEdges: (q) => size(q) !== 2,
+    inner: (q) => size(q) === 2 && far(q) < 1.5, upToInner: (q) => size(q) !== 2 || far(q) < 1.5,
+  },
+  // Skewb Ultimate: eight small pieces of three colours, six big ones of four; the layer is what lies lowest.
+  ultimate: {
+    small: (q) => size(q) === 3, big: (q) => size(q) === 4, layer: (q) => q.home[1] < -0.5,
+    layerBig: (q) => size(q) === 4 || q.home[1] < -0.5,
+  },
+  dino4: {
+    green: (q) => has(q, 'G'), blue: (q) => has(q, 'B'), yellow: (q) => has(q, 'Y'), red: (q) => has(q, 'R'),
+    greenBlue: (q) => has(q, 'G') || has(q, 'B'),
+  },
+  redi: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  // Fadi: a middle of an edge lies nearer the centre than a wing.
+  fadi: { corners: (q) => size(q) === 3, middles: (q) => size(q) === 2 && far(q) < 1.9, wings: (q) => size(q) === 2 && far(q) > 1.9 },
+  domino: { centres: (q) => size(q) === 1, corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  // 3x3x4: the inner edges stand upright in the two middle layers, the outer ones lie in the top and bottom.
+  cuboid334: {
+    centres: (q) => size(q) === 1, corners: (q) => size(q) === 3,
+    inner: (q) => size(q) === 2 && Math.abs(q.home[1]) < 1, outer: (q) => size(q) === 2 && Math.abs(q.home[1]) > 1,
+    middle: (q) => size(q) === 1 || (size(q) === 2 && Math.abs(q.home[1]) < 1), noOuter: (q) => !(size(q) === 2 && Math.abs(q.home[1]) > 1),
+  },
+  // 3x4x4: the slice is the middle layer between right and left; its four edges only meet each other.
+  cuboid344: {
+    centres: (q) => size(q) === 1, corners: (q) => size(q) === 3,
+    slice: (q) => size(q) === 2 && Math.abs(q.home[0]) < 0.5, edges: (q) => size(q) === 2 && Math.abs(q.home[0]) > 0.5,
+    centresSlice: (q) => size(q) === 1 || (size(q) === 2 && Math.abs(q.home[0]) < 0.5), noEdges: (q) => !(size(q) === 2 && Math.abs(q.home[0]) > 0.5),
+  },
+  crystal: {
+    corners: (q) => size(q) === 3, edges: (q) => size(q) === 2,
+    first: (q) => size(q) === 3 && has(q, 'E'), lower: (q) => size(q) === 3 && !has(q, 'W'), top: (q) => size(q) === 3 && has(q, 'W'),
+  },
+  teraminx: {
+    centres: (q) => size(q) === 1, edges: (q) => size(q) === 2, corners: (q) => size(q) === 3,
+    noCorners: (q) => size(q) < 3,
+  },
+  // Square-0: eight blocks in two layers and the two halves of the middle.
+  square0: {
+    blocks: (q) => far(q) > 0.6, middle: (q) => far(q) < 0.6,
+    bottom: (q) => far(q) > 0.6 && has(q, 'Y'), top: (q) => far(q) > 0.6 && has(q, 'W'),
+    lower: (q) => far(q) < 0.6 || has(q, 'Y'),
+  },
 };
 const set = (p, name) => pick(p, name, SETS[p.kind][name]);
 const sets = (p, names) => names.flatMap((n) => set(p, n));
@@ -272,6 +328,37 @@ export const TWISTY_GOALS = {
   sq2Middle: home('square2', ['middle']),
   sq2Bottom: home('square2', ['middle', 'bottom']),
   sq2Even: (p) => home('square2', ['middle', 'bottom'])(p) && topEven(p),
+  rediCorners: home('redi', ['corners']),
+  fadiCorners: home('fadi', ['corners']),
+  fadiMiddles: home('fadi', ['corners', 'middles']),
+  dino4First: all('dino4', ['green']),
+  dino4Second: all('dino4', ['green', 'blue']),
+  ultLayer: all('ultimate', ['layer']),
+  // The big pieces at their places; each may still be turned over.
+  ultBig: all('ultimate', ['layer'], (p, g) => set(p, 'big').every((i) => placedIn(p, g, i))),
+  ultSmall: all('ultimate', ['layer', 'small'], (p, g) => set(p, 'big').every((i) => placedIn(p, g, i))),
+  crystalFirst: all('crystal', ['first']),
+  crystalLower: all('crystal', ['lower']),
+  crystalPlaced: all('crystal', ['lower'], (p, g) => set(p, 'top').every((i) => placedIn(p, g, i))),
+  crystalCorners: all('crystal', ['corners']),
+  mpFirst: all('masterpyraminx', ['tips', 'corners', 'centres']),
+  mpMiddles: all('masterpyraminx', ['tips', 'corners', 'centres', 'middles']),
+  ppFirst: all('professorpyraminx', ['tips', 'corners', 'middle']),
+  ppCentres: all('professorpyraminx', ['tips', 'corners', 'centres']),
+  ppInner: all('professorpyraminx', ['tips', 'corners', 'centres', 'inner']),
+  teraCentres: all('teraminx', ['centres']),
+  teraEdges: all('teraminx', ['centres', 'edges']),
+  dominoCorners: all('domino', ['centres', 'corners']),
+  c334Inner: all('cuboid334', ['inner']),
+  c334Centres: all('cuboid334', ['inner', 'centres']),
+  c334Corners: all('cuboid334', ['inner', 'centres', 'corners']),
+  c344Centres: all('cuboid344', ['centres']),
+  c344Slice: all('cuboid344', ['centres', 'slice']),
+  c344Corners: all('cuboid344', ['centres', 'slice', 'corners']),
+  // Square-0 is a cube again once every block is in its own layer (a block in the other layer stands mirrored).
+  sq0Split: (p) => p.kind === 'square0' && set(p, 'blocks').every((i) => p.position(p.cubies[i])[1] * p.built.pieces[i].home[1] > 0),
+  sq0Mid: (p) => TWISTY_GOALS.sq0Split(p) && home('square0', ['middle'])(p),
+  sq0Bottom: (p) => TWISTY_GOALS.sq0Split(p) && home('square0', ['middle', 'bottom'])(p),
 };
 
 // The pieces a goal asks for stand at home, the puzzle not turned as a whole (the view shows them still).
@@ -286,6 +373,15 @@ const GOAL_SETS = {
   kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
   gigaCentres: ['centres'], gigaEdges: ['centres', 'edges'],
   sq2Middle: ['middle'], sq2Bottom: ['middle', 'bottom'], sq2Even: ['middle', 'bottom'],
+  rediCorners: ['corners'], dino4First: ['green'], dino4Second: ['green', 'blue'],
+  ultLayer: ['layer'], ultBig: ['layer'], ultSmall: ['layer', 'small'],
+  crystalFirst: ['first'], crystalLower: ['lower'], crystalPlaced: ['lower'], crystalCorners: ['corners'],
+  mpFirst: ['tips', 'corners', 'centres'], mpMiddles: ['tips', 'corners', 'centres', 'middles'],
+  ppFirst: ['tips', 'corners', 'middle'], ppCentres: ['tips', 'corners', 'centres'], ppInner: ['tips', 'corners', 'centres', 'inner'],
+  teraCentres: ['centres'], teraEdges: ['centres', 'edges'], dominoCorners: ['centres', 'corners'],
+  c334Inner: ['inner'], c334Centres: ['inner', 'centres'], c334Corners: ['inner', 'centres', 'corners'],
+  c344Centres: ['centres'], c344Slice: ['centres', 'slice'], c344Corners: ['centres', 'slice', 'corners'],
+  sq0Bottom: ['middle', 'bottom'],
 };
 export function inPlace(p, goal) {
   if (!GOAL_SETS[goal]) return true;
@@ -647,8 +743,288 @@ const SQUARE2 = {
   ],
 };
 
+// Mini Pyraminx: only the tips turn, each on its own.
+const MINIPYRAMINX = {
+  method: 'minipyraminx.method',
+  steps: [
+    intro('minipyraminx', "u l' r b'", ['tips', 'core']),
+    notation('minipyraminx', [['u', 'u'], ['ui', "u'"], ['l', 'l'], ['r', 'r'], ['b', 'b']]),
+    { id: 'minipyraminx.tips', focus: 'tw.minipyraminx.tips', goal: 'solved', keep: [], cases: [
+      c('minipyraminx.tips.one', 'u'), c('minipyraminx.tips.back', "b'"), c('minipyraminx.tips.all', "u l' r b"),
+    ] },
+  ],
+};
+
+// Master Pyraminx: corner pieces and tips against the face middles, then the middle edges (three at a
+// time, each with its wings), then the wings by a three-cycle that moves nothing else.
+const MP_WINGS = "L Uw L' Uw'";
+const MASTERPYRAMINX = {
+  method: 'masterpyraminx.method',
+  steps: [
+    intro('masterpyraminx', "Uw L' Rw B' u", ['tips', 'corners', 'centres', 'middles', 'wings']),
+    notation('masterpyraminx', [['u', 'u'], ['U', 'U'], ['Uw', 'Uw'], ['Uwi', "Uw'"], ['L', 'L']]),
+    { id: 'masterpyraminx.first', focus: 'tw.masterpyraminx.first', goal: 'mpFirst', keep: [], cases: [
+      c('masterpyraminx.first.corner', 'U', MP_WINGS), c('masterpyraminx.first.tip', 'u', MP_WINGS),
+    ] },
+    { id: 'masterpyraminx.middles', focus: 'tw.masterpyraminx.noWings', goal: 'mpMiddles', keep: ['mpFirst'], cases: [
+      c('masterpyraminx.middles.right', "(Lw Uw Lw' Uw')x2", MP_WINGS), c('masterpyraminx.middles.left', "(Uw Lw Uw' Lw')x2", MP_WINGS),
+    ] },
+    { id: 'masterpyraminx.wings', goal: 'solved', keep: ['mpMiddles'], cases: [
+      c('masterpyraminx.wings.right', MP_WINGS), c('masterpyraminx.wings.left', "Uw L Uw' L'"),
+    ] },
+  ],
+};
+
+// Professor Pyraminx: the Master's first step, the one-coloured pieces, the inner edge pieces, then
+// the middle edges and the wings by three-cycles that move nothing else.
+const PP_MID = "Lw Uw Lw' Uw'";
+const PROFESSORPYRAMINX = {
+  method: 'professorpyraminx.method',
+  steps: [
+    intro('professorpyraminx', "4Uw L' Rw B' u", ['tips', 'corners', 'centres', 'edges']),
+    notation('professorpyraminx', [['u', 'u'], ['U', 'U'], ['Uw', 'Uw'], ['4Uw', '4Uw'], ['4Uwi', "4Uw'"]]),
+    { id: 'masterpyraminx.first', focus: 'tw.professorpyraminx.first', goal: 'ppFirst', keep: [], cases: [
+      c('masterpyraminx.first.corner', 'U', PP_MID), c('masterpyraminx.first.tip', 'u', PP_MID),
+    ] },
+    { id: 'professorpyraminx.centres', focus: 'tw.professorpyraminx.noEdges', goal: 'ppCentres', keep: ['ppFirst'], cases: [
+      c('professorpyraminx.centres.three', "4Lw Uw 4Lw' Uw 4Lw Uw' 4Lw' Uw'", PP_MID),
+    ] },
+    { id: 'professorpyraminx.inner', focus: 'tw.professorpyraminx.upToInner', goal: 'ppInner', keep: ['ppCentres'], cases: [
+      c('professorpyraminx.inner.three', "(4Lw Uw 4Bw Uw 4Bw' Uw' 4Lw' Uw')x2", PP_MID),
+    ] },
+    { id: 'professorpyraminx.edges', goal: 'solved', keep: ['ppInner'], cases: [
+      c('professorpyraminx.edges.middle', PP_MID), c('professorpyraminx.edges.wing', "4Lw U 4Lw' U'"),
+    ] },
+  ],
+};
+
+// Skewb Ultimate: the Skewb's method (lowest layer, big pieces as centres, small ones as corners), then
+// the big pieces that stand turned over, two at a time.
+const ULT_MIX = SLEDGE + " UBR' UFR UBR UFR'";
+const ULT_TOP = "UBR UBL' UBR' UBL UFL UFR' UFL' UFR UFL UFR' UFL' UFR UBR UBL' UBR' UBL";
+const ULT_SIDE = "DFL' UFL DFL UFL' UFR' DFR UFR DFR' UFR' DFR UFR DFR' DFL' UFL DFL UFL'";
+const ULTIMATE = {
+  method: 'ultimate.method',
+  steps: [
+    intro('ultimate', "UFR DBL' UBR DFL'", ['small', 'big']),
+    notation('ultimate', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBL', 'UBL'], ['DFR', 'DFR']]),
+    { id: 'ultimate.layer', focus: 'tw.ultimate.layer', goal: 'ultLayer', keep: [], cases: [
+      c('ultimate.layer.left', "UFR'", ULT_MIX), c('ultimate.layer.back', 'UFR', ULT_MIX),
+      c('ultimate.layer.twisted', "UFL UFR UFL' UFR'", ULT_MIX),
+    ] },
+    { id: 'ultimate.big', focus: 'tw.ultimate.layerBig', goal: 'ultBig', keep: ['ultLayer'], cases: [
+      c('ultimate.big.three', "UBR UBL' UBR' UBL UFL UFR' UFL' UFR", `(${SLEDGE})x2`),
+      c('ultimate.big.pairs', "UFR UBR UFR' UFL' UBR' UFL' UBR UFL", `(${SLEDGE})x2`),
+    ] },
+    { id: 'ultimate.small', goal: 'ultSmall', keep: ['ultBig'], cases: [
+      c('ultimate.small.four', `(${SLEDGE})x2`, ULT_TOP), c('ultimate.small.two', `(${SLEDGE})x2 (UBR' UFR UBR UFR')x2`, ULT_TOP),
+    ] },
+    { id: 'ultimate.flips', goal: 'solved', keep: ['ultSmall'], cases: [
+      c('ultimate.flips.top', ULT_TOP), c('ultimate.flips.side', ULT_SIDE), c('ultimate.flips.four', `(${SLEDGE})x6`),
+    ] },
+  ],
+};
+
+// Dino with four colours: the three edges round a corner show one colour, so a colour is done as soon
+// as its three places hold it. Green, blue, yellow; red is then right by itself.
+const DINO4 = {
+  method: 'dino4.method',
+  steps: [
+    intro('dino4', "UFR DBL' UBR DFL'", ['green', 'blue', 'yellow', 'red']),
+    notation('dino', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UFL', 'UFL'], ['UBL', 'UBL'], ['DFR', 'DFR']]),
+    { id: 'dino4.first', focus: 'tw.dino4.green', goal: 'dino4First', keep: [], cases: [
+      c('dino4.first.top', 'UBR', "UFL UBL'"), c('dino4.first.front', "DFR'", "UFL UBL'"),
+    ] },
+    { id: 'dino4.second', focus: 'tw.dino4.greenBlue', goal: 'dino4Second', keep: ['dino4First'], cases: [
+      c('dino4.second.left', "UFL UFR' UFL'", "DFR UFR' DFR'"), c('dino4.second.back', "UBR' UFR UBR", "DFR UFR' DFR'"),
+    ] },
+    { id: 'dino4.last', goal: 'solved', keep: ['dino4Second'], cases: [
+      c('dino4.last.left', "UFL' UFR UFL"), c('dino4.last.down', "DFR UFR' DFR'"),
+    ] },
+  ],
+};
+
+// Redi: a corner only turns in its place, so the corners first; then the edges three at a time.
+const REDI_EDGES = "UBR UFR UBR' UFR'";
+const REDI = {
+  method: 'redi.method',
+  steps: [
+    intro('redi', "UFR DBL' UBR DFL'", ['corners', 'edges']),
+    notation('dino', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UFL', 'UFL'], ['UBL', 'UBL'], ['DFR', 'DFR']]),
+    { id: 'redi.corners', focus: 'tw.redi.corners', goal: 'rediCorners', keep: [], cases: [
+      c('redi.corners.clock', "UFR'", REDI_EDGES), c('redi.corners.anti', 'UFR', REDI_EDGES),
+    ] },
+    { id: 'redi.edges', goal: 'solved', keep: ['rediCorners'], cases: [
+      c('redi.edges.right', REDI_EDGES), c('redi.edges.left', "UFR UBR UFR' UBR'"),
+    ] },
+  ],
+};
+
+// Fadi (Mosaic): the corners as on a Redi; then the middles of the edges three at a time with two deep
+// turns (the wings go round with them); then the wings three at a time, a shallow turn against the
+// deep turn of the corner next to it. Found with the app's model (core/twisty.js).
+const FADI_MIDDLES = "UFRw UBRw UFRw' UBRw'";
+const FADI = {
+  method: 'fadi.method',
+  steps: [
+    intro('fadi', "UFR DBLw' UBR DFLw'", ['corners', 'middles', 'wings']),
+    notation('fadi', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UFRw', 'UFRw'], ['UFRwi', "UFRw'"], ['UBRw', 'UBRw']]),
+    { id: 'fadi.corners', focus: 'tw.fadi.corners', goal: 'fadiCorners', keep: [], cases: [
+      c('fadi.corners.clock', "UFR'", FADI_MIDDLES), c('fadi.corners.anti', 'UFR', FADI_MIDDLES),
+    ] },
+    { id: 'fadi.middles', focus: 'tw.fadi.middles', goal: 'fadiMiddles', keep: ['fadiCorners'], cases: [
+      c('fadi.middles.right', FADI_MIDDLES), c('fadi.middles.left', "UBRw UFRw UBRw' UFRw'"),
+    ] },
+    { id: 'fadi.wings', focus: 'tw.fadi.wings', goal: 'solved', keep: ['fadiMiddles'], cases: [
+      c('fadi.wings.right', "UFR UBRw UFR' UBRw'"), c('fadi.wings.left', "UBRw UFR UBRw' UFR'"), c('fadi.wings.other', "UBR UFRw UBR' UFRw'"),
+    ] },
+  ],
+};
+
+// 2x3x3: the corners, then the edges; three-cycles that move nothing else, and one swap of two edges.
+const DOMINO_SWAP = 'U2 R2 U2 R2 U2 R2';
+const CUBOID_CORNERS = "R2 U F2 U' R2 U R2 U F2 U' R2 U'", CUBOID_EDGES = "(R2 U F2 U F2 U' R2 U')x2";
+const DOMINO = {
+  method: 'domino.method',
+  steps: [
+    intro('domino', "R2 U F2 D' L2 U'", ['corners', 'edges']),
+    { id: 'domino.notation', goal: 'turnsPart', notation: true, cases: [
+      { id: 'move.tower.U', alg: 'U' }, { id: 'move.tower.Ui', alg: "U'" }, { id: 'move.tower.D', alg: 'D' }, { id: 'move.domino.R2', alg: 'R2' },
+    ] },
+    { id: 'domino.corners', focus: 'tw.domino.corners', goal: 'dominoCorners', keep: [], cases: [
+      c('domino.corners.down', 'R2', DOMINO_SWAP), c('domino.corners.turn', 'U', DOMINO_SWAP), c('domino.corners.three', CUBOID_CORNERS, DOMINO_SWAP),
+    ] },
+    { id: 'domino.edges', goal: 'solved', keep: ['dominoCorners'], cases: [
+      c('domino.edges.three', CUBOID_EDGES), c('domino.edges.swap', DOMINO_SWAP),
+    ] },
+  ],
+};
+
+// 3x3x4: the upright edges of the two middle layers, the side centres, the corners, the edges of the
+// top and bottom layers.
+const C334_OUTER = 'Uw2 R2 F2 Uw2 F2 R2 Uw2 F2';
+const CUBOID334 = {
+  method: 'cuboid334.method',
+  steps: [
+    intro('cuboid334', "R2 Uw F2 D' L2 U'", ['inner', 'centres', 'corners', 'outer']),
+    { id: 'cuboid334.notation', goal: 'turnsPart', notation: true, cases: [
+      { id: 'move.tower.U', alg: 'U' }, { id: 'move.cuboid334.Uw', alg: 'Uw' }, { id: 'move.cuboid334.Uwi', alg: "Uw'" }, { id: 'move.domino.R2', alg: 'R2' },
+    ] },
+    { id: 'cuboid334.inner', focus: 'tw.cuboid334.inner', goal: 'c334Inner', keep: [], cases: [
+      c('cuboid334.inner.layer', "Uw U'", 'U'), c('cuboid334.inner.half', 'R2', 'U'),
+      c('cuboid334.inner.three', "R2 Uw F2 Uw' R2 Uw R2 Uw F2 Uw' R2 Uw'", 'U'),
+    ] },
+    { id: 'cuboid334.centres', focus: 'tw.cuboid334.middle', goal: 'c334Centres', keep: ['c334Inner'], cases: [
+      c('cuboid334.centres.swap', 'Uw2 R2 Uw2 R2 Uw2 R2', 'U'),
+    ] },
+    { id: 'cuboid334.corners', focus: 'tw.cuboid334.noOuter', goal: 'c334Corners', keep: ['c334Centres'], cases: [
+      c('domino.corners.turn', 'U', C334_OUTER), c('domino.corners.three', CUBOID_CORNERS, C334_OUTER),
+    ] },
+    { id: 'cuboid334.outer', goal: 'solved', keep: ['c334Corners'], cases: [
+      c('domino.edges.three', CUBOID_EDGES), c('cuboid334.outer.swap', C334_OUTER),
+    ] },
+  ],
+};
+
+// 3x4x4: the one-coloured pieces, the four edges of the middle slice, the corners, the other edges.
+const CUBOID344 = {
+  method: 'cuboid344.method',
+  steps: [
+    intro('cuboid344', "R Uw2 F2 D2 L' U2", ['centres', 'slice', 'corners', 'edges']),
+    notation('cuboid344', [['R', 'R'], ['Ri', "R'"], ['U2', 'U2'], ['Uw2', 'Uw2']]),
+    { id: 'cuboid344.centres', focus: 'tw.cuboid344.centres', goal: 'c344Centres', keep: [], cases: [
+      c('cuboid344.centres.outer', 'U2 F2 Uw2 F2 U2 Uw2'), c('cuboid344.centres.side', "U2 R Uw2 L' Uw2 L Uw2 R' U2 Uw2"),
+    ] },
+    { id: 'cuboid344.slice', focus: 'tw.cuboid344.centresSlice', goal: 'c344Slice', keep: ['c344Centres'], cases: [
+      c('cuboid344.slice.three', 'R2 F2 R2 U2 R2 F2 R2 U2', 'R'),
+    ] },
+    { id: 'cuboid344.corners', focus: 'tw.cuboid344.noEdges', goal: 'c344Corners', keep: ['c344Slice'], cases: [
+      c('cuboid344.corners.turn', 'R', C334_OUTER), c('cuboid344.corners.three', "R D2 R' U2 R D2 R' U2", C334_OUTER),
+    ] },
+    { id: 'cuboid344.edges', goal: 'solved', keep: ['c344Corners'], cases: [
+      c('cuboid344.edges.three', "R U2 R' U2 Uw2 R U2 R' U2 Uw2"), c('cuboid344.edges.four', C334_OUTER),
+    ] },
+  ],
+};
+
+// Pyraminx Crystal: its corners are a Kilominx (the same steps and cases); the edges then go round
+// three at a time by a sequence that moves nothing else.
+const CRYSTAL_EDGES = "DR U DR' U'";
+const CRYSTAL = {
+  method: 'crystal.method',
+  steps: [
+    intro('crystal', "R U F' DR L2 U'", ['corners', 'edges']),
+    notation('megaminx', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['R', 'R'], ['F', 'F'], ['DR', 'DR']]),
+    { id: 'kilominx.first', focus: 'tw.crystal.first', goal: 'crystalFirst', keep: [], cases: [
+      c('megaminx.corners.right', "DR F DR'", MEGA_TOP), c('megaminx.corners.left', "DL' F' DL", MEGA_TOP),
+      c('megaminx.corners.front', "DR F2 DR' F' DR F DR'", MEGA_TOP),
+    ] },
+    { id: 'kilominx.layers', focus: 'tw.crystal.lower', goal: 'crystalLower', keep: ['crystalFirst'], cases: [
+      c('megaminx.layers.cornerRight', "R U R'", MEGA_CP), c('megaminx.layers.cornerFront', "F' U' F", MEGA_CP),
+    ] },
+    { id: 'kilominx.cp', focus: 'tw.crystal.corners', goal: 'crystalPlaced', keep: ['crystalLower'], cases: [
+      c('megaminx.cp.right', MEGA_CP, `(${T5})x2 U (${T5})x4 U'`), c('megaminx.cp.left', "R U2' L' U2 R' U2' L U2", `(${T5})x2 U (${T5})x4 U'`),
+    ] },
+    { id: 'crystal.co', focus: 'tw.crystal.corners', goal: 'crystalCorners', keep: ['crystalPlaced'], cases: [
+      c('megaminx.co.two', `(${T5})x2 U (${T5})x4 U'`, CRYSTAL_EDGES), c('megaminx.co.three', `(${T5})x2 U (${T5})x2 U (${T5})x2 U2'`, CRYSTAL_EDGES),
+    ] },
+    { id: 'crystal.edges', goal: 'solved', keep: ['crystalCorners'], cases: [
+      c('crystal.edges.right', CRYSTAL_EDGES), c('crystal.edges.left', "U DR U' DR'"),
+    ] },
+  ],
+};
+
+// Teraminx: as the Gigaminx with one more layer: the one-coloured pieces from the centre outwards,
+// the edges from the middle outwards, the corners; each sequence moves only pieces of later cases.
+const TERAMINX = {
+  method: 'teraminx.method',
+  steps: [
+    intro('teraminx', "3Rw U F' DRw L2 Uw'", ['centres', 'edges', 'corners']),
+    notation('teraminx', [['U', 'U'], ['Uw', 'Uw'], ['3Uw', '3Uw'], ['3Uwi', "3Uw'"]]),
+    { id: 'teraminx.centres', focus: 'tw.teraminx.centres', goal: 'teraCentres', keep: [], cases: [
+      c('teraminx.centres.cross', "F 3Uw F' 3Uw'"), c('teraminx.centres.points', "F 3DRw F' 3Uw F 3DRw' F' 3Uw'"),
+      c('teraminx.centres.outerCross', "F Uw F' Uw'"), c('teraminx.centres.between', "F 3DRw F' Uw F 3DRw' F' Uw'"),
+      c('teraminx.centres.betweenOther', "F DRw F' 3Uw F DRw' F' 3Uw'"),
+      c('teraminx.centres.outerPoints', "F DRw F' Uw F DRw' F' Uw'"),
+    ] },
+    { id: 'teraminx.edges', focus: 'tw.teraminx.noCorners', goal: 'teraEdges', keep: ['teraCentres'], cases: [
+      c('teraminx.edges.middle', "F U F' U'"), c('teraminx.edges.inner', "F DR F' 3Uw F DR' F' 3Uw'"),
+      c('teraminx.edges.outer', "F DR F' Uw F DR' F' Uw'"),
+    ] },
+    { id: 'gigaminx.corners', goal: 'solved', keep: ['teraEdges'], cases: [
+      c('gigaminx.corners.three', "F DR F' U F DR' F' U'"),
+    ] },
+  ],
+};
+
+// Square-0: first every block into its own layer (the puzzle is a cube again), the middle, then the
+// bottom and the top by turns and three-cycles of one layer.
+const SQ0_TOP = "/ U D' / U / U' / D / U' /";
+const SQUARE0 = {
+  method: 'square0.method',
+  steps: [
+    intro('square0', "U / D' / U2", ['blocks', 'middle']),
+    notation('square0', [['U', 'U'], ['Ui', "U'"], ['D', 'D'], ['slash', '/']]),
+    { id: 'square0.split', focus: 'tw.square0.blocks', goal: 'sq0Split', keep: [], cases: [
+      c('square0.split.two', '/', 'U'), c('square0.split.one', "/ U' /", 'U'),
+    ] },
+    { id: 'square0.middle', focus: 'tw.square0.middle', goal: 'sq0Mid', keep: ['sq0Split'], cases: [
+      c('square0.middle.flip', '/ U2 / U2 / U2', 'U'),
+    ] },
+    { id: 'square0.bottom', focus: 'tw.square0.lower', goal: 'sq0Bottom', keep: ['sq0Mid'], cases: [
+      c('square0.bottom.turn', 'D', SQ0_TOP), c('square0.bottom.three', "/ D U' / D / D' / U / D' /", SQ0_TOP),
+    ] },
+    { id: 'square0.top', goal: 'solved', keep: ['sq0Bottom'], cases: [
+      c('square0.top.turn', 'U'), c('square0.top.right', SQ0_TOP), c('square0.top.left', "/ U D' / U' / D / D' / D /"),
+    ] },
+  ],
+};
+
 export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
+  minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
+  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
+  crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
 };
 

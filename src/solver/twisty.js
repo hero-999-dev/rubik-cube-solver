@@ -25,7 +25,8 @@ export function solveTwisty(name, state) {
   const moves = def.solve.flatMap((key) => turns[key].steps.map((step) => ({
     key, step, text: key + (step === 2 ? '2' : step < 0 ? "'" : ''), g: turns[key].g[step], hit: turns[key].hit,
   })));
-  for (const m of moves) m.back = moves.find((o) => o.key === m.key && o.step === (m.step === 2 ? 2 : -m.step));
+  // A turn of order two (the «/» of a Square-0) is its own way back.
+  for (const m of moves) m.back = moves.find((o) => o.key === m.key && o.step === (stepOf(-m.step, turns[m.key].order) || m.step));
   const step = (s, m) => s.map((r, j) => (m.hit[kept[j]][r] ? pieces[kept[j]].canon[mul[m.g][r]] : r));
   const key = (s) => String.fromCharCode(...s);
 
@@ -102,7 +103,9 @@ const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const carry = (m, v) => [dot(m.slice(0, 3), v), dot(m.slice(3, 6), v), dot(m.slice(6, 9), v)];
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
-const pointKey = (p) => p.map((v) => (Math.abs(v) < 5e-5 ? 0 : v).toFixed(4)).join(',');
+// A point as a key. The grid is shifted off the round numbers: a coordinate such as 0.20625 would
+// otherwise fall on either side of a line of the grid, as the last bits of the sum that made it say.
+const pointKey = (p) => p.map((v) => Math.round(v * 1e4 + 0.317)).join(',');
 const MOST_A = 5; // turns in the first half of a commutator, at most
 const KEEP = 6; // cycles kept per kind
 const prepared = new Map();
@@ -185,7 +188,15 @@ function prepare(name) {
     for (const kind of kinds) kind.perms[i].forEach((t, s) => { p[kind.offset + s] = kind.offset + t; });
     return p;
   });
-  const moving = kinds.filter((kind) => kind.perms.some((p) => p.some((t, s) => kind.slotPos[t] !== kind.slotPos[s])));
+  let moving = kinds.filter((kind) => kind.perms.some((p) => p.some((t, s) => kind.slotPos[t] !== kind.slotPos[s])));
+  // orbit[pos]: the places a piece can reach from there. One kind may have several sets of them (the
+  // inner centres of a 3x4x4: those of the square faces never reach the long ones).
+  for (const kind of kinds) {
+    const root = kind.at.map((_, pos) => pos);
+    const find = (x) => { while (root[x] !== x) x = root[x] = root[root[x]]; return x; };
+    for (const p of kind.perms) kind.at.forEach((list, pos) => { root[find(pos)] = find(kind.slotPos[p[list[0]]]); });
+    kind.orbit = root.map((_, pos) => find(pos));
+  }
   // Deep: the inner pieces (fewest colours) first. The turns A may begin with: one of each set the
   // rotations round the first face carry onto each other, and none that lies along that face.
   let firsts = null;
@@ -200,11 +211,22 @@ function prepare(name) {
     firsts = new Set(def.solve.filter((key, i) => !along(key) && !def.solve.slice(0, i).some((other) => same(other, key))));
   }
   findCycles(kinds, moving, moves, perms, N, def.deep, firsts);
+  // A kind no commutator cycles is a frame: its pieces move together, as if the whole puzzle turned
+  // (the face centres of a Master Pyraminx under the wide turns). A short search puts them right
+  // first, and the cycles of the other kinds leave them alone.
+  const frames = moving.filter((kind) => !kind.cycles.length);
+  if (frames.length) {
+    moving = moving.filter((kind) => !frames.includes(kind));
+    if (def.deep) kinds.forEach((kind) => { kind.turn = moving.indexOf(kind); });
+    findCycles(kinds, moving, moves, perms, N, def.deep, firsts);
+  }
   for (const kind of moving) {
     if (!kind.cycles.length) throw new Error('no cycle for a kind of ' + name);
     makeTable(kind, moves);
   }
-  const all = { model, kinds, moving, moves };
+  // The turns that leave every frame where it is.
+  const free = moves.filter((m) => frames.every((kind) => kind.perms[m.i].every((t, s) => t === s)));
+  const all = { model, kinds, moving, moves, frames, free };
   prepared.set(name, all);
   return all;
 }
@@ -355,14 +377,18 @@ function cycleFor(kind, moves, x1, y1, x2, y2) {
 // Pieces that look alike (the five inner pieces of one colour) may stand in each other's places: one
 // that already stands where a twin belongs stays there, and the rest share the places left. The
 // places are dealt so that the whole is still an even number of swaps away.
-function twins(kind, pieces, solved, cur, goal) {
-  // key[j]: the first piece in whose place piece j looks right (two wings of one edge do not: each
-  // would stand there turned over).
-  const n = goal.length, own = goal.slice(), at = new Map(own.map((s, j) => [s, j]));
-  const key = kind.pieces.map((i, j) => {
+// alike()[j]: the first piece in whose place piece j looks right (two wings of one edge do not: each
+// would stand there turned over).
+function alike(kind, pieces, solved, goal) {
+  const orbit = (s) => kind.orbit[kind.slotPos[s]];
+  return kind.pieces.map((i, j) => {
     const r = new Map(kind.slotAt[j].map((s, g) => [s, g]));
-    return own.findIndex((s) => r.has(s) && solved.has(pieces[i].look[r.get(s)]));
+    return goal.findIndex((s) => r.has(s) && orbit(s) === orbit(goal[j]) && solved.has(pieces[i].look[r.get(s)]));
   });
+}
+function twins(kind, pieces, solved, cur, goal) {
+  const n = goal.length, own = goal.slice(), at = new Map(own.map((s, j) => [s, j]));
+  const key = alike(kind, pieces, solved, own);
   if (new Set(key).size === key.length) return;
   const mine = new Array(n).fill(-1), taken = new Array(n).fill(false);
   const take = (j, t) => { mine[j] = t; taken[t] = true; };
@@ -370,21 +396,14 @@ function twins(kind, pieces, solved, cur, goal) {
   for (let j = 0; j < n; j++) if (mine[j] < 0 && !taken[j]) take(j, j);
   for (let j = 0; j < n; j++) if (mine[j] < 0) take(j, key.findIndex((k, t) => k === key[j] && !taken[t]));
   // Odd: two twins change places (two that still have to move, if there are such).
-  const pos = (s) => kind.slotPos[s];
-  const to = new Map(cur.map((s, j) => [pos(s), pos(own[mine[j]])]));
-  let odd = false;
-  const seen = new Set();
-  for (const start of to.keys()) {
-    let len = 0;
-    for (let x = start; !seen.has(x); x = to.get(x)) { seen.add(x); len++; }
-    if (len && len % 2 === 0) odd = !odd;
-  }
-  if (odd) {
+  for (const o of new Set(kind.orbit)) {
+    if (!isOdd(kind, cur, mine.map((t) => own[t]), o)) continue;
     const loose = (j) => cur[j] !== own[mine[j]];
+    const here = (j) => kind.orbit[kind.slotPos[own[j]]] === o;
     let pair = null;
     for (const want of [true, false]) {
       for (let a = 0; a < n && !pair; a++) for (let b = a + 1; b < n && !pair; b++)
-        if (key[a] === key[b] && (!want || (loose(a) && loose(b)))) pair = [a, b];
+        if (key[a] === key[b] && here(a) && (!want || (loose(a) && loose(b)))) pair = [a, b];
       if (pair) break;
     }
     if (pair) [mine[pair[0]], mine[pair[1]]] = [mine[pair[1]], mine[pair[0]]];
@@ -392,25 +411,119 @@ function twins(kind, pieces, solved, cur, goal) {
   for (let j = 0; j < n; j++) goal[j] = own[mine[j]];
 }
 
+// Whether the pieces of a kind (those of one orbit, if one is named) are an odd number of swaps away
+// from their places.
+function isOdd(kind, cur, goal, orbit) {
+  const to = new Map(cur.map((s, j) => [kind.slotPos[s], kind.slotPos[goal[j]]]));
+  let odd = false;
+  const seen = new Set();
+  for (const start of to.keys()) {
+    if (orbit !== undefined && kind.orbit[start] !== orbit) continue;
+    let len = 0;
+    for (let x = start; !seen.has(x); x = to.get(x)) { seen.add(x); len++; }
+    if (len && len % 2 === 0) odd = !odd;
+  }
+  return odd;
+}
+
 function solveBigTwisty(name, state) {
   let prep;
-  try { prep = prepare(name); } catch { return { ok: false, error: 'search' }; }
-  const { model, kinds, moving, moves } = prep;
+  try { prep = prepare(name); } catch (e) { return { ok: false, error: 'search', why: String(e && e.message) }; }
+  const { model, kinds, moving, moves, frames, free } = prep;
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
-  const { pieces, turns } = model.built;
+  const { pieces, turns, mul, group } = model.built;
 
-  // A piece no turn of the search can move says how the solved puzzle stands (Kilominx).
-  const held = pieces.findIndex((p, i) => p.colored && moves.every((m) => !turns[m.key].hit[i][state[i]]));
-  const g0 = held >= 0 ? state[held] : 0;
+  // A piece no turn of the search can move says how the solved puzzle stands (Kilominx). A loose
+  // piece (a tip) does not: it only turns where it stands.
+  const held = pieces.findIndex((p, i) => p.colored && !p.loose && moves.every((m) => !turns[m.key].hit[i][state[i]]));
+  // So do the pieces that never leave their places (the corners under the tips of a Master Pyraminx).
+  const still = kinds.filter((kind) => !moving.includes(kind) && !frames.includes(kind) && !pieces[kind.pieces[0]].loose);
+  const place = (kind, j, r) => kind.slotPos[kind.slotAt[j][r]];
+  const stand = group.findIndex((_, g) => still.every((kind) => kind.pieces.every((i, j) => place(kind, j, state[i]) === place(kind, j, g))));
+  if (stand < 0) return { ok: false, error: 'unreachable' };
+  const g0 = held >= 0 ? state[held] : stand;
 
   const out = [], stages = [];
   const deep = !!model.def.deep;
   const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours);
-  let now = state; // deep: a kind's cycles may have moved the kinds after it
+  let now = state; // the puzzle as the turns so far have left it
+  const put = (list, label) => {
+    if (!list.length) return;
+    out.push(...list);
+    stages.push({ label, count: list.length });
+    now = model.apply(list.join(' ')).state;
+  };
+  const slots = (kind, at) => kind.pieces.map((i, j) => kind.slotAt[j][at === undefined ? now[i] : at]);
+
+  // The frames: all of them at once, by the shortest way there is.
+  if (frames.length) {
+    const read = (at) => frames.flatMap((kind) => slots(kind, at));
+    const perm = (m, list) => { let x = 0; return frames.flatMap((kind) => kind.pieces.map(() => kind.perms[m.i][list[x++]])); };
+    const goal = read(g0).join(','), first = read();
+    const from = new Map([[first.join(','), null]]);
+    let edge = [first], found = from.has(goal);
+    while (!found && edge.length && from.size < 200000) {
+      const next = [];
+      for (const list of edge) {
+        for (const m of moves) {
+          const to = perm(m, list), key = to.join(',');
+          if (from.has(key)) continue;
+          from.set(key, { back: list.join(','), m });
+          next.push(to);
+          if (key === goal) found = true;
+        }
+      }
+      edge = next;
+    }
+    if (!found) return { ok: false, error: 'unreachable' };
+    const way = [];
+    for (let step = from.get(goal); step; step = from.get(step.back)) way.unshift(step.m.text);
+    put(way, 'Merkezler');
+  }
+
+  // Pieces that never leave their place and only turn there (the corners under the tips of a Master
+  // Pyraminx, the corners of a Redi cube): each is put right by a turn of its own. The cycles below
+  // are commutators, which leave such a piece as it was.
+  const turned = [];
+  for (const kind of kinds) {
+    if (moving.includes(kind) || kind.k < 2 || pieces[kind.pieces[0]].loose) continue;
+    const cur = slots(kind), goal = slots(kind, g0);
+    cur.forEach((s, j) => {
+      const m = s === goal[j] ? null : free.find((o) => kind.perms[o.i][s] === goal[j]);
+      if (m) turned.push(m.text);
+    });
+  }
+  put(turned, 'Köşeler');
+
+  // Cycles of three cannot undo an odd number of swaps. Where a turn makes one (the quarter turn of
+  // a cuboid's square layer), the fewest turns that leave every kind even come first. A kind with
+  // pieces that look alike needs none: two of those change places instead (twins).
+  const solved = model.built.solved[g0];
+  // What a turn does to the evenness does not depend on the turns before it, so one turn of each
+  // layer is all there is to choose from.
+  const plain = moving.flatMap((kind) => {
+    const goal = slots(kind, g0), key = alike(kind, pieces, solved, goal);
+    const twin = new Set(key.filter((k, j) => key.indexOf(k) !== j).map((k) => kind.orbit[kind.slotPos[goal[k]]]));
+    return [...new Set(kind.orbit)].filter((o) => !twin.has(o)).map((orbit) => ({ kind, orbit, cur: slots(kind), goal }));
+  });
+  const even = (list) => plain.every(({ kind, orbit, cur, goal }) => !isOdd(kind, cur.map((s) => list.reduce((x, m) => kind.perms[m][x], s)), goal, orbit));
+  if (!even([])) {
+    const ones = free.filter((m) => m.step === turns[m.key].steps[0]);
+    let found = null;
+    const go = (list, from, most) => {
+      if (found) return;
+      if (list.length === most) { if (even(list)) found = list.slice(); return; }
+      for (let x = from; x < ones.length && !found; x++) { list.push(ones[x].i); go(list, x + 1, most); list.pop(); }
+    };
+    for (let most = 1; most <= Math.min(ones.length, 8) && !found; most++) go([], 0, most);
+    if (!found) return { ok: false, error: 'unreachable' };
+    put(found.map((m) => moves[m].text), 'Eşlik');
+  }
+
   for (const kind of order) {
-    const cur = kind.pieces.map((i, j) => kind.slotAt[j][now[i]]);
-    const goal = kind.pieces.map((i, j) => kind.slotAt[j][g0]);
-    if (deep) twins(kind, pieces, model.built.solved[g0], cur, goal);
+    const cur = slots(kind);
+    const goal = slots(kind, g0);
+    twins(kind, pieces, solved, cur, goal);
     const done = [];
     const run = (list) => {
       for (const m of list) for (let j = 0; j < cur.length; j++) cur[j] = kind.perms[m][cur[j]];
@@ -468,14 +581,19 @@ function solveBigTwisty(name, state) {
       if (!best) return { ok: false, error: 'unreachable' };
       run(best.list);
     }
-    const tidy = tidyTurns(done.map((m) => moves[m]), turns);
-    if (tidy.length) {
-      out.push(...tidy);
-      stages.push({ label: kind.colours >= 3 ? 'Köşeler' : kind.colours === 2 ? 'Kenarlar' : 'Merkezler', count: tidy.length });
-      if (deep) now = model.apply(tidy.join(' ')).state;
-    }
+    put(tidyTurns(done.map((m) => moves[m]), turns), kind.colours >= 3 ? 'Köşeler' : kind.colours === 2 ? 'Kenarlar' : 'Merkezler');
   }
-  if (!(deep ? model : model.apply(out.join(' '))).isSolved()) return { ok: false, error: 'check', tried: out };
+  // The loose pieces (tips) last: each by its own turn.
+  const tips = [];
+  for (const key of model.def.loose) {
+    const t = turns[key];
+    const i = pieces.findIndex((p, k) => p.colored && t.hit[k][now[k]]);
+    if (i < 0 || pieces[i].canon[now[i]] === pieces[i].canon[g0]) continue;
+    const step = t.steps.find((s) => pieces[i].canon[mul[t.g[s]][now[i]]] === pieces[i].canon[g0]);
+    if (step) tips.push(key + SUFFIX[step]);
+  }
+  put(tips, 'Uçlar');
+  if (!model.isSolved()) return { ok: false, error: 'check', tried: out };
   return { ok: true, moves: out, stages };
 }
 

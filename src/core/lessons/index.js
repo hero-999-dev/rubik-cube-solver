@@ -379,6 +379,12 @@ function fisher4Lesson() {
   return { ...base, steps };
 }
 
+// The bigger mirror cubes: the steps of a plain cube of that size, with an introduction of their own.
+function mirrorLesson(n) {
+  const base = bigLesson(n);
+  return { ...base, steps: base.steps.map((s) => (s.id === 'big.intro' ? { ...s, id: 'mirrorbig.intro' } : s)) };
+}
+
 export const LESSONS = {
   '2x2': { method: 'cube2.method', steps: [intro2, ...CUBE2] },
   '3x3': { method: 'cube3.method', steps: [intro3, ...CUBE3] },
@@ -393,9 +399,12 @@ export const LESSONS = {
   barrel: { method: 'cube3.method', steps: [introStep('barrel.intro'), ...CUBE3] },
   pyramorphix: { method: 'cube2.method', steps: [{ ...intro2, id: 'pyramorphix.intro' }, ...CUBE2] },
   mirror2: { method: 'cube2.method', steps: [{ ...intro2, id: 'mirror2.intro' }, ...CUBE2] },
+  dodeca2: { method: 'cube2.method', steps: [{ ...intro2, id: 'dodeca2.intro' }, ...CUBE2] },
   // 4x4 … 21x21: the reduction method, the same steps on each size with its own slices (big.js).
   ...Object.fromEntries(BIG_SIZES.map((n) => [`${n}x${n}`, bigLesson(n)])),
   fisher4: fisher4Lesson(),
+  mirror4: mirrorLesson(4),
+  mirror5: mirrorLesson(5),
   // The puzzles of core/twisty.js, each its own beginner method (twisty.js).
   ...TWISTY_LESSONS,
 };

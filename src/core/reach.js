@@ -26,6 +26,23 @@ const turn = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m
 const keyOf = (v) => v.map((x) => (Math.round(x * 1000) / 1000 || 0).toFixed(3)).join(',');
 const middleOf = (points) => [0, 1, 2].map((i) => points.reduce((s, p) => s + p[i], 0) / points.length);
 
+// The keys some numbers may be filed under. Two ways round to one point differ in their last digits,
+// and a coordinate at the edge of a rounding step would then make two points of one (a Pyraminx
+// Crystal has such points): the step beside is a key too. The first key is the number's own.
+function keysOf(numbers) {
+  let keys = [''];
+  for (const x of numbers) {
+    const s = x * 1000, r = Math.round(s), d = s - r;
+    const steps = Math.abs(d) > 0.45 ? [r, r + Math.sign(d)] : [r];
+    keys = keys.flatMap((k) => steps.map((step) => k + (step || 0) + ','));
+  }
+  return keys;
+}
+const lookUp = (map, numbers) => {
+  for (const k of keysOf(numbers)) if (map.has(k)) return map.get(k);
+  return undefined;
+};
+
 const memo = new Map();
 
 // The checker of a puzzle of the kinds below, or null for one it cannot judge.
@@ -34,6 +51,7 @@ export function reachOf(cube) {
   if (!name) return null;
   if (cube.twisty && TWISTY[name].square2) return SQUARE2;
   if (cube.twisty && TWISTY[name].square1) return SQUARE1;
+  if (cube.twisty && TWISTY[name].layers) return layersOf(name);
   if (!memo.has(name)) memo.set(name, TWISTY[name] && TWISTY[name].deep ? buildKinds(name) : build(name));
   return memo.get(name);
 }
@@ -48,6 +66,31 @@ export function reachable(cube) {
   }
   const r = reachOf(cube);
   return r ? r.test(cube) : null;
+}
+
+// A puzzle of a few rigid parts of layers (a Square-0, about eighty thousand states): its pieces
+// leave their home places when the right half is turned over, so it is not judged place by place;
+// every state turns reach is counted once, and a state can be reached when it, turned over as a
+// whole some way, is one of them.
+const layered = new Map();
+function layersOf(name) {
+  if (!layered.has(name)) {
+    const { turns, mul, group } = new Twisty(name).built;
+    const moves = Object.values(turns).flatMap((t) => t.steps.map((step) => ({ hit: t.hit, g: t.g[step] })));
+    const start = new Twisty(name).state, seen = new Set([start.join()]);
+    for (let list = [start]; list.length;) {
+      const next = [];
+      for (const s of list)
+        for (const m of moves) {
+          const to = s.map((r, i) => (m.hit[i][r] ? mul[m.g][r] : r));
+          const key = to.join();
+          if (!seen.has(key)) { seen.add(key); next.push(to); }
+        }
+      list = next;
+    }
+    layered.set(name, { points: seen.size, test: (cube) => group.some((_, g) => seen.has(cube.state.map((r) => mul[g][r]).join())) });
+  }
+  return layered.get(name);
 }
 
 const turnY = (m, v) => m[3] * v[0] + m[4] * v[1] + m[5] * v[2];
@@ -102,7 +145,7 @@ function build(name, only = null) {
   const model = fresh();
   const solid = solidOf(model);
   const homes = model.cubies.map((c) => c.home);
-  const at = new Map(homes.map((h, i) => [keyOf(h), i]));
+  const at = new Map(homes.map((h, i) => [keysOf(h)[0], i]));
 
   // The middle of every sticker, piece by piece, where the solved puzzle has it.
   const marks = model.cubies.map((c, i) => (only && !only.has(i) ? [] : solid.faces(c).filter((f) => f.color).map((f) => middleOf(f.points))));
@@ -110,7 +153,9 @@ function build(name, only = null) {
   // Every turn (and turning the whole puzzle over) as the rotation it gives the piece in each place.
   const moveTexts = TWISTY[name]
     ? Object.entries(model.built.turns).map(([key, t]) => model.moveText(key, t.steps[0]))
-    : ['U', 'R', 'F', 'D', 'L', 'B', ...(model.n === 3 ? ['M', 'E', 'S'] : model.n === 4 ? ['2U', '2R', '2F'] : []), 'x', 'y', 'z'];
+    : ['U', 'R', 'F', 'D', 'L', 'B', ...(model.n === 3 ? ['M', 'E', 'S'] : []),
+      // every inner layer of a bigger one, counted from the top, the right and the front
+      ...Array.from({ length: model.n > 3 ? model.n - 2 : 0 }, (_, k) => [k + 2 + 'U', k + 2 + 'R', k + 2 + 'F']).flat(), 'x', 'y', 'z'];
   const motions = moveTexts.map((text) => fresh().apply(text).cubies.map((c) => c.m));
   if (TWISTY[name]) {
     const seen = new Set();
@@ -126,21 +171,23 @@ function build(name, only = null) {
   // The points: every place a sticker's middle can be brought to, found by turning from solved.
   const index = new Map(), points = [];
   const add = (pos, v) => {
-    const k = keyOf(pos) + '|' + keyOf(v);
-    if (!index.has(k)) { index.set(k, points.length); points.push({ pos, v }); }
-    return index.get(k);
+    const p = lookUp(index, [...pos, ...v]);
+    if (p !== undefined) return p;
+    index.set(keysOf([...pos, ...v])[0], points.length);
+    points.push({ pos, v });
+    return points.length - 1;
   };
   const base = [];
   marks.forEach((list, i) => list.forEach((v) => base.push(add(homes[i], v))));
   for (let p = 0; p < points.length; p++) {
     const { pos, v } = points[p];
-    const i = at.get(keyOf(pos));
+    const i = lookUp(at, pos);
     if (i === undefined) return null; // a piece left the places of the solved puzzle: not judged
     for (const motion of motions) add(turn(motion[i], pos), turn(motion[i], v));
   }
   const perms = motions.map((motion) => Int32Array.from(points, ({ pos, v }) => {
-    const i = at.get(keyOf(pos));
-    return index.get(keyOf(turn(motion[i], pos)) + '|' + keyOf(turn(motion[i], v)));
+    const i = lookUp(at, pos);
+    return lookUp(index, [...turn(motion[i], pos), ...turn(motion[i], v)]);
   }));
   const N = points.length;
 
@@ -153,7 +200,7 @@ function build(name, only = null) {
       for (let i = 0; i < cube.cubies.length; i++) {
         const c = cube.cubies[i];
         for (const v of marks[i]) {
-          const p = index.get(keyOf(turn(c.m, homes[i])) + '|' + keyOf(turn(c.m, v)));
+          const p = lookUp(index, [...turn(c.m, homes[i]), ...turn(c.m, v)]);
           if (p === undefined) return false;
           image.push(p);
         }

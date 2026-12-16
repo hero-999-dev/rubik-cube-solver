@@ -264,6 +264,22 @@
   </form>
 </dialog>
 
+<dialog id="mark">
+  <form method="dialog">
+    <h2 id="mark-title"></h2>
+    <p class="muted" id="mark-hint" data-i18n="text">Dört noktayı yüzün dört köşesine sürükle; çizgiler karelerin arasındaki çizgilere otursun. Yüz eğik ya da yandan görünüyor olabilir. Ok tuşları seçili noktayı kaydırır. Köşe fotoğrafın dışında kalıyorsa nokta kenardaki boşluğa taşınabilir.</p>
+    <div id="mark-stage"><svg id="mark-svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <p class="muted" id="mark-warn" role="status" data-i18n="text" hidden>Köşeler sırayla dursun: sol üst, sağ üst, sağ alt, sol alt. Dörtgen içe bükülmemeli ve çok küçük olmamalı.</p>
+    <div class="row">
+      <button type="button" id="mark-more" class="ghost" data-i18n="text">Bu fotoğraftan bir yüz daha</button>
+      <button type="button" id="mark-clear" class="ghost" data-i18n="text">İşareti kaldır</button>
+      <span class="gap"></span>
+      <button type="button" id="mark-cancel" class="ghost" data-i18n="text">Vazgeç</button>
+      <button type="button" id="mark-ok" class="primary" data-i18n="text">Tamam</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="guide">
   <form method="dialog">
     <h2 data-i18n="text">Araçların rehberi</h2>

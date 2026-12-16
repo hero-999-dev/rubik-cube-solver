@@ -12,7 +12,9 @@ const ALL = [...Object.keys(TWISTY), ...Object.keys(SHAPES)];
 let seed = 11;
 const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
 const mix = (c) => {
-  const moves = c.twisty ? c.moves() : ['U', 'R', 'F', 'D', 'L', 'B'];
+  // a cube of another shape: its inner layers too (a Mirror 5x5 was once judged by its outer ones alone)
+  const inner = c.twisty ? [] : Array.from({ length: c.n - 2 }, (_, k) => [k + 2 + 'U', k + 2 + 'R', k + 2 + 'F']).flat();
+  const moves = c.twisty ? c.moves() : ['U', 'R', 'F', 'D', 'L', 'B', ...inner];
   for (let i = 0; i < 30; i++) try { c.apply(moves[rnd(moves.length)]); } catch { /* blocked */ }
   return c;
 };
@@ -58,7 +60,7 @@ test('one edge of a Pyraminx flipped in place cannot be reached', () => {
 });
 
 test('on the cubes of another shape the answer agrees with a plain cube', () => {
-  for (const name of Object.keys(SHAPES).filter((n) => n !== 'mirror2')) {
+  for (const name of Object.keys(SHAPES).filter((n) => !SHAPES[n].metal)) {
     for (let k = 0; k < 6; k++) {
       const c = mix(make(name));
       // A corner turned in place, or two corners swapped, now and then.

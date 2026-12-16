@@ -243,6 +243,10 @@ Guíate por las piezas, que se mueven igual que en un 3x3; el 3D muestra cada pa
   'pyramorphix.intro.text': `El Pyramorphix es un 2x2 dentro de una pirámide de cuatro colores. Sus cuatro puntas y las cuatro piezas del medio de las caras son las ocho esquinas del 2x2. Guíate por las piezas, que se mueven igual que en un 2x2, y sigue los pasos del 2x2; el 3D muestra cada uno en el Pyramorphix. En el 3D, las piezas del medio de las caras llevan una pequeña flecha oscura que gira con ellas, para que veas su orientación; en el puzle real no se ve: fíjate en las puntas.`,
   'mirror2.intro.title': 'El Mirror Cube 2x2',
   'mirror2.intro.text': `El Mirror Cube 2x2 es un 2x2 cuyas piezas se diferencian por el tamaño, no por el color. Una esquina va donde sus lados quedan a ras de sus vecinas. En los pasos, "blanco" es la capa que haces primero y "amarillo" la opuesta. Sigue los pasos del 2x2: el 3D los muestra en el Mirror Cube.`,
+  'mirrorbig.intro.title': 'El Mirror Cube {size}',
+  'mirrorbig.intro.text': `El Mirror Cube {size} es un {size} cuyas piezas se diferencian por el tamaño, no por el color. Una pieza va donde sus lados quedan a ras de sus vecinas. En los pasos, un "color" es la cara a la que pertenece la pieza: las piezas de una misma cara tienen el mismo grosor. Sigue los pasos del {size}: el 3D los muestra en el Mirror Cube.`,
+  'dodeca2.intro.title': 'El Dodecaedro 2x2',
+  'dodeca2.intro.text': `El Dodecaedro 2x2 es un 2x2 dentro de un sólido de doce caras y doce colores. Sus ocho piezas son las esquinas del 2x2; cada una muestra la mitad de tres caras. Guíate por las piezas, que se mueven igual que en un 2x2, y sigue los pasos del 2x2; el 3D muestra cada uno en el Dodecaedro. En los pasos, "blanco" es la capa que haces primero y "amarillo" la opuesta.`,
 
   // Cubos grandes (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} el giro ancho hasta el medio.
   'big.method': 'Reducción: centros, aristas y luego como un 3x3',

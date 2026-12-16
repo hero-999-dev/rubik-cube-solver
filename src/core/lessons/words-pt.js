@@ -244,6 +244,10 @@ Guie-se pelas peças, que se movem igual a um 3x3; o 3D mostra cada passo no oct
   'pyramorphix.intro.text': `O Pyramorphix é um 2x2 dentro de uma pirâmide de quatro cores. As quatro pontas e as quatro peças no meio das faces são as oito quinas do 2x2. Guie-se pelas peças, que se movem igual a um 2x2, e siga os passos do 2x2; o 3D mostra cada um no Pyramorphix. No 3D, as peças no meio das faces têm uma pequena seta escura que gira junto com elas, para você ver a orientação; no quebra-cabeça de verdade ela não aparece: olhe as pontas.`,
   'mirror2.intro.title': 'O Mirror Cube 2x2',
   'mirror2.intro.text': `O Mirror Cube 2x2 é um 2x2 cujas peças diferem no tamanho, não na cor. Uma quina vai onde os lados dela ficam rentes aos das vizinhas. Nos passos, "branco" é a camada que você faz primeiro e "amarelo" a oposta. Siga os passos do 2x2: o 3D os mostra no Mirror Cube.`,
+  'mirrorbig.intro.title': 'O Mirror Cube {size}',
+  'mirrorbig.intro.text': `O Mirror Cube {size} é um {size} cujas peças diferem no tamanho, não na cor. Uma peça vai onde os lados dela ficam rentes aos das vizinhas. Nos passos, uma "cor" é a face à qual a peça pertence: as peças de uma mesma face têm a mesma espessura. Siga os passos do {size}: o 3D os mostra no Mirror Cube.`,
+  'dodeca2.intro.title': 'O Dodecaedro 2x2',
+  'dodeca2.intro.text': `O Dodecaedro 2x2 é um 2x2 dentro de um sólido de doze faces e doze cores. As oito peças são as quinas do 2x2; cada uma mostra metade de três faces. Guie-se pelas peças, que se movem igual a um 2x2, e siga os passos do 2x2; o 3D mostra cada um no Dodecaedro. Nos passos, "branco" é a camada que você faz primeiro e "amarelo" a oposta.`,
 
   // Cubos grandes (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} o giro largo até o meio.
   'big.method': 'Redução: centros, arestas e depois como um 3x3',

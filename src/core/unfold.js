@@ -181,7 +181,7 @@ function pair(score) {
 // by height, not colour: the further out a side stands, the lighter. slot and dir say where the
 // sticker is: the place of the piece and the way that side faces (see repaint).
 export function netOf(cube) {
-  if (cube.def && cube.def.square1) return square1Net(cube);
+  if (cube.def && (cube.def.square1 || cube.def.layers)) return square1Net(cube);
   const solid = solidOf(cube);
   const net = unfold(solid.planes);
   const [x0, y0, w, h] = net.box, pad = 0.12 * Math.max(w, h);

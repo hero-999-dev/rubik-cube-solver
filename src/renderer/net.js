@@ -4,6 +4,7 @@ import { FACES, NORMALS, faceCell, rot } from '../core/cube.js';
 import { COLOR_HEX } from './view3d.js';
 import { t, getLang } from './i18n.js';
 import { unfolds, netOf } from '../core/unfold.js';
+import { stickersNow } from '../core/picture.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const AT = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
@@ -13,6 +14,32 @@ const GOLD = [217, 178, 74];
 // Cubes with six square faces are drawn here; every other puzzle is unfolded by core/unfold.js.
 const SQUARE = ['nxn', 'void', 'super', 'mirror'];
 export const hasNet = (cube) => (!cube.twisty && SQUARE.includes(cube.kind)) || unfolds(cube);
+
+// A picture cube's pictures cut into their 54 tiles, each an address an <image> can show; made once
+// for a set of pictures, with a number that tells one set from another.
+const tileSets = new WeakMap();
+let tileSetCount = 0;
+function tilesOf(pictures) {
+  if (!tileSets.has(pictures)) {
+    const urls = [];
+    for (const pic of pictures) {
+      const whole = document.createElement('canvas');
+      whole.width = pic.width;
+      whole.height = pic.height;
+      whole.getContext('2d').putImageData(new ImageData(pic.data, pic.width, pic.height), 0, 0);
+      const w = pic.width / 3, h = pic.height / 3;
+      for (let j = 0; j < 9; j++) {
+        const one = document.createElement('canvas');
+        one.width = w;
+        one.height = h;
+        one.getContext('2d').drawImage(whole, (j % 3) * w, Math.floor(j / 3) * h, w, h, 0, 0, w, h);
+        urls.push(one.toDataURL('image/png'));
+      }
+    }
+    tileSets.set(pictures, { urls, id: ++tileSetCount });
+  }
+  return tileSets.get(pictures);
+}
 
 const axisOf = (f) => NORMALS[f].findIndex((v) => v !== 0);
 const faceletIndex = (n) => {
@@ -74,7 +101,11 @@ export class NetView {
   draw(cube, marked = []) {
     const mirror = cube.kind === 'mirror';
     const state = cube.facelets(mirror ? 'face' : 'color');
-    const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), getLang()].join('|');
+    // A picture cube shows, in every square, the tile that stands there, turned as it stands.
+    const shown = cube.pictures && cube.kind === 'super' ? stickersNow(cube) : null;
+    const tiles = shown && tilesOf(cube.pictures);
+    const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), getLang(),
+      shown ? tiles.id + shown.map((s) => s.face + s.cell + s.turn).join('') : ''].join('|');
     if (key === this.drawn) return;
     this.drawn = key;
     const parts = [];
@@ -151,6 +182,14 @@ export class NetView {
           for (let c = 0; c < n; c++) {
             const i = k * n * n + r * n + c, color = state[i];
             if (cube.kind === 'void' && r === 1 && c === 1) continue; // a hole where the middle would be
+            if (shown) {
+              const s = shown[i], x = x0 + c * 10 + 0.5, y = y0 + r * 10 + 0.5;
+              el('image', {
+                href: tiles.urls[FACES.indexOf(s.face) * 9 + s.cell], x, y, width: 9, height: 9, preserveAspectRatio: 'none',
+                transform: 'rotate(' + s.turn * 90 + ' ' + (x + 4.5) + ' ' + (y + 4.5) + ')', class: 'cell', 'data-i': i,
+              });
+              continue;
+            }
             el('rect', {
               x: x0 + c * 10 + 0.5, y: y0 + r * 10 + 0.5, width: 9, height: 9, rx: 1.3,
               fill: hex(COLOR_HEX[color] ?? COLOR_HEX.X), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : ''), 'data-i': i,

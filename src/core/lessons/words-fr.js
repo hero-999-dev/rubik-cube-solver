@@ -243,6 +243,10 @@ Fiez-vous aux pièces, qui bougent exactement comme sur un 3x3 ; la 3D joue chaq
   'pyramorphix.intro.text': `Le Pyramorphix est un 2x2 dans une pyramide à quatre couleurs. Ses quatre pointes et les quatre pièces au milieu des faces sont les huit coins du 2x2. Fiez-vous aux pièces, qui bougent exactement comme sur un 2x2, et suivez les étapes du 2x2 ; la 3D joue chacune sur le Pyramorphix. Dans la 3D, les pièces au milieu des faces portent une petite flèche sombre qui tourne avec elles, pour suivre leur orientation ; sur le vrai casse-tête, elle ne se voit pas : fiez-vous aux pointes.`,
   'mirror2.intro.title': 'Le Mirror Cube 2x2',
   'mirror2.intro.text': `Le Mirror Cube 2x2 est un 2x2 dont les pièces diffèrent par la taille, pas par la couleur. Un coin va là où ses côtés affleurent ceux de ses voisins. Dans les étapes, "blanc" est la couche que vous faites en premier et "jaune" la couche opposée. Suivez les étapes du 2x2 : la 3D les joue sur le Mirror Cube.`,
+  'mirrorbig.intro.title': 'Le Mirror Cube {size}',
+  'mirrorbig.intro.text': `Le Mirror Cube {size} est un {size} dont les pièces diffèrent par la taille, pas par la couleur. Une pièce va là où ses côtés affleurent ceux de ses voisines. Dans les étapes, une "couleur" est la face à laquelle la pièce appartient : les pièces d’une même face ont la même épaisseur. Suivez les étapes du {size} : la 3D les joue sur le Mirror Cube.`,
+  'dodeca2.intro.title': 'Le Dodécaèdre 2x2',
+  'dodeca2.intro.text': `Le Dodécaèdre 2x2 est un 2x2 dans un solide à douze faces et douze couleurs. Ses huit pièces sont les coins du 2x2 ; chacune montre la moitié de trois faces. Fiez-vous aux pièces, qui bougent exactement comme sur un 2x2, et suivez les étapes du 2x2 ; la 3D joue chacune sur le Dodécaèdre. Dans les étapes, "blanc" est la couche que vous faites en premier et "jaune" la couche opposée.`,
   // Grands cubes (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} le mouvement large jusqu'au milieu.
   'big.method': 'Réduction : centres, arêtes, puis comme un 3x3',
 

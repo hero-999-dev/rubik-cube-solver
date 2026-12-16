@@ -114,6 +114,128 @@ function square2Pieces() {
   return out;
 }
 
+// A pyramid of n layers (the Pyraminx has three): from a point (3r from the middle) to the face
+// opposite (r on the other side) is 4r, so the cut under layer k lies 3r − 4r·k/n from the middle.
+// Written as the Pyraminx is: u the tip alone, U the tip with the layer under it, then Uw (three
+// layers) and 4Uw (four). level: which set of keys shows the turn (app: the «w» key).
+const tetra = (r) => [['B', 'G'], ['U', 'Y'], ['L', 'B'], ['R', 'R']].map(([v, color]) => ({ n: TIP[v].map((x) => -x), d: r, color }));
+const DEEP_TEXT = {
+  U: ['Üst köşeyi üç katmanıyla', 'Üst köşeyi dört katmanıyla'], L: ['Sol köşeyi üç katmanıyla', 'Sol köşeyi dört katmanıyla'],
+  R: ['Sağ köşeyi üç katmanıyla', 'Sağ köşeyi dört katmanıyla'], B: ['Arka köşeyi üç katmanıyla', 'Arka köşeyi dört katmanıyla'],
+};
+function pyramid(n, r) {
+  const cuts = [], turns = {};
+  for (const v of 'ULRB')
+    for (let k = 1; k < n; k++) {
+      const name = k === 1 ? v.toLowerCase() : k === 2 ? v : (k === 3 ? '' : k) + v + 'w';
+      const text = k === 1 ? TIP_TEXT[v][1] : k === 2 ? TIP_TEXT[v][0] : DEEP_TEXT[v][k - 3];
+      turns[name] = { cut: cuts.length, side: 1, order: 3, steps: [1, -1], text, ...(k > 2 ? { level: k - 2 } : {}) };
+      cuts.push({ n: TIP[v], d: 3 * r - (4 * r * k) / n });
+    }
+  return { cuts, turns };
+}
+const MASTER = pyramid(4, 1.1), PROFESSOR = pyramid(5, 1.2);
+
+// A dodecahedron with eight of its points on the corners of a cube (the Skewb Ultimate): its faces
+// look along (0, ±φ, ±1), (±1, 0, ±φ) and (±φ, ±1, 0).
+const PHI = (1 + Math.sqrt(5)) / 2;
+const CUBE12 = [[0, PHI, 1], [0, PHI, -1], [0, -PHI, 1], [0, -PHI, -1], [1, 0, PHI], [-1, 0, PHI], [1, 0, -PHI], [-1, 0, -PHI],
+  [PHI, 1, 0], [PHI, -1, 0], [-PHI, 1, 0], [-PHI, -1, 0]];
+export const cube12 = (d, colors) => CUBE12.map((v, i) => ({ n: v.map((x) => x / Math.hypot(...v)), d, color: colors[i] }));
+
+// Teraminx: three cuts under each face, 0.56, 0.42 and 0.28 of the way. A face turns alone ("U"),
+// with the layer under it ("Uw") or with the two under it ("3Uw").
+const TERA_R = 1.6;
+const teraCut = (t) => TERA_R * (t * 2 * UP5 + UP5);
+const under = (list, from, lead, wide) => Object.fromEntries(list.map((f, i) => [lead + f[0] + 'w', {
+  cut: from + i, side: 1, order: 5, steps: [1, -1, 2, -2], text: f[4], wide,
+}]));
+
+// Redi: a corner is a small cube at the corner, an edge the part between two corners, up to the
+// diagonals of the two faces it shows on. A turn carries a corner and the three edges round it;
+// a cut only says which pieces those are.
+const REDI_R = 1.5, REDI_IN = 0.5;
+function rediPieces() {
+  const out = [];
+  for (const c of CORNERS) out.push(c.map((v, k) => ({ n: [0, 1, 2].map((x) => (x === k ? -v : 0)), d: -REDI_IN, color: null })));
+  for (let k = 0; k < 3; k++) {
+    const [i, j] = [0, 1, 2].filter((x) => x !== k);
+    for (const si of [1, -1])
+      for (const sj of [1, -1]) {
+        const sides = [];
+        for (const sk of [1, -1]) {
+          const e = [0, 0, 0];
+          e[k] = sk;
+          sides.push({ n: e, d: REDI_IN, color: null });
+          for (const [x, sx] of [[i, si], [j, sj]]) {
+            const n = [0, 0, 0];
+            n[k] = sk * Math.SQRT1_2;
+            n[x] = -sx * Math.SQRT1_2;
+            sides.push({ n, d: 0, color: null });
+          }
+        }
+        out.push(sides);
+      }
+  }
+  return out;
+}
+
+// Fadi (Mosaic) cube: a 4x4 to look at that turns round its corners, at two depths. A corner is a
+// small cube. A wing lies beside a corner on an edge; a middle lies on an edge between its two wings
+// and shows on each of the edge's two faces a square standing on its point, from the edge to the
+// middle of the face. A corner turns with its three wings ("UFR"), or with everything up to the
+// middles round it as well ("UFRw": its three middles and the three wings beyond them). A cut only
+// says which pieces those are.
+const FADI_U = 0.8; // a quarter of an edge
+function fadiPieces() {
+  const u = FADI_U, corners = [], middles = [], wings = [];
+  for (const c of CORNERS) corners.push(c.map((v, k) => ({ n: [0, 1, 2].map((x) => (x === k ? -v : 0)), d: -u, color: null })));
+  for (let k = 0; k < 3; k++) {
+    const [i, j] = [0, 1, 2].filter((x) => x !== k);
+    for (const si of [1, -1])
+      for (const sj of [1, -1]) {
+        // towards: the unit normal looking out along the edge's two faces (out: ±1) and along the edge (sk)
+        const towards = (out, sk) => { const n = [0, 0, 0]; n[i] = out * si * S3; n[j] = out * sj * S3; n[k] = sk * S3; return n; };
+        const middle = [];
+        for (const sk of [1, -1]) {
+          middle.push({ n: towards(1, sk), d: 4 * u * S3, color: null }, { n: towards(-1, sk), d: -2 * u * S3, color: null });
+          const end = [0, 0, 0];
+          end[k] = sk;
+          wings.push([{ n: towards(1, sk).map((v) => -v), d: -4 * u * S3, color: null }, { n: end, d: u, color: null }]);
+        }
+        middles.push(middle);
+      }
+  }
+  return [...corners, ...middles, ...wings];
+}
+
+// Dino with four colours: every edge has the one colour of the corner it belongs to, three edges
+// round each of four corners that do not touch.
+const DINO4 = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
+function dino4Paint(piece) {
+  const s = piece.home.map((v) => (Math.abs(v) < 0.1 ? 0 : Math.sign(v)));
+  const corner = s.map((v) => v || s.filter(Boolean).reduce((a, b) => a * b, 1));
+  const color = 'RGBY'[DINO4.findIndex((c) => c.every((v, k) => v === corner[k]))];
+  for (const f of piece.faces) if (f.color) f.color = color;
+}
+
+// Square-0: a Square-1 with each edge joined to the corner beside it, so each thick layer is four
+// quarters, cut along «/» and square to it, and turns by quarters. «/» can always be made.
+function square0Pieces() {
+  const out = [];
+  for (const up of [1, -1])
+    for (let k = 0; k < 4; k++)
+      out.push([{ n: [0, -up, 0], d: -SQ_H, color: null },
+        { n: across(90 * k + SQ_SLASH).map((v) => -v), d: 0, color: null }, { n: across(90 * k + 90 + SQ_SLASH), d: 0, color: null }]);
+  const middle = [{ n: [0, 1, 0], d: SQ_H, color: null }, { n: [0, -1, 0], d: SQ_H, color: null }];
+  for (const side of [1, -1]) out.push([...middle, { n: across(SQ_SLASH).map((v) => -side * v), d: 0, color: null }]);
+  return out;
+}
+
+// How deep a turn goes under its face, for the keys of the app: 0 the turns of the outside, then
+// one row of keys for each depth (level, or wide: true = 1, wide: 2).
+export const levelOf = (turn) => turn.level || Number(turn.wide) || 0;
+
 // label, size (for the camera), planes (the solid: n·p ≤ d, with a colour), cuts ({ n, d }),
 // turns: name → { cut, side (+1: what lies beyond the cut, −1: what lies before it), order (turns
 //   to a full circle), steps (which of 1, −1, 2 can be made), text },
@@ -130,6 +252,25 @@ export const TWISTY = {
     ])),
     solve: ['U', 'L', 'R', 'B'], loose: ['u', 'l', 'r', 'b'],
   },
+  // Only the four tips turn (not the Pyramorphix, which is a 2x2 inside).
+  minipyraminx: {
+    label: 'Mini Pyraminx', size: 3.5, look: 'o köşeye bakarak', noPhotos: true,
+    planes: tetra(PR), cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR })),
+    turns: Object.fromEntries([...'ULRB'].map((v, i) => [v.toLowerCase(), { cut: i, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][1] }])),
+    solve: [], loose: ['u', 'l', 'r', 'b'],
+  },
+  // Four and five layers: too big for the shortest-way search, put right three at a time with the
+  // deeper turn of the first corner as well (deep), the tips one by one at the end.
+  masterpyraminx: {
+    label: 'Master Pyraminx', size: 4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    planes: tetra(1.1), cuts: MASTER.cuts, turns: MASTER.turns,
+    solve: ['U', 'L', 'R', 'B', 'Uw', 'Lw', 'Rw', 'Bw'], loose: ['u', 'l', 'r', 'b'],
+  },
+  professorpyraminx: {
+    label: 'Professor Pyraminx', size: 4.4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    planes: tetra(1.2), cuts: PROFESSOR.cuts, turns: PROFESSOR.turns,
+    solve: ['U', 'L', 'R', 'B', 'Uw', 'Lw', 'Rw', 'Bw', '4Uw', '4Lw', '4Rw', '4Bw'], loose: ['u', 'l', 'r', 'b'],
+  },
   skewb: {
     label: 'Skewb', size: 3, look: 'o köşeye bakarak',
     planes: box(1.5, 1.5, 1.5), cuts: skewbCuts, turns: skewbTurns('{c} köşenin çevresindeki yarıyı'),
@@ -141,6 +282,13 @@ export const TWISTY = {
     cuts: skewbCuts, turns: skewbTurns('{c} yüzün çevresindeki yarıyı'),
     solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
   },
+  // A Skewb in the shape of a dodecahedron: the same turns; its six big pieces show which way
+  // round they stand.
+  ultimate: {
+    label: 'Skewb Ultimate', size: 3, look: 'o köşeye bakarak', noPhotos: true,
+    planes: cube12(1.5, 'WEGBROYPNLKC'), cuts: skewbCuts, turns: skewbTurns('{c} köşenin çevresindeki yarıyı'),
+    solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
+  },
   dino: {
     label: 'Dino', size: 3, look: 'o köşeye bakarak',
     planes: box(1.5, 1.5, 1.5),
@@ -150,6 +298,37 @@ export const TWISTY = {
     }])),
     // The edge between the two corners left out stays where it is.
     solve: CORNERS.filter((c) => !(c[1] < 0 && c[2] < 0)).map(cornerName), loose: [],
+  },
+  dino4: {
+    label: 'Dino (4 renk)', size: 3, look: 'o köşeye bakarak', noPhotos: true,
+    planes: box(1.5, 1.5, 1.5), paint: dino4Paint,
+    cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 1.5 * S3 })),
+    turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
+      cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç parçasıyla', cornerText(c)],
+    }])),
+    solve: CORNERS.filter((c) => !(c[1] < 0 && c[2] < 0)).map(cornerName), loose: [],
+  },
+  // Its edges do not part along the cuts, so a turning corner rises off the rest while it turns
+  // (lift), as on the Kilominx.
+  redi: {
+    label: 'Redi', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, noPhotos: true,
+    planes: box(REDI_R, REDI_R, REDI_R), pieces: rediPieces,
+    cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 0.85 })),
+    turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
+      cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç kenarıyla', cornerText(c)],
+    }])),
+    solve: CORNERS.map(cornerName), loose: [],
+  },
+  // The middles first, three at a time (the wings may go where they will meanwhile), then the wings.
+  fadi: {
+    label: 'Fadi (Mosaic)', size: 3.3, look: 'o köşeye bakarak', big: true, lift: 0.5, noPhotos: true,
+    planes: box(2 * FADI_U, 2 * FADI_U, 2 * FADI_U), pieces: fadiPieces,
+    cuts: [...CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 2.05 * FADI_U })), ...CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 1.2 * FADI_U }))],
+    turns: Object.fromEntries(CORNERS.flatMap((c, i) => [
+      [cornerName(c), { cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç kanadıyla', cornerText(c)] }],
+      [cornerName(c) + 'w', { cut: 8 + i, side: 1, order: 3, steps: [1, -1], level: 1, text: ['{c} köşeyi iki katmanıyla', cornerText(c)] }],
+    ])),
+    solve: [...CORNERS.map((c) => cornerName(c) + 'w'), ...CORNERS.map(cornerName)], deep: ['UFRw', 'UFR'], loose: [],
   },
   tower: {
     label: '2x2x3', size: 3, look: 'o yüze bakarak',
@@ -168,6 +347,44 @@ export const TWISTY = {
     turns: { R: half(0, 1, 'Sağ sırayı'), L: half(1, -1, 'Sol sırayı'), F: half(2, 1, 'Ön sırayı'), B: half(3, -1, 'Arka sırayı') },
     solve: ['R', 'L', 'F', 'B'], loose: [],
   },
+  // Cuboids: a side that is not square turns by halves only. All three are put right three at a
+  // time (big); the two with four layers also by the turn with the layer under it (deep).
+  domino: {
+    label: '2x3x3 (Domino)', size: 3, look: 'o yüze bakarak', big: true, noPhotos: true,
+    planes: box(1.5, 1, 1.5),
+    cuts: [{ n: [0, 1, 0], d: 0 }, { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }],
+    turns: {
+      U: quarter(0, 1, 'Üst katmanı'), D: quarter(0, -1, 'Alt katmanı'),
+      R: half(1, 1, 'Sağ katmanı'), L: half(2, -1, 'Sol katmanı'), F: half(3, 1, 'Ön katmanı'), B: half(4, -1, 'Arka katmanı'),
+    },
+    solve: ['U', 'D', 'R', 'L', 'F', 'B'], loose: [],
+  },
+  cuboid334: {
+    label: '3x3x4', size: 3.6, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    planes: box(1.5, 2, 1.5),
+    cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
+      { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }],
+    turns: {
+      U: quarter(0, 1, 'Üst katmanı'), Uw: { ...quarter(1, 1, 'Üst iki katmanı'), level: 1 },
+      D: quarter(2, -1, 'Alt katmanı'), Dw: { ...quarter(1, -1, 'Alt iki katmanı'), level: 1 },
+      R: half(3, 1, 'Sağ katmanı'), L: half(4, -1, 'Sol katmanı'), F: half(5, 1, 'Ön katmanı'), B: half(6, -1, 'Arka katmanı'),
+    },
+    solve: ['U', 'Uw', 'D', 'Dw', 'R', 'L', 'F', 'B'], loose: [],
+  },
+  cuboid344: {
+    label: '3x4x4', size: 3.8, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'], noPhotos: true,
+    planes: box(1.5, 2, 2),
+    cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
+      { n: [0, 0, 1], d: 1 }, { n: [0, 0, 1], d: 0 }, { n: [0, 0, 1], d: -1 }],
+    turns: {
+      R: quarter(0, 1, 'Sağ katmanı'), L: quarter(1, -1, 'Sol katmanı'),
+      U: half(2, 1, 'Üst katmanı'), Uw: { ...half(3, 1, 'Üst iki katmanı'), level: 1 },
+      D: half(4, -1, 'Alt katmanı'), Dw: { ...half(3, -1, 'Alt iki katmanı'), level: 1 },
+      F: half(5, 1, 'Ön katmanı'), Fw: { ...half(6, 1, 'Ön iki katmanı'), level: 1 },
+      B: half(7, -1, 'Arka katmanı'), Bw: { ...half(6, -1, 'Arka iki katmanı'), level: 1 },
+    },
+    solve: ['R', 'L', 'U', 'Uw', 'D', 'Dw', 'F', 'Fw', 'B', 'Bw'], loose: [],
+  },
   // The three below are far too big for the shortest-way search: big: true puts their pieces right
   // three at a time (solver/twisty.js).
   fto: {
@@ -180,6 +397,13 @@ export const TWISTY = {
     planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_CUT).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
   },
+  // A Megaminx cut deeper: the cuts of two neighbouring faces cross at the edge between them, so
+  // it has no middle pieces, only thirty edges and twenty corners.
+  crystal: {
+    label: 'Pyraminx Crystal', size: 1.95, look: 'o yüze bakarak', big: true, noPhotos: true,
+    planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_R * UP5).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: allBut(DODECA, ['D', 'DBL', 'DL']), loose: [],
+  },
   // deep: its inner pieces are put right first, by cycles that may disturb the pieces done after
   // them, found with the wide turn of the first face as well (solver/twisty.js).
   gigaminx: {
@@ -191,6 +415,13 @@ export const TWISTY = {
       ...Object.fromEntries(DODECA.map((f, i) => [f[0] + 'w', { cut: 12 + i, side: 1, order: 5, steps: [1, -1, 2, -2], text: f[4], wide: true }])),
     },
     solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w')], loose: [],
+  },
+  teraminx: {
+    label: 'Teraminx', size: 2.5, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw'], noPhotos: true,
+    planes: facesOf(DODECA, TERA_R),
+    cuts: [0.56, 0.42, 0.28].flatMap((t) => facesOf(DODECA, teraCut(t))).map(({ n, d }) => ({ n, d })),
+    turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true), ...under(DODECA, 24, '3', 2) },
+    solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w'), ...DODECA.map((f) => '3' + f[0] + 'w')], loose: [],
   },
   kilominx: {
     label: 'Kilominx', size: 1.65, look: 'o yüze bakarak', big: true,
@@ -227,6 +458,18 @@ export const TWISTY = {
       '/': { cut: 2, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
     },
     solve: [], loose: [],
+  },
+  // Written with plain letters: U and D turn the top and the bottom a quarter, «/» turns the right
+  // half over. layers: drawn unfolded as the Square-1 is (the top, the bottom, the sides in a strip).
+  square0: {
+    label: 'Square-0', size: 2.1, look: 'o yüze bakarak', layers: true, noPhotos: true,
+    planes: box(1, 1, 1), pieces: square0Pieces,
+    cuts: [{ n: [0, 1, 0], d: SQ_H }, { n: [0, 1, 0], d: -SQ_H }, { n: across(SQ_SLASH), d: 0 }],
+    turns: {
+      U: quarter(0, 1, 'Üst katmanı'), D: quarter(1, -1, 'Alt katmanı'),
+      '/': { cut: 2, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
+    },
+    solve: ['U', 'D', '/'], loose: [],
   },
 };
 
@@ -284,7 +527,9 @@ function build(name) {
     if (!faces.length) continue;
     const points = faces.flatMap((f) => f.points);
     const home = points.reduce((sum, p) => sum.map((v, i) => v + p[i] / points.length), [0, 0, 0]);
-    pieces.push({ home, faces, colored: faces.some((f) => f.color) });
+    const piece = { home, faces, colored: faces.some((f) => f.color) };
+    if (def.paint) def.paint(piece); // colours that do not go by the face (the 4-colour Dino)
+    pieces.push(piece);
   }
   const turns = {};
   for (const [key, t] of Object.entries(def.turns)) {
@@ -494,7 +739,7 @@ export class Twisty {
       : say(move.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
     const [what, at] = [].concat(t.text);
     let turned = say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' });
-    if (t.wide) turned = say('{face} ve altındaki katmanı', { face: turned });
+    if (t.wide) turned = say(t.wide === 2 ? '{face} ve altındaki iki katmanı' : '{face} ve altındaki katmanı', { face: turned });
     const out = say('{what}, {look} {how}', { what: turned, look: say(this.def.look), how });
     return out.charAt(0).toUpperCase() + out.slice(1);
   }

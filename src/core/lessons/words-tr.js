@@ -243,6 +243,10 @@ Parçalara bak, onlar tam bir 3x3'teki gibi hareket eder; 3D her adımı oktahed
   'pyramorphix.intro.text': `Pyramorphix, dört renkli bir piramidin içindeki bir 2x2'dir. Dört ucu ve yüzlerin ortasındaki dört parça 2x2'nin sekiz köşesidir. Parçalara bak, onlar tam bir 2x2'deki gibi hareket eder ve 2x2 adımlarını izle; 3D her birini Pyramorphix'te oynatır. 3D'de yüzlerin ortasındaki parçaların üstünde onlarla birlikte dönen küçük, koyu bir ok var, böylece dönüşlerini izleyebilirsin; elindeki bulmacada bu dönüş görünmez, bu yüzden uçlara bak.`,
   'mirror2.intro.title': '2x2 ayna küp',
   'mirror2.intro.text': `2x2 ayna küp, parçaları renkleriyle değil büyüklükleriyle ayrılan bir 2x2'dir. Bir köşe, yanları komşularıyla aynı hizada durduğu yere aittir. Adımlarda "beyaz" ilk kurduğun katman, "sarı" onun karşısıdır. 2x2 adımlarını izle: 3D onları ayna küpte oynatır.`,
+  'mirrorbig.intro.title': '{size} ayna küp',
+  'mirrorbig.intro.text': `{size} ayna küp, parçaları renkleriyle değil büyüklükleriyle ayrılan bir {size} küptür. Bir parça, yanları komşularıyla aynı hizada durduğu yere aittir. Adımlarda "renk", parçanın ait olduğu yüz demektir: bir yüzün parçaları aynı kalınlıktadır. {size} adımlarını izle: 3D onları ayna küpte oynatır.`,
+  'dodeca2.intro.title': 'Dodekahedron 2x2',
+  'dodeca2.intro.text': `Dodekahedron 2x2, on iki yüzlü ve on iki renkli bir cismin içindeki bir 2x2’dir. Sekiz parçası 2x2’nin köşeleridir; her biri üç yüzün yarısını gösterir. Parçalara bak, onlar tam bir 2x2’deki gibi hareket eder; 2x2 adımlarını izle, 3D her birini Dodekahedron’da oynatır. Adımlarda "beyaz" ilk kurduğun katman, "sarı" onun karşısıdır.`,
 
   // Büyük küpler (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} ortaya kadar geniş dönüş.
   'big.method': 'İndirgeme: merkezler, kenarlar, sonra 3x3 gibi',

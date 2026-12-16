@@ -495,9 +495,12 @@ export function createLearn(host) {
   learn.prev = () => go(here() - 1);
 
   // The puzzle chosen has a lesson, or a note that it has none yet.
-  function begin() {
+  // from 'mine': opened from a solution, so the guided solve (where the lesson has one) takes the
+  // solver's own puzzle as it is.
+  function begin(from) {
     name = host.puzzle();
     lesson = LESSONS[name] || null;
+    if (from === 'mine' && lesson && canGuide(name)) mode = 'guide';
     $('learn').classList.toggle('none', !lesson);
     $('l-none').hidden = !!lesson;
     if (!lesson) {
@@ -512,7 +515,8 @@ export function createLearn(host) {
     }
     shown = null;
     if (guiding()) {
-      if (!g || g.name !== name) newGuided('mix');
+      if (from === 'mine') newGuided('mine');
+      else if (!g || g.name !== name) newGuided('mix');
       else { gAt = Math.min(gAt, g.pages.length - 1); render(); setUp(); }
       return;
     }
@@ -545,14 +549,14 @@ export function createLearn(host) {
   }, true);
 
   // ---------- open and close ----------
-  learn.open = () => {
+  learn.open = (from) => {
     if (learn.on) return;
     learn.on = true;
     document.documentElement.dataset.mode = 'learn';
     $('learn').hidden = false;
     $('learn-pick').setAttribute('aria-pressed', 'true');
     host.changed(true);
-    begin();
+    begin(from);
   };
   learn.close = () => {
     if (!learn.on) return;
@@ -567,6 +571,7 @@ export function createLearn(host) {
     host.changed(false);
   };
   learn.toggle = () => (learn.on ? learn.close() : learn.open());
+  learn.has = () => !!LESSONS[host.puzzle()];
   learn.puzzleChanged = () => { if (learn.on) begin(); };
   learn.relabel = () => { if (learn.on && lesson) { render(); renderAlg(); status(); } else if (learn.on) begin(); };
   // For the self-test and its pictures: done and moves count the algorithm's moves, prepDone and prep the setup's.

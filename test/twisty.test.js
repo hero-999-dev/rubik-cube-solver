@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import { Twisty, TWISTY, stepOf } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
-const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26 };
-const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24 };
+const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26,
+  minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44,
+  crystal: 50, teraminx: 542, square0: 10 };
+const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24,
+  minipyraminx: 12, masterpyraminx: 12, professorpyraminx: 12, ultimate: 12, dino4: 12, redi: 12, fadi: 12, domino: 8, cuboid334: 8, cuboid344: 8,
+  crystal: 60, teraminx: 60, square0: 8 };
+// Turns that leave the solved puzzle looking solved: a corner of the 4-colour Dino whose three edges
+// have one colour.
+// The biggest take seconds a solve and many more moves: fewer solves, a higher bound.
+const SLOW = { teraminx: 2, professorpyraminx: 3 }, LONG = { teraminx: 2300 };
+const UNSEEN = { dino4: ['UFR', 'UBL', 'DFL', 'DBR'] };
 // Pieces one face turn carries (Megaminx: centre, five edges, five corners).
 const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
 
@@ -18,7 +27,7 @@ for (const name of Object.keys(TWISTY)) {
       const move = p.parse(m);
       assert.ok(p.affected(move).length > 0, m);
       p.applyParsed(move);
-      assert.equal(p.isSolved(), false, m);
+      assert.equal(p.isSolved(), (UNSEEN[name] || []).includes(move.turn), m);
       const back = p.moveText(move.turn, stepOf(-move.step, p.built.turns[move.turn].order));
       assert.equal(p.apply(back).isSolved(), true, m);
       assert.notEqual(p.describe(m), m);
@@ -37,7 +46,7 @@ for (const name of Object.keys(TWISTY)) {
 
   test(name + ': scrambles are solved', () => {
     let longest = 0;
-    for (let i = 0; i < (TWISTY[name].big ? 6 : 15); i++) {
+    for (let i = 0; i < (SLOW[name] || (TWISTY[name].big ? 6 : 15)); i++) {
       const p = new Twisty(name);
       p.apply(p.scramble(30).join(' '));
       const r = solveAny({ twisty: name, state: p.state });
@@ -46,7 +55,7 @@ for (const name of Object.keys(TWISTY)) {
       assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
       longest = Math.max(longest, r.moves.length);
     }
-    assert.ok(longest > 0 && longest < (TWISTY[name].deep ? 1700 : TWISTY[name].big ? 700 : TWISTY[name].square2 ? 260 : TWISTY[name].square1 ? 90 : 40), String(longest));
+    assert.ok(longest > 0 && longest < (LONG[name] || 0) + (TWISTY[name].deep ? 1700 : TWISTY[name].big ? 700 : TWISTY[name].square2 ? 260 : TWISTY[name].square1 ? 90 : 40), String(longest));
   });
 }
 

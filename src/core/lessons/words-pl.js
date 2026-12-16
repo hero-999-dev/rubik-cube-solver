@@ -243,6 +243,10 @@ Kieruj się elementami, które ruszają się dokładnie jak na 3x3; widok 3D pok
   'pyramorphix.intro.text': `Pyramorphix to 2x2 wewnątrz czterokolorowej piramidy. Jego cztery wierzchołki i cztery elementy na środku ścian to osiem narożników 2x2. Kieruj się elementami, które ruszają się dokładnie jak na 2x2, i idź krokami 2x2; widok 3D pokazuje każdy z nich na Pyramorphiksie. W widoku 3D elementy na środku ścian mają małą ciemną strzałkę, która obraca się razem z nimi, więc widać ich obrót; na prawdziwej łamigłówce go nie widać, więc patrz na wierzchołki.`,
   'mirror2.intro.title': 'Mirror 2x2',
   'mirror2.intro.text': `Mirror 2x2 to kostka 2x2, której elementy różnią się wielkością, a nie kolorem. Narożnik pasuje tam, gdzie jego boki są równo z sąsiadami. W krokach "biały" to warstwa, którą układasz najpierw, a "żółty" przeciwna. Idź krokami 2x2: widok 3D pokazuje je na kostce lustrzanej.`,
+  'mirrorbig.intro.title': 'Mirror {size}',
+  'mirrorbig.intro.text': `Mirror {size} to kostka {size}, której elementy różnią się wielkością, a nie kolorem. Element pasuje tam, gdzie jego boki są równo z sąsiadami. W krokach "kolor" oznacza ścianę, do której element należy: elementy jednej ściany są tak samo grube. Idź krokami {size}: widok 3D pokazuje je na kostce lustrzanej.`,
+  'dodeca2.intro.title': 'Dwunastościan 2x2',
+  'dodeca2.intro.text': `Dwunastościan 2x2 to 2x2 wewnątrz bryły o dwunastu ścianach i dwunastu kolorach. Jego osiem elementów to narożniki 2x2; każdy pokazuje połowę trzech ścian. Kieruj się elementami, które ruszają się dokładnie jak na 2x2, i idź krokami 2x2; widok 3D pokazuje każdy z nich na dwunastościanie. W krokach "biały" to warstwa, którą układasz najpierw, a "żółty" przeciwna.`,
 
   // Duże kostki (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} szeroki obrót aż do środka.
   'big.method': 'Redukcja: środki, krawędzie, potem jak 3x3',

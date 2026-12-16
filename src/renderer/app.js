@@ -5,11 +5,12 @@ import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
 import { rotateFace, isValid, colorCounts } from '../core/validate.js';
 import { PATTERNS } from '../core/patterns.js';
 import { SHAPES } from '../core/shapes.js';
-import { TWISTY, Twisty } from '../core/twisty.js';
+import { TWISTY, Twisty, levelOf } from '../core/twisty.js';
 import { photoModel, canRead } from '../core/layout.js';
 import { undoMoves } from '../core/rewind.js';
 import { shortPayload } from '../core/short.js';
 import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
+import { readPictureCube, picturesFrom, demoPictures, stickersNow, findPictureFace, faceGrid, faceFits, facePicture } from '../core/picture.js';
 import { Vector3 } from 'three';
 import { CubeView, COLOR_HEX } from './view3d.js';
 import { NetView, hasNet, stickerAt, slotOf, slotFacelets } from './net.js';
@@ -29,13 +30,33 @@ const THEMES = ['dark', 'light', 'white'];
 const setTheme = (theme) => { document.documentElement.dataset.theme = THEMES.includes(theme) ? theme : 'dark'; };
 setTheme(localStorage.getItem('theme'));
 translatePage(document);
-const PUZZLES = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY)];
-const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3' };
+// The puzzles in the order of the list at the top left, those that are alike under one heading.
+const PUZZLE_GROUPS = [
+  ['NxN küpler', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
+  ['3x3 türleri', ['void', 'super', 'picture']],
+  ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5']],
+  ['Şekil modları', ['fisher', 'fisher4', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
+  ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344']],
+  ['Pyraminx ailesi', ['minipyraminx', 'pyraminx', 'masterpyraminx', 'professorpyraminx']],
+  ['Skewb ailesi', ['skewb', 'diamond', 'ultimate']],
+  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'fadi', 'fto']],
+  ['Megaminx ailesi', ['kilominx', 'megaminx', 'gigaminx', 'teraminx', 'crystal']],
+  ['Square-1 ailesi', ['square0', 'square1', 'square2']],
+];
+// A puzzle no heading names yet goes under the last one, so that none is ever missing from the list.
+{
+  const named = new Set(PUZZLE_GROUPS.flatMap(([, list]) => list));
+  PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
+}
+const PUZZLES = PUZZLE_GROUPS.flatMap(([, list]) => list);
+const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp' };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
-const KIND = { mirror: 'mirror', void: 'void', super: 'super' };
+// A picture cube is a super cube that shows pictures (cube.pictures) in place of colours and arrows.
+const KIND = { mirror: 'mirror', void: 'void', super: 'super', picture: 'super' };
 // Puzzles whose centre pieces show which way they are turned.
-const twisted = () => (cube.n === 3 && cube.kind === 'super') || !!SHAPES[cube.kind];
+// A bigger mirror cube is not one of them: its centres of one face look alike and may change places.
+const twisted = () => (cube.n === 3 && cube.kind === 'super') || (!!SHAPES[cube.kind] && !(SHAPES[cube.kind].metal && cube.n > 3));
 const COLOR_NAME = { W: 'Beyaz', Y: 'Sarı', R: 'Kırmızı', O: 'Turuncu', G: 'Yeşil', B: 'Mavi' };
 // The palette also has the colours of puzzles with more than six (Megaminx, Diamond, Barrel…).
 const PAINT_NAME = { ...COLOR_NAME, P: 'Mor', K: 'Pembe', C: 'Turkuaz', L: 'Açık yeşil', E: 'Gri', N: 'Krem' };
@@ -65,6 +86,8 @@ const NET_NOTE = {
   mirror: 'İki parçaya sırayla tıkla: yer değiştirirler. Aynı parçaya iki kez tıkla: yerinde döner. Açık renk = yüksek parça.',
   void: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
   super: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+  picture: 'Küpün altı yüzü düz serilmiş hali; her karede o an orada duran resim parçası görünür.',
+  pasted: 'Fotoğraflardan kesilen yüzler, verildikleri sırayla: ön, üst, sağ, alt, sol, arka. Altı yüz okununca küp gerçek dizilimiyle kurulur.',
   twisty: 'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.',
   shape: 'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.',
   metal: 'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.',
@@ -73,7 +96,7 @@ const NET_NOTE = {
 const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
-const noteOf = (c) => (c.twisty ? (c.def.square1 ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? 'picture' : c.twisty ? (c.def.square1 || c.def.layers ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
 // A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
 // a plain cube which colours do not add up when that is the reason.
 let reachMemo = { key: null, text: '' };
@@ -102,7 +125,7 @@ function drawNet() {
   }
   $('net').hidden = mode === '3d';
   if (mode === '3d') return;
-  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
+  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
   const warn = reachNote();
   if (warn) $('net-note').textContent += ' ⚠ ' + warn;
   net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
@@ -126,7 +149,7 @@ const nudgePalette = () => {
 let noteBack = null;
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
 // puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
-const piecePaint = () => cube.twisty || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && paintable(cube));
+const piecePaint = () => cube.twisty || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
   if (!sticker || sticker.color === paint) return;
@@ -183,8 +206,15 @@ net.onPick = (i) => {
 
 // ---------- cube ----------
 
+// The pictures a picture cube shows: those of the cube read last from photos, and until one is read
+// six pictures drawn by the app.
+let pictureSet = null;
 // A puzzle of the kind named, solved.
-const freshPuzzle = (name) => (TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10)));
+const freshPuzzle = (name) => {
+  const made = TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  if (name === 'picture') made.pictures = pictureSet ||= demoPictures();
+  return made;
+};
 
 // made: a cube kept by undo, put back as it is (and not kept again).
 function setPuzzle(name, made) {
@@ -195,13 +225,13 @@ function setPuzzle(name, made) {
   picked = null;
   view.setCube(cube);
   closeSolution();
-  for (const b of $('puzzles').children) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
+  for (const b of $('puzzles').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
   namePick();
-  wideTurns = false;
+  wideTurns = 0;
   buildTurnButtons();
   // The short search's tables are made now, so the first «Çöz» does not wait for them.
   if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
-  $('palette').style.visibility = cube.kind === 'nxn' || paintable(cube) ? 'visible' : 'hidden';
+  $('palette').style.visibility = !cube.pictures && (cube.kind === 'nxn' || paintable(cube)) ? 'visible' : 'hidden';
   showPalette();
   buildMethods();
   const half = Math.floor(cube.n / 2);
@@ -321,8 +351,8 @@ function doReset() {
 
 // One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
 // and the columns share the width and the height of the row between them.
-const hasWideTurns = () => !!cube.twisty && Object.values(cube.def.turns).some((def) => def.wide);
-let wideTurns = false; // whether the keys of such a puzzle make its wide turns
+const deepest = () => (cube.twisty ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
+let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
 function buildTurnButtons() {
   $('turns').classList.remove('many', 'long');
   $('turns').style.gridTemplateColumns = '';
@@ -341,18 +371,20 @@ function buildTurnButtons() {
     return;
   }
   if (cube.twisty) {
-    // A puzzle with wide turns (Gigaminx) shows one kind at a time; the «w» key at the end changes it.
-    const many = hasWideTurns(), wide = many && wideTurns;
+    // A puzzle with wide turns (Gigaminx) shows one depth at a time; the «w» key at the end goes
+    // one deeper each time (Teraminx: U, Uw, 3Uw) and back to the outside after the deepest.
+    const most = deepest(), many = most > 0, wide = many ? Math.min(wideTurns, most) : 0;
+    const shown = Object.entries(cube.def.turns).filter(([, def]) => levelOf(def) === wide);
     $('turns').classList.toggle('many', many);
-    $('turns').classList.toggle('long', wide);
-    $('turns').replaceChildren(...Object.entries(cube.def.turns).filter(([, def]) => !many || !!def.wide === wide).map(([key, def]) => column(
+    $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
+    $('turns').replaceChildren(...shown.map(([key, def]) => column(
       [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
         .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
     if (many) {
-      const key = button('w', () => { wideTurns = !wideTurns; buildTurnButtons(); });
+      const key = button((wide > 1 ? /^\d*/.exec(shown[0][0])[0] : '') + 'w', () => { wideTurns = wide < most ? wide + 1 : 0; buildTurnButtons(); });
       key.title = t('Dış yüzden seçilen katmana kadar hepsi birlikte döner');
-      key.setAttribute('aria-pressed', String(wide));
-      key.classList.toggle('on', wide);
+      key.setAttribute('aria-pressed', String(wide > 0));
+      key.classList.toggle('on', wide > 0);
       $('turns').append(column([key]));
       $('turns').style.gridTemplateColumns = `repeat(${$('turns').children.length - 1}, minmax(var(--turn-min, 0px), 1fr)) 34px`;
     }
@@ -383,10 +415,13 @@ function describe(move) {
 
 // The ways of solving that fit the cube on screen. keep: the way chosen stays the chosen one.
 function buildMethods(keep) {
-  const options = [['short', cube.n > 3 ? 'Parça parça çöz' : 'En kısa yol']];
-  if (cube.n === 3)
-    options.push(['layers', 'Katman katman (başlangıç yöntemi)'], ['cross', 'Yalnızca alt artı'],
-      ['first', 'Yalnızca alt katman'], ['f2l', 'Yalnızca ilk iki katman']);
+  // On a 3x3 the way a person learns comes first, so it is the one chosen: the shortest way is a
+  // computer's answer that nobody can do again by heart.
+  const short = ['short', cube.n > 3 ? 'Parça parça çöz' : 'En kısa yol'];
+  const options = cube.n === 3
+    ? [['layers', 'Katman katman (başlangıç yöntemi)'], short, ['cross', 'Yalnızca alt artı'],
+      ['first', 'Yalnızca alt katman'], ['f2l', 'Yalnızca ilk iki katman']]
+    : [short];
   const patterns = Object.entries(PATTERNS)
     .filter(([key, p]) => p.sizes(cube.n) && (cube.kind === 'nxn' || (cube.kind === 'void' && key === 'checker')));
   const chosen = $('method').value;
@@ -444,6 +479,8 @@ async function solve(choice) {
   $('method').value = picked;
   const pattern = picked.startsWith('pattern:') ? picked.slice(8) : '';
   const method = pattern ? 'short' : picked;
+  // A cube that only shows faces cut from photos is not one that was read: there is nothing to solve yet.
+  if (cube.pasted) { note(t('Küpte şimdilik fotoğraflardan kesilen yüzler duruyor ({n}/6); çözüm bulunamaz. Altı yüz de eklenip okununca küp gerçek dizilimiyle kurulur ve çözülebilir.', { n: cube.pasted })); return false; }
   if (cube.isSolved() && !pattern) { note(t('Küp zaten çözülmüş.')); return false; }
   // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
   if (!pattern && reachable(cube) === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
@@ -496,10 +533,28 @@ async function solve(choice) {
   renderSolution();
   const stages = solution.stages.length > 1
     ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
-  note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages
+  // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
+  const teachable = !pattern && learn.has();
+  const said = note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages
     + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
     + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
-    + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() }));
+    + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })
+    + (teachable ? '\n\n' + t('Çözmeyi öğrenmek ister misin? Eğitim bu bulmacayı adım adım anlatır.') : ''));
+  if (teachable) {
+    const teach = document.createElement('button');
+    teach.type = 'button';
+    teach.className = 'teach';
+    teach.textContent = t('Eğitimi aç');
+    // Where the lesson can solve a cube step by step, it takes the solver's own cube as it is.
+    teach.addEventListener('click', async () => {
+      if (learn.on) return;
+      playing = false; await queue; await view.dragDone;
+      timer.close();
+      learn.open('mine');
+    });
+    said.appendChild(teach);
+    $('messages').scrollTop = $('messages').scrollHeight; // the button came after the message was scrolled to
+  }
   return true;
 }
 
@@ -636,6 +691,10 @@ async function shrink(file) {
 function turnPhoto(p, quarters) {
   p.source = p.source || p.blob;
   p.turned = (((p.turned || 0) + quarters) % 4 + 4) % 4;
+  // Corners set by hand turn with the photo: a quarter to the right takes the bottom left one to the top left.
+  for (let n = ((quarters % 4) + 4) % 4; p.corners && n > 0; n--) p.corners = [p.corners[3], p.corners[0], p.corners[1], p.corners[2]].map(([u, v]) => [1 - v, u]);
+  p.grid = null;
+  p.sought = false;
   const want = p.turned;
   p.ready = (p.ready || Promise.resolve()).then(async () => {
     if (p.turned !== want) return; // a later turn will draw it
@@ -655,7 +714,8 @@ function turnPhoto(p, quarters) {
     p.url = URL.createObjectURL(blob);
     if (pending.includes(p)) renderTray();
     if (preview && preview.list[preview.at] === p) drawPreview();
-    URL.revokeObjectURL(old);
+    if (p.shown) p.shown = false; // the picture that stands in a message stays
+    else URL.revokeObjectURL(old);
   }).catch(() => {});
   return p.ready;
 }
@@ -691,12 +751,249 @@ $('preview').addEventListener('keydown', (e) => {
 });
 $('preview').addEventListener('close', () => { preview = null; $('preview-img').removeAttribute('src'); });
 
+// ---------- a face's corners set by hand (picture cube) ----------
+// Where the face is not found in a photo (a cube held in the hand, seen from a corner), its four
+// corners are set by hand: the photo large, four knobs to drag, the grid drawn between them. A
+// photo keeps its corners as shares of its width and height (top left, top right, bottom right,
+// bottom left), so they stay with it when it is turned.
+let marking = null; // { list, at, done, w, h, corners (in the photo's points), k (photo points for one of the screen), under, over, knobs, drag }
+let lostFaces = []; // the photos of the last reading in which no face was found
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const KNOBS = ['Sol üst köşe', 'Sağ üst köşe', 'Sağ alt köşe', 'Sol alt köşe'];
+// Room round the photo in the corner window, as a share of its longer side: a corner the frame cut off is set there.
+const MARK_PAD = 0.15;
+
+// The photos of the list shown one after the other; done(all) when the window closes: all is true
+// when the last photo was gone through, false when the user gave up.
+function openMark(list, done) {
+  marking = { list: list.slice(), at: 0, done: done || null, knobs: null, drag: -1 };
+  if (!$('mark').open) $('mark').showModal();
+  return showMark();
+}
+
+function closeMark(all) {
+  const m = marking;
+  marking = null;
+  if ($('mark').open) $('mark').close();
+  $('mark-svg').replaceChildren();
+  renderTray();
+  if (m && m.done) m.done(all);
+}
+
+async function showMark() {
+  const m = marking, p = m.list[m.at];
+  m.knobs = null;
+  $('mark-ok').disabled = $('mark-more').disabled = true;
+  await p.ready;
+  const image = await pixels(p.blob);
+  if (marking !== m || m.list[m.at] !== p) return;
+  const w = image.width, h = image.height;
+  let corners = p.corners && p.corners.map(([u, v]) => [u * w, v * h]);
+  if (!corners) {
+    // A photo not read yet is looked at once: a grid that is found is where the knobs start.
+    if (!p.grid && !p.sought) {
+      p.sought = true;
+      const face = findPictureFace(image);
+      if (face && !face.whole) p.grid = face;
+    }
+    const s = Math.min(w, h) * 0.6, x = (w - s) / 2, y = (h - s) / 2;
+    corners = p.grid && !p.grid.whole ? p.grid.corners.map(([cx, cy]) => [cx, cy]) : [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+  }
+  const pad = Math.round(Math.max(w, h) * MARK_PAD);
+  Object.assign(m, { w, h, pad, corners });
+  $('mark-title').textContent = t('Fotoğraf {n}: yüzün dört köşesi', { n: pending.indexOf(p) + 1 || m.at + 1 }) + (m.list.length > 1 ? ` (${m.at + 1}/${m.list.length})` : '');
+  $('mark-clear').hidden = !p.corners;
+  const svg = $('mark-svg');
+  const el = (name, attrs) => {
+    const e = document.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attrs)) e.setAttribute(key, value);
+    return e;
+  };
+  const inside = ([x, y]) => [Math.max(-pad, Math.min(w + pad, x)), Math.max(-pad, Math.min(h + pad, y))];
+  svg.setAttribute('viewBox', `${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`);
+  const rim = el('rect', { class: 'rim', x: -pad, y: -pad, width: w + 2 * pad, height: h + 2 * pad });
+  const picture = el('image', { width: w, height: h, preserveAspectRatio: 'none' });
+  if (p.url) picture.setAttribute('href', p.url);
+  const under = el('path', { class: 'under' }), over = el('path', { class: 'over' });
+  const knobs = KNOBS.map((name, i) => {
+    const knob = el('circle', { class: 'knob', tabindex: 0, role: 'button', 'aria-label': t(name) });
+    knob.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      knob.focus();
+      knob.setPointerCapture(e.pointerId);
+      m.drag = i;
+    });
+    knob.addEventListener('pointermove', (e) => {
+      if (m.drag !== i) return;
+      const box = svg.getBoundingClientRect();
+      m.corners[i] = inside([(e.clientX - box.left) * (w + 2 * pad) / box.width - pad, (e.clientY - box.top) * (h + 2 * pad) / box.height - pad]);
+      drawMark();
+    });
+    const drop = () => { if (m.drag === i) m.drag = -1; };
+    knob.addEventListener('pointerup', drop);
+    knob.addEventListener('pointercancel', drop);
+    knob.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const by = (e.shiftKey ? 10 : 1) * m.k;
+      m.corners[i] = inside([m.corners[i][0] + step[0] * by, m.corners[i][1] + step[1] * by]);
+      drawMark();
+    });
+    return knob;
+  });
+  svg.replaceChildren(rim, picture, under, over, ...knobs);
+  Object.assign(m, { under, over, knobs });
+  fitMark();
+}
+
+// The photo as large as the window has room for; the knobs and the lines keep their size on the screen.
+function fitMark() {
+  const m = marking;
+  if (!m || !m.knobs) return;
+  const wide = m.w + 2 * m.pad, high = m.h + 2 * m.pad;
+  const stage = $('mark-stage'), k = Math.min(stage.clientWidth / wide, stage.clientHeight / high) || 1;
+  const svg = $('mark-svg');
+  svg.style.width = Math.floor(wide * k) + 'px';
+  svg.style.height = Math.floor(high * k) + 'px';
+  m.k = 1 / k;
+  drawMark();
+}
+window.addEventListener('resize', fitMark);
+
+function drawMark() {
+  const m = marking;
+  if (!m || !m.knobs) return;
+  const fits = faceFits(m.corners, Math.min(m.w, m.h) * 0.04);
+  const at = ([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1);
+  const d = 'M' + m.corners.map(at).join('L') + 'Z' + (fits ? faceGrid(m.corners).map(([a, b]) => 'M' + at(a) + 'L' + at(b)).join('') : '');
+  m.under.setAttribute('d', d);
+  m.over.setAttribute('d', d);
+  m.knobs.forEach((knob, i) => {
+    knob.setAttribute('cx', m.corners[i][0].toFixed(1));
+    knob.setAttribute('cy', m.corners[i][1].toFixed(1));
+    knob.setAttribute('r', (11 * m.k).toFixed(1));
+  });
+  $('mark-warn').hidden = fits;
+  $('mark-ok').disabled = $('mark-more').disabled = !fits;
+}
+
+// The corners as they stand go to the photo.
+function keepMark() {
+  const m = marking, p = m.list[m.at];
+  p.corners = m.corners.map(([x, y]) => [x / m.w, y / m.h]);
+}
+function nextMark() {
+  const m = marking;
+  if (m.at + 1 < m.list.length) { m.at++; pasteFaces().catch(() => {}); showMark(); } else closeMark(true);
+}
+$('mark-ok').addEventListener('click', () => {
+  if (!marking || !marking.knobs) return;
+  keepMark();
+  nextMark();
+});
+$('mark-clear').addEventListener('click', () => {
+  if (!marking || !marking.knobs) return;
+  marking.list[marking.at].corners = null;
+  nextMark();
+});
+$('mark-cancel').addEventListener('click', () => closeMark(false));
+// A photo that shows more than one face: it goes into the tray once more, for the corners of the next face.
+$('mark-more').addEventListener('click', () => {
+  const m = marking;
+  if (!m || !m.knobs) return;
+  const p = m.list[m.at];
+  keepMark();
+  const copy = { blob: p.blob, url: URL.createObjectURL(p.blob), face: '', solved: p.solved, source: p.source, turned: p.turned, sought: true };
+  const at = pending.indexOf(p);
+  pending.splice(at < 0 ? pending.length : at + 1, 0, copy);
+  m.list.splice(m.at + 1, 0, copy);
+  renderTray();
+  nextMark();
+});
+// Closed with Esc. The event comes with the next frame: by then the window may be open again for
+// another photo, and that one is left alone.
+$('mark').addEventListener('close', () => { if (marking && !$('mark').open) closeMark(false); });
+
+// ---------- faces on the cube before it is read (picture cube) ----------
+// A face of the mixed cube whose place in its photo is known (its corners set by hand, or found in a
+// reading) is cut out and shown on the cube at once, like a sticker put on: the photos' faces in the
+// order front, top, right, bottom, left, back, a face not there yet grey. Such a cube only shows what
+// the photos show (cube.pasted: how many faces); how the cube really stands is known when all six
+// are read.
+const PASTE_ORDER = ['F', 'U', 'R', 'D', 'L', 'B'];
+let pastedKey = ''; // the faces the cube was last given, so the same ones are not put on twice
+let pasteRun = 0;
+async function pasteFaces() {
+  if (puzzle !== 'picture') { pastedKey = ''; return; }
+  const run = ++pasteRun;
+  const mixedOnes = pending.filter((p) => !p.solved).slice(0, 6);
+  await Promise.all(mixedOnes.map((p) => p.ready));
+  // While the photos are read the cube stays as it is: they come back to the tray, or a cube is built.
+  const late = () => run !== pasteRun || busy || puzzle !== 'picture';
+  if (late()) return;
+  const keyOf = (p) => (!p.corners && !p.grid ? '' : p.url + ':' + (p.corners ? p.corners.flat().map((v) => v.toFixed(4)) : p.grid.corners.flat().map(Math.round)).join());
+  const key = mixedOnes.map((p, n) => (keyOf(p) ? n + '=' + keyOf(p) : '')).filter(Boolean).join('|');
+  if (key === pastedKey) return;
+  if (!key) {
+    pastedKey = '';
+    if (cube.pasted) setPuzzle('picture', freshPuzzle('picture'));
+    return;
+  }
+  const pictures = new Array(6).fill(null);
+  let count = 0;
+  for (const [n, p] of mixedOnes.entries()) {
+    const own = keyOf(p);
+    if (!own) continue;
+    if (!p.pasted || p.pasted.key !== own) {
+      const image = await pixels(p.blob);
+      if (late()) return;
+      p.pasted = { key: own, picture: facePicture(image, p.corners ? p.corners.map(([u, v]) => [u * image.width, v * image.height]) : p.grid) };
+    }
+    pictures[FACES.indexOf(PASTE_ORDER[n])] = p.pasted.picture;
+    count++;
+  }
+  const made = new Cube(3, 'super');
+  made.pictures = pictures.map((picture) => picture || facePicture());
+  made.pasted = count;
+  if (!cube.pasted) remember(); // the cube that stood there comes back with undo
+  pastedKey = key;
+  setPuzzle('picture', made);
+}
+
+// With the corners of the sixth face of the mixed cube set by hand, the photos are read as if sent.
+function readWhenAll() {
+  if (busy || puzzle !== 'picture') return;
+  const mixedOnes = pending.filter((p) => !p.solved);
+  if (mixedOnes.length === 6 && pending.length <= 12 && mixedOnes.every((p) => p.corners)) send();
+}
+
+// A picture cube's photos read. When they are not, they wait in the tray again, and the photos in
+// which no face was found are shown one by one for setting its corners by hand; with the last one
+// set, and the tray as it was, the photos are read once more.
+async function readPictures(sent) {
+  if (await pictureFromPhotos(sent)) return;
+  for (const p of sent) p.shown = true; // its picture stands in a message
+  pending.unshift(...sent.filter((p) => !pending.includes(p)));
+  renderTray();
+  const lost = lostFaces;
+  if (!lost.length) return;
+  openMark(lost, (all) => {
+    if (!all || busy || lost.some((p) => !p.corners)) return;
+    if (pending.length !== sent.length || sent.some((p) => !pending.includes(p))) return;
+    pending.splice(0, pending.length);
+    renderTray();
+    readPictures(sent);
+  });
+}
+
 async function addFiles(files) {
   for (const file of files) {
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(file.name)) continue;
     try {
       const blob = await shrink(file);
-      pending.push({ blob, url: URL.createObjectURL(blob), face: '' });
+      // A picture cube: the first six photos are the mixed cube's faces, any after them its solved pictures.
+      pending.push({ blob, url: URL.createObjectURL(blob), face: '', solved: puzzle === 'picture' && pending.filter((p) => !p.solved).length >= 6 });
     } catch {
       note(t('“{name}” açılamadı. JPG ya da PNG olarak gönder (HEIC desteklenmiyor).', { name: file.name }));
     }
@@ -708,8 +1005,9 @@ function renderTray() {
   const tray = $('tray');
   tray.hidden = pending.length === 0;
   $('off-build').disabled = pending.length === 0;
-  const other = readsOwn();
+  const other = readsOwn(), pictured = puzzle === 'picture';
   $('off-note').textContent = !pending.length ? ''
+    : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other })
       : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length });
   tray.replaceChildren(...pending.map((p, i) => {
@@ -756,13 +1054,32 @@ function renderTray() {
       p.face = face.value;
       renderTray();
     });
-    item.append(img, x, look, turnIt, ...(other ? [] : [face]));
+    // A picture cube: whether the photo shows a face of the mixed cube or a picture as it looks solved.
+    const what = document.createElement('select');
+    what.title = t('Bu fotoğraf neyi gösteriyor?');
+    what.setAttribute('aria-label', t('Fotoğraf {n} neyi gösteriyor', { n: i + 1 }));
+    what.append(new Option(t('Karışık küp'), ''), new Option(t('Çözülmüş resim'), '1'));
+    what.value = p.solved ? '1' : '';
+    what.addEventListener('change', () => { p.solved = what.value === '1'; renderTray(); });
+    // A picture cube: the corners of the face set by hand, where the photo does not show it face on.
+    const markIt = document.createElement('button');
+    markIt.type = 'button';
+    markIt.className = p.corners ? 'mark on' : 'mark';
+    markIt.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 5l13 2-2 12-12-3z"/><circle cx="6" cy="5" r="2" fill="currentColor"/><circle cx="19" cy="7" r="2" fill="currentColor"/><circle cx="17" cy="19" r="2" fill="currentColor"/><circle cx="5" cy="16" r="2" fill="currentColor"/></svg>';
+    markIt.title = t(p.corners ? 'Köşeler işaretli: değiştir' : 'Yüzün köşelerini işaretle');
+    markIt.setAttribute('aria-label', t('Fotoğraf {n}: yüzün köşelerini işaretle', { n: i + 1 }));
+    markIt.addEventListener('click', () => {
+      const had = !!p.corners;
+      openMark([p], (all) => { if (all && !had && p.corners) readWhenAll(); });
+    });
+    item.append(img, x, look, turnIt, ...(pictured ? [markIt, what] : other ? [] : [face]));
     return item;
   }));
+  pasteFaces().catch(() => {});
 }
 
 function appState() {
-  const state = { puzzle, solved: cube.isSolved(), faces: null, note: lastNote, language: LANGS[getLang()] };
+  const state = { puzzle, solved: cube.isSolved() && !cube.pasted, faces: null, note: lastNote, language: LANGS[getLang()] };
   state.ways = [...$('method').options].map((o) => o.value);
   if (cube.twisty) state.turns = cube.moves();
   if (cube.kind === 'nxn' && cube.n <= 5) {
@@ -1154,7 +1471,7 @@ async function guessPuzzle(photos) {
   const n = photos.length;
   const cubes = n === 6 ? ['2x2', '3x3', '4x4', '5x5', 'void', 'super'] : [];
   if (n === 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(cube.n + 'x' + cube.n);
-  const kinds = [...PUZZLES.filter((k) => TWISTY[k] && canRead(k) && photoModel(k).planes.length === n), ...cubes];
+  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && photoModel(k).planes.length === n), ...cubes];
   const isCube = (k) => !TWISTY[k];
   if (!kinds.length || (kinds.length === 1 && kinds[0] === puzzle)) return null;
   busy = true;
@@ -1188,6 +1505,70 @@ async function guessPuzzle(photos) {
     return best.kind !== puzzle && best.fit > here + 0.05 ? best.kind : null;
   } catch {
     return null;
+  } finally {
+    wait.remove();
+    busy = false;
+    $('send').disabled = false;
+  }
+}
+
+// A picture cube (a 3x3 with a picture on each face) read from six photos of it mixed, and from
+// photos of its pictures as they look solved when there are any (core/picture.js). The tiles are
+// matched with the solved pictures and with each other along their edges, both together. True when
+// the cube was built.
+async function pictureFromPhotos(photos) {
+  busy = true;
+  lostFaces = [];
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  // Time for the label to be drawn. A window that is not seen draws nothing, and its timers are held
+  // back for up to a minute each: there the reading goes straight on.
+  const drawn = () => (document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 30)));
+  try {
+    const mixedOnes = photos.filter((p) => !p.solved), shown = photos.filter((p) => p.solved);
+    const images = [];
+    for (const [i, p] of [...mixedOnes, ...shown].entries()) {
+      label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      images.push(await pixels(p.blob));
+    }
+    label.textContent = t('Resim parçaları eşleştiriliyor');
+    await drawn();
+    const shots = images.slice(0, 6), refs = images.slice(6);
+    const marks = (list, from) => list.map((p, n) => (p.corners ? p.corners.map(([u, v]) => [u * images[from + n].width, v * images[from + n].height]) : p.grid || null));
+    const r = readPictureCube(shots, refs, { shots: marks(mixedOnes, 0), refs: marks(shown, 6) });
+    // A face that was found stays with its photo: it is not looked for again when the photos are read once more.
+    for (const [list, faces] of [[mixedOnes, r.found], [shown, r.refFound]])
+      (faces || []).forEach((face, n) => { list[n].sought = true; if (face && !face.marked) list[n].grid = face; });
+    if (!r.ok) {
+      if (r.error === 'face' || r.error === 'ref') {
+        lostFaces = [...r.photos.map((n) => mixedOnes[n]), ...r.refs.map((n) => shown[n])];
+        note(t('Şu fotoğraflarda yüz bulunamadı: {list}. Açılan pencerede her birinde yüzün dört köşesini işaretle ya da fotoğrafı tam karşıdan yeniden çek.', { list: lostFaces.map((p) => photos.indexOf(p) + 1).sort((x, y) => x - y).join(', ') }));
+      } else note(t('Resim parçaları gerçek bir küpe uymuyor; birkaç kare yanlış eşleşmiş olabilir.') + ' ' + t(refs.length < 6 ? 'Çözülmüş resimlerin hepsini eklemek okumayı kesinleştirir.' : 'Fotoğrafları tam karşıdan, parlama olmadan yeniden çek.'));
+      return false;
+    }
+    pictureSet = picturesFrom(shots, refs, r);
+    setPuzzle('picture');
+    cube.cubies.forEach((c, i) => { c.m = r.ms[i].slice(); });
+    view.sync();
+    view.resetCamera();
+    const lines = [t('Resimli küp fotoğraflardan kuruldu ✔')];
+    const byHand = photos.filter((p) => p.corners).length;
+    if (byHand) lines.push(t('{n} fotoğrafta yüzün köşeleri elle işaretlendi.', { n: byHand }));
+    const given = r.given.filter((g) => g >= 0).length;
+    if (!given) lines.push(t('Çözülmüş resimler olmadan, parçaların kenarları eşleştirilerek okundu; sonuç kesin değil ⚠.') + ' ' + t('Çözülmüş resimlerin hepsini eklemek okumayı kesinleştirir.'));
+    else if (given < 6) lines.push(t('{n} yüz çözülmüş resimle, kalanı parçaların kenarları eşleştirilerek okundu.', { n: given }));
+    if (r.changed) lines.push(t('{n} parça, gerçek bir küp oluşsun diye en iyi eşleşmeden farklı yerleştirildi ⚠.', { n: r.changed }));
+    if (r.same.some((s) => s > 1)) lines.push(t('Ortası döndürülünce aynı görünen yüzlerde ortanın yönü serbest bırakıldı.'));
+    lines.push(t('İlk fotoğraf ön yüz olarak alındı.') + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
+    note(lines.join('\n'));
+    return true;
+  } catch (err) {
+    note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return false;
   } finally {
     wait.remove();
     busy = false;
@@ -1346,6 +1727,24 @@ async function send() {
   if (!text && !pending.length) return;
   const sent = pending.slice();
   let photos = sent;
+  // A picture cube is read from six photos of the mixed cube, with or without its solved pictures.
+  if (puzzle === 'picture' && sent.length) {
+    const mixedOnes = sent.filter((p) => !p.solved).length, shown = sent.length - mixedOnes;
+    if (mixedOnes !== 6 || shown > 6) {
+      note((mixedOnes !== 6
+        ? t('Resimli küpü kurmak için karışık küpün altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf «Karışık küp» olarak işaretli.', { n: mixedOnes })
+        : t('En çok altı çözülmüş resim eklenebilir. Şu an {n} tane var.', { n: shown }))
+        + '\n' + t(mixedOnes > 6 || shown > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+      return;
+    }
+    pending.splice(0, sent.length);
+    renderTray();
+    $('input').value = '';
+    growInput();
+    addMessage('user', text, sent.map((p) => p.url));
+    await readPictures(sent);
+    return;
+  }
   // Photos taken again take the place of the ones marked as the same faces: the mirror cube's
   // among the six last measured, a plain cube's among the six last read.
   const set = cube.kind === 'mirror' ? mirrorSet : cube.kind === 'nxn' ? colorSet : null;
@@ -1465,7 +1864,8 @@ async function runAction(a) {
       if (lastPhotos.length !== 6) throw new Error(t('ayna küp için altı yüzün altı fotoğrafı tek mesajda gerekli'));
       await mirrorFromPhotos(lastPhotos);
       break;
-    case 'solve': await solve(a.pattern ? 'pattern:' + a.pattern : a.method || undefined); break;
+    // Without a method the AI's solve is the shortest way, as its guide says, whatever the list shows.
+    case 'solve': await solve(a.pattern ? 'pattern:' + a.pattern : a.method || 'short'); break;
     case 'scramble': await doScramble(); break;
     case 'reset': await doReset(); break;
     case 'moves': {
@@ -1525,13 +1925,25 @@ function growInput() {
 
 // ---------- wiring ----------
 
-for (const name of PUZZLES) {
-  const b = document.createElement('button');
-  b.textContent = maybe(PUZZLE_LABEL[name] || name);
-  b.dataset.puzzle = name;
-  b.setAttribute('role', 'tab');
-  b.addEventListener('click', () => setPuzzle(name));
-  $('puzzles').appendChild(b);
+for (const [title, list] of PUZZLE_GROUPS) {
+  const h = document.createElement('div');
+  h.className = 'group';
+  h.dataset.group = title;
+  h.setAttribute('role', 'presentation');
+  h.textContent = t(title);
+  // The heading stands beside its puzzles, which fill a row of their own and wrap in it.
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.setAttribute('role', 'presentation');
+  $('puzzles').append(h, row);
+  for (const name of list) {
+    const b = document.createElement('button');
+    b.textContent = maybe(PUZZLE_LABEL[name] || name);
+    b.dataset.puzzle = name;
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => setPuzzle(name));
+    row.appendChild(b);
+  }
 }
 
 // The puzzles are one box at the top left with the name of the one chosen (style.css), on the desktop
@@ -1556,10 +1968,16 @@ $('puzzles').addEventListener('click', (e) => {
 $('puzzles').addEventListener('keydown', (e) => {
   if (!$('bar').classList.contains('open')) return;
   if (e.key === 'Escape') { puzzleMenu(false); $('puzzle-pick').focus(); return; }
-  const items = [...$('puzzles').children], i = items.indexOf(document.activeElement);
-  const cols = getComputedStyle($('puzzles')).gridTemplateColumns.split(' ').length || 1;
-  const go = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
-  let to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : go != null && i >= 0 ? i + go : null;
+  const items = [...$('puzzles').querySelectorAll('button')], i = items.indexOf(document.activeElement);
+  let to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null;
+  if (i >= 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) to = i + (e.key === 'ArrowRight' ? 1 : -1);
+  if (i >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    // The row below or above, and in it the button nearest to this one: the headings leave rows of uneven length.
+    const down = e.key === 'ArrowDown', here = items[i].getBoundingClientRect();
+    const rest = items.map((b, n) => ({ n, box: b.getBoundingClientRect() })).filter(({ box }) => (down ? box.top > here.top + 1 : box.top < here.top - 1));
+    const row = rest.length ? (down ? Math.min : Math.max)(...rest.map((x) => x.box.top)) : 0;
+    to = rest.length ? rest.filter((x) => Math.abs(x.box.top - row) < 2).sort((a, b) => Math.abs(a.box.left - here.left) - Math.abs(b.box.left - here.left))[0].n : i;
+  }
   if (to == null) return;
   e.preventDefault();
   to = Math.max(0, Math.min(items.length - 1, to));
@@ -1866,7 +2284,7 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Bulmacanı fotoğraflarından kur ve çöz. 43 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanı fotoğraflarından kur ve çöz. 60 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   ['1 · «Fotoğraf ekle» ile her yüzden bir fotoğraf ekle: küpte altı, diğer bulmacalarda yüz sayısı kadar. Her yüzü tam karşıdan, bulmacadan farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir.',
     'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
     '2 · «Küpü kur»a bas.',
@@ -1875,7 +2293,7 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
     'Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
     'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ] : [
-  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 43 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 60 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   'Her yüz görünmeli: küpte her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz), diğer bulmacalarda her yüzden bir fotoğraf. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir. Bulmaca ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
   'Katmanları fareyle de çevirebilirsin: bulmacanın üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
   ['Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
@@ -1940,7 +2358,8 @@ function welcome() {
 function relabel() {
   translatePage(document);
   layerHelp();
-  for (const b of $('puzzles').children) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
+  for (const b of $('puzzles').querySelectorAll('button')) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
+  for (const h of $('puzzles').querySelectorAll('.group')) h.textContent = t(h.dataset.group);
   namePick();
   namePalette();
   buildTurnButtons();
@@ -1967,6 +2386,8 @@ let solverCamera = null;
 // Another puzzle on the stage (the timer's or a lesson's), or the solver's own again (null).
 function showOnStage(shown) {
   if (shown) {
+    // A lesson on a picture cube is the super cube's lesson, with the pictures on it.
+    if (cube.pictures && shown.kind === 'super' && shown.n === 3) shown.pictures ||= cube.pictures;
     if (!solverCamera || solverCamera.cube !== cube) solverCamera = { cube, at: view.camera.position.clone(), up: view.camera.up.clone(), target: view.controls.target.clone() };
     view.setCube(shown);
     return;
@@ -1997,7 +2418,7 @@ timer = createTimer({
 });
 // The lessons: the same stage, the lesson's puzzle on it; the timer and a lesson are never open together.
 learn = createLearn({
-  puzzle: () => puzzle,
+  puzzle: () => (puzzle === 'picture' ? 'super' : puzzle), // a picture cube is taught as the super cube it is
   cube: () => cube,
   puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
   view,
@@ -2040,7 +2461,7 @@ window.selftest = async (options = {}) => {
     await queue;
     report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
   }
-  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', 'picture', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
     setPuzzle(p);
     const mixed = randomMoves(25);
     if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
@@ -2053,6 +2474,55 @@ window.selftest = async (options = {}) => {
     report.solved[p] = { found, moves: count, solved: cube.isSolved() };
     // Enough to do it again by hand, and what the app said about it.
     if (!cube.isSolved()) Object.assign(report.solved[p], { mixed: mixed.join(' '), answer, note: lastNote });
+  }
+  // A picture cube mixed, each face drawn as a photo taken straight on would show it, and read back
+  // from those six photos and its six pictures as they are: the same tiles in the same places.
+  {
+    setPuzzle('picture');
+    for (const m of ['R', 'U', "F'", 'L2', 'D', "B'", 'R2', "U'", 'F', 'L']) turn(m, 0);
+    await queue;
+    const before = stickersNow(cube), pics = cube.pictures;
+    const whole = pics.map((pic) => {
+      const c = document.createElement('canvas');
+      c.width = pic.width;
+      c.height = pic.height;
+      c.getContext('2d').putImageData(new ImageData(pic.data, pic.width, pic.height), 0, 0);
+      return c;
+    });
+    const photos = [];
+    for (const f of ['F', 'U', 'R', 'D', 'L', 'B']) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 380;
+      const g = c.getContext('2d');
+      g.fillStyle = '#8a8f96';
+      g.fillRect(0, 0, 380, 380);
+      g.fillStyle = '#111';
+      g.fillRect(34, 34, 312, 312);
+      for (let j = 0; j < 9; j++) {
+        const s = before[FACES.indexOf(f) * 9 + j], w = pics[0].width / 3;
+        g.save();
+        g.translate(40 + (j % 3) * 102 + 48, 40 + Math.floor(j / 3) * 102 + 48);
+        g.rotate(s.turn * Math.PI / 2);
+        g.drawImage(whole[FACES.indexOf(s.face)], (s.cell % 3) * w, Math.floor(s.cell / 3) * w, w, w, -48, -48, 96, 96);
+        g.restore();
+      }
+      photos.push({ blob: await new Promise((resolve) => c.toBlob(resolve, 'image/png')), solved: false });
+    }
+    for (const c of whole) photos.push({ blob: await new Promise((resolve) => c.toBlob(resolve, 'image/png')), solved: true });
+    const built = await pictureFromPhotos(photos);
+    const after = built ? stickersNow(cube) : [];
+    const off = built ? before.filter((s, i) => s.cell !== 4 && (s.face !== after[i].face || s.cell !== after[i].cell || s.turn !== after[i].turn)).length : -1;
+    report.picture = { built, off, middles: built ? before.filter((s, i) => s.cell === 4 && s.face === after[i].face && s.turn === after[i].turn).length : 0, ownPictures: cube.pictures !== pics, note: lastNote };
+    if (built) {
+      await openMark([photos[0]]);
+      const open = $('mark').open, knobs = $('mark-svg').querySelectorAll('.knob').length;
+      $('mark-ok').click();
+      const set = photos[0].corners ? photos[0].corners.flat().map((v) => Math.round(v * 380)) : null;
+      const again = await pictureFromPhotos(photos);
+      const now = again ? stickersNow(cube) : [];
+      report.picture.marked = { open, knobs, set, closed: !$('mark').open, built: again, note: lastNote,
+        off: again ? before.filter((s, n) => s.face !== now[n].face || s.cell !== now[n].cell || s.turn !== now[n].turn).length : -1 };
+    }
   }
   report.ways = {};
   for (const way of ['layers', 'cross', 'first', 'f2l', 'pattern:checker', 'pattern:spots', 'pattern:incube', 'pattern:superflip']) {
@@ -2188,6 +2658,7 @@ window.selftest = async (options = {}) => {
   report.ok = Object.values(report.sizes).every((s) => s.cubies === s.groups && s.scrambled)
     && Object.values(report.solved).every((s) => s.found && s.solved)
     && Object.values(report.ways).every((w) => w.found && w.good)
+    && report.picture.built && report.picture.off === 0
     && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
   // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
   // the texts that were found without their words.
@@ -2232,6 +2703,8 @@ window.selftest = async (options = {}) => {
     { name: 'app-dino-mixed', puzzle: 'dino', moves: "UFR DBL'" },
     { name: 'app-tower-mixed', puzzle: 'tower', moves: 'U R2 D F2' },
     { name: 'app-super', puzzle: 'super', moves: "M E M' U M E' M' U'" },
+    { name: 'app-picture', puzzle: 'picture', moves: '' },
+    { name: 'app-picture-mixed', puzzle: 'picture', moves: "R U F' L2 D", view: 'both' },
     { name: 'app-fisher', puzzle: 'fisher', moves: '' },
     { name: 'app-axis', puzzle: 'axis', moves: '' },
     { name: 'app-morphix', puzzle: 'morphix', moves: '' },
@@ -2239,6 +2712,29 @@ window.selftest = async (options = {}) => {
     { name: 'app-barrel', puzzle: 'barrel', moves: '' },
     { name: 'app-pyramorphix', puzzle: 'pyramorphix', moves: '' },
     { name: 'app-mirror2', puzzle: 'mirror2', moves: '' },
+    // The puzzles of the last round, each with its net beside it.
+    { name: 'app-minipyraminx', puzzle: 'minipyraminx', moves: "u l'", view: 'both' },
+    { name: 'app-masterpyraminx', puzzle: 'masterpyraminx', moves: "U Lw' u", view: 'both' },
+    { name: 'app-professorpyraminx', puzzle: 'professorpyraminx', moves: "U Lw' 4Rw", view: 'both' },
+    { name: 'app-ultimate', puzzle: 'ultimate', moves: "UFR DFR'", view: 'both' },
+    { name: 'app-dino4', puzzle: 'dino4', moves: "UFR DBL'", view: 'both' },
+    { name: 'app-redi', puzzle: 'redi', moves: "UFR UBR'", view: 'both' },
+    { name: 'app-fadi', puzzle: 'fadi', moves: '', view: 'both' },
+    { name: 'app-fadi-mixed', puzzle: 'fadi', moves: "UFR UBRw' DFLw", view: 'both' },
+    { name: 'app-domino', puzzle: 'domino', moves: 'U R2 D F2', view: 'both' },
+    { name: 'app-cuboid334', puzzle: 'cuboid334', moves: 'Uw R2 D F2', view: 'both' },
+    { name: 'app-cuboid344', puzzle: 'cuboid344', moves: "R U2 L' Uw2", view: 'both' },
+    { name: 'app-crystal', puzzle: 'crystal', moves: "R U F'", view: 'both' },
+    { name: 'app-teraminx', puzzle: 'teraminx', moves: "R Uw F' 3DRw", view: 'both' },
+    { name: 'app-square0', puzzle: 'square0', moves: "/ U' /", view: 'both' },
+    { name: 'g3-learn-fadi-wings', puzzle: 'fadi', moves: '', learn: { step: 4, case: 0, made: 3 } },
+    { name: 'g3-learn-teraminx-centres-en', puzzle: 'teraminx', moves: '', learn: { step: 2, case: 1, made: 1 }, lang: 'en' },
+    { name: 'app-mirror4', puzzle: 'mirror4', moves: '' },
+    { name: 'app-mirror4-mixed', puzzle: 'mirror4', moves: "R 2U F' L2 2R D B'" },
+    { name: 'app-mirror5', puzzle: 'mirror5', moves: '' },
+    { name: 'app-mirror5-mixed', puzzle: 'mirror5', moves: "R 2U F' L2 2R D B'" },
+    { name: 'app-dodeca2', puzzle: 'dodeca2', moves: '' },
+    { name: 'app-dodeca2-mixed', puzzle: 'dodeca2', moves: "R U F' R2 U'" },
     { name: 'app-fisher-mixed', puzzle: 'fisher', moves: "R U F' L2 D B' M", solve: 'short', steps: 4 },
     { name: 'app-fisher4', puzzle: 'fisher4', moves: '' },
     { name: 'app-fisher4-mixed', puzzle: 'fisher4', moves: "R 2U F' L2 2R D B'" },
@@ -2911,7 +3407,7 @@ window.selftestShot = async (step) => {
   setPuzzle(step.puzzle);
   for (const m of parseMoves(step.moves || '')) turn(m, 0);
   await queue;
-  if (step.wide) { wideTurns = true; buildTurnButtons(); }
+  if (step.wide) { wideTurns = Number(step.wide); buildTurnButtons(); }
   if (step.solve) {
     await solve(step.solve);
     for (let i = 0; i < (step.steps || 0); i++) stepForward(0);

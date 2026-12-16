@@ -266,7 +266,7 @@ export function stepsOf(out) {
   return steps;
 }
 
-export const GUIDED = ['2x2', '3x3', 'mirror', 'void', 'super', 'barrel', 'fisher', 'axis', 'morphix', 'octa', 'pyramorphix', 'mirror2'];
+export const GUIDED = ['2x2', '3x3', 'mirror', 'void', 'super', 'barrel', 'fisher', 'axis', 'morphix', 'octa', 'pyramorphix', 'mirror2', 'dodeca2'];
 
 export function guide(name, puzzle) {
   const two = puzzle.n === 2;

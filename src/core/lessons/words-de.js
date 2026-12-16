@@ -243,6 +243,10 @@ Richte dich nach den Steinen, die sich genau wie bei einem 3x3 bewegen; die 3D-A
   'pyramorphix.intro.text': `Der Pyramorphix ist ein 2x2 in einer vierfarbigen Pyramide. Seine vier Spitzen und die vier Steine in der Mitte der Flächen sind die acht Ecken des 2x2. Richte dich nach den Steinen, die sich genau wie bei einem 2x2 bewegen, und folge den 2x2-Schritten; die 3D-Ansicht zeigt jeden am Pyramorphix. In der 3D-Ansicht tragen die Steine in der Mitte der Flächen einen kleinen dunklen Pfeil, der sich mit ihnen dreht, so siehst du ihre Ausrichtung; am echten Puzzle sieht man sie nicht, achte also auf die Spitzen.`,
   'mirror2.intro.title': 'Der Mirror Cube 2x2',
   'mirror2.intro.text': `Der Mirror Cube 2x2 ist ein 2x2, dessen Steine sich in der Größe unterscheiden, nicht in der Farbe. Eine Ecke gehört dorthin, wo ihre Seiten bündig mit den Nachbarn liegen. In den Schritten ist "Weiß" die Ebene, die du zuerst baust, und "Gelb" die gegenüber. Folge den 2x2-Schritten: die 3D-Ansicht zeigt sie am Mirror Cube.`,
+  'mirrorbig.intro.title': 'Der Mirror Cube {size}',
+  'mirrorbig.intro.text': `Der Mirror Cube {size} ist ein {size}, dessen Steine sich in der Größe unterscheiden, nicht in der Farbe. Ein Stein gehört dorthin, wo seine Seiten bündig mit den Nachbarn liegen. In den Schritten ist eine "Farbe" die Fläche, zu der ein Stein gehört: die Steine einer Fläche sind gleich dick. Folge den {size}-Schritten: die 3D-Ansicht zeigt sie am Mirror Cube.`,
+  'dodeca2.intro.title': 'Der Dodekaeder 2x2',
+  'dodeca2.intro.text': `Der Dodekaeder 2x2 ist ein 2x2 in einem Körper mit zwölf Flächen und zwölf Farben. Seine acht Steine sind die Ecken des 2x2; jeder zeigt die Hälfte von drei Flächen. Richte dich nach den Steinen, die sich genau wie bei einem 2x2 bewegen, und folge den 2x2-Schritten; die 3D-Ansicht zeigt jeden am Dodekaeder. In den Schritten ist "Weiß" die Ebene, die du zuerst baust, und "Gelb" die gegenüber.`,
 
   // Große Würfel (4x4 … 15x15, big.js). {size} 5x5, {block} 3×3, {pieces} 3, {wide} die breite Drehung bis zur Mitte.
   'big.method': 'Reduktion: Zentren, Kanten, dann wie ein 3x3',
