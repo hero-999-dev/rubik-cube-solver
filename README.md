@@ -4,6 +4,8 @@ A 3D solver for 60 twisty puzzles that can read your cube from six photos and wa
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
+or the copy on GitHub Pages, built from this repository:
+[hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
 - **60 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, picture cube,
@@ -72,7 +74,11 @@ on macOS and with the deb/rpm/pacman packages the notice opens the release page.
 
 The same app also runs in the browser, in offline mode only, because a web page cannot start AI
 tools. Photos are read inside the browser and never uploaded.
-`node tools/web.js` builds it into `web/`; `vercel.json` makes Vercel run that build.
+`node tools/web.js` builds it into `web/`; `vercel.json` makes Vercel run that build, and
+`.github/workflows/pages.yml` puts the same build on GitHub Pages at every push to `main`.
+Every path in the build is relative, so it runs from any folder of any static host.
+In a fork: choose *GitHub Actions* under *Settings > Pages*, then run the *Pages* workflow, and
+the fork has its own copy of the site.
 
 ## From source
 
