@@ -1,0 +1,256 @@
+// Solving: the ways that fit the puzzle on screen, the answer, and the player that steps through it.
+import { Cube, DEFAULT_COLORS, invertMove } from '../core/cube.js';
+import { PATTERNS } from '../core/patterns.js';
+import { Twisty } from '../core/twisty.js';
+import { undoMoves } from '../core/rewind.js';
+import { shortPayload } from '../core/short.js';
+import { reachable } from '../core/reach.js';
+import { t, maybe } from './i18n.js';
+import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, puzzle, cube, set, solution, playing, queue, timer, learn } from './state.js';
+import { remember, pace, turn } from './moves.js';
+import { note } from './chat.js';
+
+// ---------- solving ----------
+
+const MIDDLE = {
+  M: 'Sağ ile sol arasındaki orta katmanı, sol yüze bakarak {how}',
+  E: 'Üst ile alt arasındaki orta katmanı, alt yüze bakarak {how}',
+  S: 'Ön ile arka arasındaki orta katmanı, ön yüze bakarak {how}',
+};
+export function describe(move) {
+  if (cube.twisty) return cube.describe(move, t);
+  const m = /^(\d*)([URFDLBMES])(2|')?$/.exec(move);
+  if (!m) return move;
+  const how = m[3] === '2' ? t('yarım tur çevir (180°)')
+    : t(m[3] ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: 90 });
+  if (MIDDLE[m[2]]) return t(MIDDLE[m[2]], { how });
+  if (m[1] && m[1] !== '1') return t('{from} {n}. katmanı, o yüze bakarak {how}', { from: t(FACE_FROM[m[2]]), n: m[1], how });
+  return t('{what} {how}', { what: t(FACE_ACC[m[2]]), how });
+}
+
+// The ways of solving that fit the cube on screen. keep: the way chosen stays the chosen one.
+export function buildMethods(keep) {
+  // On a 3x3 the way a person learns comes first, so it is the one chosen: the shortest way is a
+  // computer's answer that nobody can do again by heart.
+  const short = ['short', cube.n > 3 ? 'Parça parça çöz' : 'En kısa yol'];
+  const options = cube.n === 3
+    ? [['layers', 'Katman katman (başlangıç yöntemi)'], short, ['cross', 'Yalnızca alt artı'],
+      ['first', 'Yalnızca alt katman'], ['f2l', 'Yalnızca ilk iki katman']]
+    : [short];
+  const patterns = Object.entries(PATTERNS)
+    .filter(([key, p]) => p.sizes(cube.n) && (cube.kind === 'nxn' || (cube.kind === 'void' && key === 'checker')));
+  const chosen = $('method').value;
+  $('method').replaceChildren(...options.map(([value, text]) => new Option(t(text), value)),
+    ...patterns.map(([key, p]) => new Option(t('Desen: {name}', { name: t(p.label) }), 'pattern:' + key)));
+  if (keep) $('method').value = chosen;
+}
+
+export function holdText() {
+  if (cube.kind !== 'nxn' || cube.n % 2 === 0) return t('Küpü ekrandaki gibi tut');
+  const f = cube.facelets();
+  const a = cube.n * cube.n, mid = (a - 1) / 2;
+  return t('Küpü böyle tut — üstte {up}, önde {front} merkez', { up: t(COLOR_NAME[f[mid]]), front: t(COLOR_NAME[f[2 * a + mid]]) });
+}
+
+// Where every piece stands and what colours it carries, as one text.
+export const stateKey = () => cube.cubies.map((c) => c.m.join() + c.stickers.map((st) => st.color).join('')).join('|');
+
+// ---------- the way back ----------
+// The moves made on the puzzle on screen since it was last solved (keys, pulls, scramble, steps of
+// an answer). Anything else that changes it (paint, photos, undo, reset) breaks the line, seen by its
+// state no longer being the one the last move left. A few turns from solved are then solved by
+// undoing them, where a solver would give a big cube hundreds of moves.
+let trail = null; // { cube, moves, key }
+for (const Kind of [Cube, Twisty]) {
+  const own = Kind.prototype.applyParsed;
+  Kind.prototype.applyParsed = function applyParsed(move) {
+    if (this !== cube) return own.call(this, move);
+    const key = stateKey();
+    if (!trail || trail.cube !== this || trail.key !== key) trail = this.isSolved() ? { cube: this, moves: [], key } : null;
+    const out = own.call(this, move);
+    if (trail) {
+      trail.moves.push(move);
+      trail.key = stateKey();
+      if (trail.moves.length > 3000) trail = null;
+    }
+    return out;
+  };
+}
+const wayBack = () => {
+  if (!trail || trail.cube !== cube || trail.key !== stateKey()) return null;
+  try { return undoMoves(cube, trail.moves); } catch { return null; }
+};
+
+// choice: a value of the #method list ('short', 'layers', 'cross', 'first', 'f2l', 'pattern:<name>');
+// without one the list's own choice is taken.
+export async function solve(choice) {
+  await queue;
+  closeSolution();
+  const picked = typeof choice === 'string' ? choice : $('method').value;
+  if (![...$('method').options].some((o) => o.value === picked)) {
+    note(t('Bu çözüm yolu {name} küpünde yok. Çöz düğmesinin yanındaki listede olanlar geçerli.', { name: maybe(PUZZLE_LABEL[puzzle] || puzzle) }));
+    return false;
+  }
+  $('method').value = picked;
+  const pattern = picked.startsWith('pattern:') ? picked.slice(8) : '';
+  const method = pattern ? 'short' : picked;
+  // A cube that only shows faces cut from photos is not one that was read: there is nothing to solve yet.
+  if (cube.pasted) { note(t('Küpte şimdilik fotoğraflardan kesilen yüzler duruyor ({n}/6); çözüm bulunamaz. Altı yüz de eklenip okununca küp gerçek dizilimiyle kurulur ve çözülebilir.', { n: cube.pasted })); return false; }
+  if (cube.isSolved() && !pattern) { note(t('Küp zaten çözülmüş.')); return false; }
+  // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
+  if (!pattern && reachable(cube) === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
+  // A big cube is solved by following its pieces. One that was painted or built from photos has
+  // only its colours to go by: the solver tells the pieces from them.
+  const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
+  const asked = cube, before = stateKey();
+  // The shortest answer asked for, and the moves made since solved are known: undoing them is the
+  // answer on a big cube, and on a small one or a twisty puzzle when it is shorter than the solver's.
+  const back = method === 'short' && !pattern ? wayBack() : null;
+  const ask = () => rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state } : {
+    n: cube.n,
+    colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
+    cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
+    method, pattern, twists: twisted(),
+  });
+  const asking = back && back.length && !cube.twisty && cube.n > 3 ? null : ask();
+  // Moves not known (photos, paint) or many: a short search of about a second, in a process of its
+  // own while the solver works. A light mix then comes back in as few turns, where the big solvers
+  // give hundreds.
+  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short
+    ? rcs.short({ ...shortPayload(cube), options: { ms: 1000 } }) : null;
+  let r = asking ? await asking : null;
+  const found = looking ? await looking : null;
+  const near = found && found.moves;
+  const rewound = !!(back && back.length && (!r || !r.ok || back.length < r.moves.length) && !(near && near.length < back.length));
+  if (rewound) r = { ok: true, moves: back, stages: [] };
+  const searched = !rewound && !!(near && near.length && (!r || !r.ok || near.length < r.moves.length));
+  if (searched) r = { ok: true, moves: near, stages: [] };
+  // The answer is for the cube as it stood when asked; a turn made while waiting makes it wrong.
+  await queue;
+  await view.dragDone;
+  if (cube !== asked || stateKey() !== before) {
+    note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.'));
+    return false;
+  }
+  if (!r.ok) {
+    note(r.error === 'unreachable'
+      ? t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')
+      : t('Çözücü hata verdi: {error}', { error: r.error }));
+    return false;
+  }
+  if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
+  remember();
+  set.solution({ moves: r.moves, stages: r.stages || [], at: 0 });
+  view.resetCamera();
+  $('hold').textContent = holdText();
+  $('hold').hidden = false;
+  $('solution').hidden = false;
+  renderSolution();
+  const stages = solution.stages.length > 1
+    ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
+  // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
+  const teachable = !pattern && learn.has();
+  const said = note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages
+    + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
+    + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
+    + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })
+    + (teachable ? '\n\n' + t('Çözmeyi öğrenmek ister misin? Eğitim bu bulmacayı adım adım anlatır.') : ''));
+  if (teachable) {
+    const teach = document.createElement('button');
+    teach.type = 'button';
+    teach.className = 'teach';
+    teach.textContent = t('Eğitimi aç');
+    // Where the lesson can solve a cube step by step, it takes the solver's own cube as it is.
+    teach.addEventListener('click', async () => {
+      if (learn.on) return;
+      set.playing(false); await queue; await view.dragDone;
+      timer.close();
+      learn.open('mine');
+    });
+    said.appendChild(teach);
+    $('messages').scrollTop = $('messages').scrollHeight; // the button came after the message was scrolled to
+  }
+  return true;
+}
+
+// Name of the stage a step belongs to (steps count from 1).
+function stageOf(step) {
+  let end = 0;
+  for (const st of (solution && solution.stages) || []) { end += st.count; if (step <= end) return stageName(st.label); }
+  return '';
+}
+// The solver names its stages in Turkish; a pattern's stage carries the pattern's name.
+const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
+
+export function closeSolution() {
+  set.playing(false);
+  set.solution(null);
+  $('solution').hidden = true;
+  $('hold').hidden = true;
+  $('chips').replaceChildren();
+}
+
+export function renderSolution() {
+  if (!solution) return;
+  const { moves, at } = solution;
+  const chips = $('chips');
+  if (chips.children.length !== moves.length) {
+    chips.replaceChildren(...moves.map((m, i) => {
+      const b = document.createElement('button');
+      b.textContent = m;
+      b.title = (i + 1) + '. ' + describe(m) + (stageOf(i + 1) ? ' — ' + stageOf(i + 1) : '');
+      b.addEventListener('click', () => jumpTo(i + 1));
+      return b;
+    }));
+  }
+  [...chips.children].forEach((b, i) => {
+    b.classList.toggle('done', i < at - 1);
+    b.classList.toggle('now', i === at - 1);
+  });
+  const done = at === moves.length;
+  const stage = solution.stages.length > 1 ? stageOf(Math.max(1, at)) : '';
+  $('step-count').textContent = at + ' / ' + moves.length + (stage ? ' · ' + stage : '');
+  $('step-move').textContent = at === 0 ? '' : moves[at - 1];
+  $('step-text').textContent = at === 0
+    ? t('Başlamak için ▶ (sonraki adım) ya da Oynat')
+    : done ? t('{step} — tamam ✔', { step: describe(moves[at - 1]) }) : describe(moves[at - 1]);
+  $('play').textContent = t(playing ? '⏸ Duraklat' : '▶ Oynat');
+  $('prev').disabled = $('first').disabled = at === 0;
+  $('next').disabled = $('last').disabled = done;
+  const now = chips.children[Math.max(0, at - 1)];
+  if (now) now.scrollIntoView({ block: 'nearest' });
+}
+
+export function stepForward(ms) {
+  if (!solution || solution.at >= solution.moves.length) return queue;
+  const m = solution.moves[solution.at++];
+  renderSolution();
+  return turn(m, ms);
+}
+export function stepBack(ms) {
+  if (!solution || solution.at === 0) return queue;
+  const m = solution.moves[--solution.at];
+  renderSolution();
+  return turn(invertMove(m), ms);
+}
+export function jumpTo(at) {
+  set.playing(false);
+  if (!solution) return queue;
+  while (solution.at < at) stepForward(90);
+  while (solution.at > at) stepBack(90);
+  renderSolution();
+  return queue;
+}
+export async function togglePlay() {
+  if (!solution) return;
+  if (playing) { set.playing(false); renderSolution(); return; }
+  if (solution.at === solution.moves.length) await jumpTo(0);
+  const mine = solution;
+  set.playing(true);
+  renderSolution();
+  while (playing && solution === mine && mine.at < mine.moves.length) {
+    await stepForward(pace());
+    await new Promise((r) => setTimeout(r, pace() * 0.45));
+  }
+  if (solution === mine) { set.playing(false); renderSolution(); }
+}

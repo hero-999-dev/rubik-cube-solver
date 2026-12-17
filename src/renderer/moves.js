@@ -1,0 +1,145 @@
+// Turns: the queue every turn goes through, the turn keys, scramble and reset, undo and redo.
+import { FACES, parseMove, scramble } from '../core/cube.js';
+import { levelOf } from '../core/twisty.js';
+import { t } from './i18n.js';
+import { $, view, puzzle, cube, set, queue } from './state.js';
+import { setPuzzle } from './stage.js';
+import { describe, closeSolution } from './solve.js';
+
+// ---------- undo ----------
+// Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
+// another puzzle, a cube built from photos, the start of a solution) keeps how the cube stood before
+// it, so a slip can be taken back (Geri al) and put again (İleri al).
+const UNDO_MOST = 200;
+const undoLists = { back: [], ahead: [] };
+export const keepOf = (c) => ({
+  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color).join('')).join('|'),
+  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color) })),
+});
+function showUndo() {
+  $('undo').disabled = !undoLists.back.length;
+  $('redo').disabled = !undoLists.ahead.length;
+}
+// Keeps the cube as it stands now; nothing is kept twice in a row, and a new change ends what could be put again.
+export function remember() {
+  const k = keepOf(cube), top = undoLists.back.at(-1);
+  if (!top || top.cube !== k.cube || top.key !== k.key) {
+    undoLists.back.push(k);
+    if (undoLists.back.length > UNDO_MOST) undoLists.back.shift();
+  }
+  undoLists.ahead.length = 0;
+  showUndo();
+}
+// The same, once the turns already waiting are done: the change about to be queued starts from there.
+export const rememberLater = () => { set.queue(queue.then(() => view.dragDone).then(remember)); };
+export function putBack(k) {
+  if (cube !== k.cube) setPuzzle(k.puzzle, k.cube);
+  if (cube.twisty) cube.setState(k.pieces.map((p) => p.r));
+  else cube.cubies.forEach((p, i) => {
+    p.m = k.pieces[i].m.slice();
+    p.stickers.forEach((st, j) => { st.color = k.pieces[i].colors[j]; });
+  });
+  set.picked(null);
+  view.sync();
+}
+// way 'back' undoes the last change, 'ahead' puts back the last one undone.
+export function undo(way) {
+  set.queue(queue.then(() => view.dragDone).then(() => {
+    const from = undoLists[way], to = undoLists[way === 'back' ? 'ahead' : 'back'];
+    const k = from.pop();
+    if (!k) return;
+    to.push(keepOf(cube));
+    closeSolution();
+    putBack(k);
+    showUndo();
+  }).catch((err) => console.error(err)));
+  return queue;
+}
+
+// How long one step of the answer takes, in ms: the slider is the speed, so further right is shorter.
+export const pace = () => 1020 - Number($('speed').value);
+
+// Every turn goes through one queue, so animations never overlap.
+export function turn(text, ms = pace() * 0.6) {
+  const target = cube;
+  set.queue(queue.then(() => {
+    if (cube !== target) return undefined;
+    const move = target.twisty ? target.parse(text) : parseMove(text, target.n);
+    // The timer's puzzle is on the stage: the turn is made on the cube alone, seen when the timer closes.
+    if (view.cube !== target) { if (!target.allowed || target.allowed(move)) target.applyParsed(move); return undefined; }
+    return view.animate(move, ms);
+  }).catch((err) => console.error(err)));
+  return queue;
+}
+
+export function userTurn(face, suffix) {
+  const depth = $('layer-row').hidden ? 1 : Number($('layer').value);
+  const text = 'MES'.includes(face) ? face : depth === 1 ? face : depth + face + ($('wide').checked ? 'w' : '');
+  closeSolution();
+  rememberLater();
+  turn(text + suffix);
+}
+
+// A random run of moves for the puzzle on screen.
+export const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : scramble(cube.n, length));
+
+export function doScramble() {
+  closeSolution();
+  rememberLater();
+  for (const m of randomMoves()) turn(m, 70);
+  return queue;
+}
+
+export function doReset() {
+  closeSolution();
+  rememberLater();
+  set.queue(queue.then(() => view.dragDone).then(() => { cube.reset(); view.sync(); view.resetCamera(); }));
+  return queue;
+}
+
+// One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
+// and the columns share the width and the height of the row between them.
+const deepest = () => (cube.twisty ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
+export let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
+export const setWideTurns = (v) => { wideTurns = v; };
+export function buildTurnButtons() {
+  $('turns').classList.remove('many', 'long');
+  $('turns').style.gridTemplateColumns = '';
+  const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
+  const button = (text, act) => {
+    const b = document.createElement('button');
+    b.textContent = text;
+    b.title = describe(text);
+    b.addEventListener('click', act);
+    return b;
+  };
+  if (cube.twisty && cube.def.square1) {
+    // Square-1: the top, the bottom (30° and 90° either way) and «/».
+    $('turns').replaceChildren(...[['(1,0)', '(-1,0)', '(3,0)', '(-3,0)'], ['(0,1)', '(0,-1)', '(0,3)', '(0,-3)'], ['/']]
+      .map((texts) => column(texts.map((text) => button(text, () => { closeSolution(); turn(text); })))));
+    return;
+  }
+  if (cube.twisty) {
+    // A puzzle with wide turns (Gigaminx) shows one depth at a time; the «w» key at the end goes
+    // one deeper each time (Teraminx: U, Uw, 3Uw) and back to the outside after the deepest.
+    const most = deepest(), many = most > 0, wide = many ? Math.min(wideTurns, most) : 0;
+    const shown = Object.entries(cube.def.turns).filter(([, def]) => levelOf(def) === wide);
+    $('turns').classList.toggle('many', many);
+    $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
+    $('turns').replaceChildren(...shown.map(([key, def]) => column(
+      [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
+        .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
+    if (many) {
+      const key = button((wide > 1 ? /^\d*/.exec(shown[0][0])[0] : '') + 'w', () => { wideTurns = wide < most ? wide + 1 : 0; buildTurnButtons(); });
+      key.title = t('Dış yüzden seçilen katmana kadar hepsi birlikte döner');
+      key.setAttribute('aria-pressed', String(wide > 0));
+      key.classList.toggle('on', wide > 0);
+      $('turns').append(column([key]));
+      $('turns').style.gridTemplateColumns = `repeat(${$('turns').children.length - 1}, minmax(var(--turn-min, 0px), 1fr)) 34px`;
+    }
+    return;
+  }
+  const faces = [...FACES];
+  if (cube.n % 2 === 1) faces.push('M', 'E', 'S');
+  $('turns').replaceChildren(...faces.map((f) => column(['', "'", '2'].map((s) => button(f + s, () => userTurn(f, s))))));
+}

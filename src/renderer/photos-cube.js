@@ -1,0 +1,201 @@
+// A plain cube of any size built from six photos: colours read, shown for checking, set right by hand.
+import { FACES } from '../core/cube.js';
+import { findFace } from '../core/stickers.js';
+import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
+import { COLOR_HEX } from './view3d.js';
+import { t } from './i18n.js';
+import { rcs, $, COLOR_NAME, view, puzzle, cube } from './state.js';
+import { setPuzzle } from './stage.js';
+import { setBusy, busy, addMessage, note } from './chat.js';
+import { SPOT, pixels, goOn, photoWords, cap } from './photos-mirror.js';
+
+// ---------- a plain cube from photos ----------
+
+export let colorSet = null; // the six photos last read, when each has its face: one taken again can take its place
+const PAINT = Object.keys(COLOR_NAME);
+
+// A plain cube of any size is read by the app itself as well, with no AI: the stickers of each
+// face are found, how many stand along a side says the size, their colours are sorted into six
+// kinds of equally many, and the faces turned until the pieces are those of a real cube.
+// photos: six { blob, face }. quiet: there is an AI to pass the photos on to, so a reading that
+// failed is not gone into. True when the cube was built.
+export async function cubeFromPhotos(photos, quiet) {
+  setBusy(true);
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
+  try {
+    if (cube.kind !== 'nxn') setPuzzle('3x3');
+    for (let i = 0; i < photos.length; i++) {
+      // A photo read before (the others of a set, when one was taken again) keeps its colours.
+      if (photos[i].colors) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      const image = await pixels(photos[i].blob);
+      const grid = findFace(image);
+      photos[i].grid = grid;
+      photos[i].colors = faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0);
+    }
+    // The cube has the size most photos show. A photo that showed another (a row lost, something
+    // beside the cube taken for one) is read once more as a face of that size.
+    const n = sideOf(photos.map((p) => (p.colors.ok ? { ok: true, rows: p.colors.n, cols: p.colors.n } : p.grid)), cube.n) || cube.n;
+    for (let i = 0; i < photos.length; i++) {
+      const p = photos[i];
+      if ((p.colors.ok && p.colors.n === n) || !p.grid || !p.grid.ok) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      p.colors = faceColors(await pixels(p.blob), p.grid, n);
+    }
+    // Three faces read or more, all in one colour or two: a mirror cube, taken while a plain cube
+    // was chosen (three faces of a plain cube show three colours even when it is solved).
+    if (photos.filter((p) => p.colors.ok).length >= 3 && colourKinds(photos.map((p) => p.colors)) <= 2) return 'mirror';
+    label.textContent = t('Parçalar yerleştiriliyor');
+    await drawn();
+    return await cubeFromColors(photos, null, quiet, n);
+  } catch (err) {
+    note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return false;
+  } finally {
+    wait.remove();
+    setBusy(false);
+    $('send').disabled = false;
+  }
+}
+
+// photos: six { face: the face it was marked as, or '', colors: what faceColors gave for it }.
+// given: six lists of colour letters the user set right by hand, in place of the reading.
+// n: the size of the cube the photos show.
+export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.sqrt(given[0].length))) {
+  const marks = photos.map((p) => p.face || null);
+  const marked = marks.every(Boolean) && new Set(marks).size === 6;
+  const { how, again, name } = photoWords(photos, marked);
+  colorSet = marked && !quiet ? photos : null;
+  const fail = (text) => note(quiet ? t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.') : text);
+  const lost = photos.map((p, i) => (p.colors.ok && p.colors.n === n ? -1 : i)).filter((i) => i >= 0);
+  if (lost.length) {
+    fail(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
+    return false;
+  }
+  const read = given ? { ok: true, faces: given, doubts: [] } : nameColors(photos.map((p) => p.colors.cells), photos.map((p) => p.colors.burnt));
+  if (!read.ok) {
+    fail(cap(t('{a} ile {b}: orta kareler aynı renkte görünüyor. Aynı yüz iki kez çekilmiş olabilir.', { a: name(read.photos[0]), b: name(read.photos[1]) })) + again(1));
+    return false;
+  }
+  // In U R F D L B order when the user said which photo is which face; else as they came.
+  const at = marked ? FACES.map((f) => marks.indexOf(f)) : [0, 1, 2, 3, 4, 5];
+  const spot = ([photo, cell]) => [at.indexOf(photo), cell];
+  const r = await rcs.fit({ n, faces: at.map((i) => read.faces[i]), placed: marked, doubts: read.doubts.map((d) => [spot(d.a), spot(d.b)]) });
+  if (!r.ok) {
+    const off = Object.entries(r.counts || {}).filter(([, v]) => v !== n * n).map(([c, v]) => (COLOR_NAME[c] ? t(COLOR_NAME[c]) : c) + ' ' + v).join(', ');
+    // On a big cube the corners may fit while other pieces do not: their squares are shown.
+    const doubt = r.near ? r.near.bad.map(([list, cell]) => at[list] + ',' + cell) : [];
+    const el = fail((r.problem === 'counts' ? t('Her renkten {want} kare olmalı; şimdi: {off}.', { want: n * n, off })
+      : t('Renkler okundu ama parçalar gerçek bir küpe uymuyor; birkaç kare yanlış okunmuş olabilir.'))
+      + ' ' + t('Aşağıda her fotoğraftan okunan renkler var. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
+      + (doubt.length ? ' ' + t('Çerçeveli kareler birbirine uymayan parçalarda: önce onlara bak.') : ''));
+    if (!quiet) el.append(...readGrid(photos, read.faces, n, doubt));
+    return false;
+  }
+  const shown = puzzle;
+  // The cubes the photos fit, the one built first. way: one of them, put on screen.
+  const fitting = [r, ...(r.others || [])];
+  const put = (way) => {
+    setPuzzle(n + 'x' + n);
+    cube.setFacelets(way.colors);
+    view.sync();
+    view.resetCamera();
+    // From here on every photo has a face, the one it has on the cube built.
+    way.order.forEach((k, f) => { photos[at[k]].face = FACES[f]; });
+    colorSet = photos;
+  };
+  put(r);
+  const nth = (f) => t('{n}. fotoğraf', { n: photos.findIndex((p) => p.face === f) + 1 });
+  const hold = () => t('Küpünü 3D modeldeki gibi tut: {u} üstte, {f} sana bakacak (sağda {r}, arkada {b}, solda {l}, altta {d}).',
+    { u: nth('U'), f: nth('F'), r: nth('R'), b: nth('B'), l: nth('L'), d: nth('D') });
+  const lines = [
+    t(r.ways === 1 ? 'Küp fotoğraflardan ölçülerek kuruldu ✔'
+      : !r.moved && fitting.filter((way) => !way.moved).length === 1
+        ? 'Küp fotoğraflardan ölçülerek kuruldu ✔ İşaretlediğin yüzlere uyan tek küp bu; bir yüz yanlış işaretlendiyse «Öbür küp» başka bir küp gösterir.'
+      : r.usual === 1 ?'Küp fotoğraflardan ölçülerek kuruldu ✔ Fotoğraflar {n} küpe uyuyor; renkleri alışılmış dizilişte olan tek küp bu.'
+        : 'Küp kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla küpe uyuyor.', { n: r.ways }),
+    hold(),
+  ];
+  if (shown !== puzzle) lines.push(t('Fotoğraflarda {name} küp var; o küpe geçildi.', { name: puzzle }));
+  if (r.swap !== null) {
+    const where = ([photo, cell]) => name(photo) + ', ' + (n === 3 ? t(SPOT[Math.floor(cell / 3)][cell % 3])
+      : t('{r}. satır, {c}. sütun', { r: Math.floor(cell / n) + 1, c: cell % n + 1 }));
+    lines.push(t('Birbirine çok yakın iki renk yer değiştirildi ({a} ↔ {b}); ancak böyle gerçek bir küp çıkıyor.',
+      { a: where(read.doubts[r.swap].a), b: where(read.doubts[r.swap].b) }));
+  }
+  if (marked && r.free) lines.push(t('Seçtiğin yüzler parçalara uymadı; yüzlerin yeri parçalara göre belirlendi.'));
+  else if (!marked) lines.push(t(marks.some(Boolean)
+    ? 'Altı yüzün hepsi seçilmediği için seçimler kullanılmadı; yüzlerin yeri parçalara göre belirlendi.'
+    : 'Yüzler seçilmediği için yerleri parçalara göre belirlendi.'));
+  lines.push(t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.') + ' ' + goOn('ready'));
+  if (fitting.length > 1) lines.push(t('3D model küpüne benzemiyorsa «Öbür küp»e bas.'));
+  // The other cubes the photos fit come one after another, each with a note of its own.
+  let now = 0;
+  const other = (el) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = t('Öbür küp ({i}/{n})', { i: now + 1, n: fitting.length });
+    button.addEventListener('click', () => {
+      if (busy || colorSet !== photos) return;
+      now = (now + 1) % fitting.length;
+      put(fitting[now]);
+      other(note(t('Fotoğraflara uyan {n} küpten {i}. küp duruyor.', { i: now + 1, n: fitting.length }) + '\n'
+        + (fitting[now].moved ? t('Bu küpte bazı fotoğraflar işaretlediğin yüzde değil: bir yüz yanlış işaretlendiyse doğru küp bu olabilir.') + '\n' : '') + hold()));
+    });
+    el.append(button);
+  };
+  const said = note(lines.join('\n'));
+  if (fitting.length > 1) other(said);
+  return true;
+}
+
+// The colours read, photo by photo and as the photos show them. A square clicked takes the next
+// colour; the button builds the cube again from what stands there. n: squares along a side;
+// doubt: the squares to frame, as 'photo,cell'.
+function readGrid(photos, faces, n, doubt = []) {
+  const now = faces.map((face) => face.slice());
+  const box = document.createElement('div');
+  box.className = 'reads';
+  now.forEach((face, p) => {
+    const figure = document.createElement('figure'), title = document.createElement('figcaption'), grid = document.createElement('div');
+    title.textContent = t('{n}. fotoğraf', { n: p + 1 });
+    grid.className = 'face';
+    grid.style.setProperty('--n', n);
+    grid.style.setProperty('--cell', Math.max(11, Math.min(18, Math.floor(150 / n))) + 'px');
+    face.forEach((_letter, i) => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      const show = () => {
+        cell.style.background = '#' + COLOR_HEX[face[i]].toString(16).padStart(6, '0');
+        cell.title = t(COLOR_NAME[face[i]]);
+        cell.setAttribute('aria-label', cell.title);
+      };
+      if (doubt.includes(p + ',' + i)) cell.classList.add('doubt');
+      cell.addEventListener('click', () => {
+        face[i] = PAINT[(PAINT.indexOf(face[i]) + 1) % PAINT.length];
+        cell.classList.remove('doubt');
+        show();
+      });
+      show();
+      grid.append(cell);
+    });
+    figure.append(title, grid);
+    box.append(figure);
+  });
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = t('Yeniden kur');
+  again.addEventListener('click', async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await cubeFromColors(photos, now.map((face) => face.slice())); } finally { setBusy(false); }
+  });
+  return [box, again];
+}

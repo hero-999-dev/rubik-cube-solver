@@ -1234,10 +1234,10 @@ export function readPictureCube(shots, refs = [], marked = {}) {
 
 // ---- the pictures themselves ----
 
-const PIC = 64; // points across one tile of a picture kept for showing
+export const PIC = 64; // points across one tile of a picture kept for showing
 
 // Nine tiles (each PIC × PIC, three floats a point) set into one picture: { data (RGBA), width, height }.
-function setTiles(tiles) {
+export function setTiles(tiles) {
   const size = PIC * 3, data = new Uint8ClampedArray(size * size * 4);
   tiles.forEach((tile, j) => {
     const r0 = ((j / 3) | 0) * PIC, c0 = (j % 3) * PIC;

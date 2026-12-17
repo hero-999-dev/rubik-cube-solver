@@ -1,6 +1,6 @@
 # Rubik Cube Solver
 
-A 3D solver for 60 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 61 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
@@ -8,7 +8,8 @@ or the copy on GitHub Pages, built from this repository:
 [hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **60 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, picture cube,
+- **61 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, picture cube,
+  Sudoku cube (read from photos of your own cube, whichever way its digits stand),
   Fisher, Fisher 4x4, Axis, Mastermorphix, Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
   Pyraminx (Mini, plain, Master, Professor), Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
   colourings), Redi, Fadi (Mosaic), 2x2x3, Floppy, 2x3x3, 3x3x4, 3x4x4, FTO, Megaminx, Pyraminx
@@ -94,6 +95,16 @@ npm run dist:win     # or dist:mac / dist:linux: packages into dist/
 
 Pushing a tag like `v0.7.0` builds every system on GitHub Actions and attaches the files to a
 release (`.github/workflows/release.yml`).
+
+Where things are:
+
+| Folder | What it holds |
+|---|---|
+| `src/core` | The puzzles themselves, reading them from photos, and the lessons (`lessons/`); no window needed, covered by `test/` |
+| `src/solver` | The solving methods |
+| `src/renderer` | The window: `app.js` is the entry and loads one module per job (`stage.js` the puzzle on screen, `solve.js`, `chat.js`, `picker.js`, `settings.js`, the `photos-*.js` readers, …); `state.js` holds what they share |
+| `src/web` | What the browser build puts in place of the desktop parts |
+| `tools` | The browser build and the built-in self-test (`node tools/smoke.js`) |
 
 ## Credits
 

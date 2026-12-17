@@ -1,0 +1,143 @@
+// The stage: the puzzle on screen, in 3D and laid flat, and the change to another puzzle.
+import { Cube } from '../core/cube.js';
+import { colorCounts } from '../core/validate.js';
+import { SHAPES } from '../core/shapes.js';
+import { TWISTY, Twisty } from '../core/twisty.js';
+import { shortPayload } from '../core/short.js';
+import { demoPictures } from '../core/picture.js';
+import { sudokuPictures } from '../core/sudoku.js';
+import { hasNet, slotOf, slotFacelets } from './net.js';
+import { paintable } from '../core/unfold.js';
+import { reachable } from '../core/reach.js';
+import { t } from './i18n.js';
+import { rcs, $, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, learn } from './state.js';
+import { showPalette } from './paint.js';
+import { remember, setWideTurns, buildTurnButtons } from './moves.js';
+import { buildMethods, closeSolution } from './solve.js';
+import { pending } from './chat.js';
+import { renderTray } from './tray.js';
+import { namePick } from './picker.js';
+
+// ---------- the cube laid flat ----------
+
+const NET_NOTE = {
+  nxn: 'Aşağıdan bir renk seç, sonra kareye tıkla: 3D küp de aynı anda boyanır.',
+  mirror: 'İki parçaya sırayla tıkla: yer değiştirirler. Aynı parçaya iki kez tıkla: yerinde döner. Açık renk = yüksek parça.',
+  void: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+  super: 'Küpün altı yüzü düz serilmiş hali; küpü çevirdikçe değişir.',
+  picture: 'Küpün altı yüzü düz serilmiş hali; her karede o an orada duran resim parçası görünür.',
+  sudoku: 'Küpün altı yüzü düz serilmiş hali; her karede o an orada duran rakam görünür.',
+  pasted: 'Fotoğraflardan kesilen yüzler, verildikleri sırayla: ön, üst, sağ, alt, sol, arka. Altı yüz okununca küp gerçek dizilimiyle kurulur.',
+  twisty: 'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.',
+  shape: 'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.',
+  metal: 'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.',
+  square1: 'Üstte: üst katman yukarıdan, alt katman aşağıdan bakılarak. Altta: yanlar bir şerit hâlinde, arkadan başlayıp soldan, önden ve sağdan dolaşarak.',
+};
+const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
+
+// The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
+const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.def.square1 || c.def.layers ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+// A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
+// a plain cube which colours do not add up when that is the reason.
+let reachMemo = { key: null, text: '' };
+function reachNote() {
+  const key = cube.kind + cube.n + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
+  if (reachMemo.key === key) return reachMemo.text;
+  let text = '';
+  if (reachable(cube) === false) {
+    const want = cube.kind === 'nxn' ? cube.n * cube.n : 0;
+    const off = want ? Object.entries(colorCounts(cube.facelets())).filter(([, k]) => k !== want) : [];
+    text = off.length
+      ? t('Renk sayıları tutmuyor: {list}. Her renkten {n} kare olmalı.', { list: off.map(([c, k]) => t(PAINT_NAME[c] || c) + ' ' + k).join(', '), n: want })
+      : t('Bu dizilim hiçbir hamleyle çözülemez: bir parça ters dönmüş ya da iki parça yer değiştirmiş olabilir.');
+  }
+  reachMemo = { key, text };
+  return text;
+}
+
+export function drawNet() {
+  const can = hasNet(cube), mode = can ? shown : '3d';
+  $('stage').dataset.view = mode;
+  for (const b of $('views').children) {
+    b.setAttribute('aria-checked', String(b.dataset.view === mode));
+    b.disabled = !can && b.dataset.view !== '3d';
+    if (b.dataset.view !== '3d') b.title = t(can ? VIEW_TITLE[b.dataset.view] : 'Bu bulmacanın düz açılımı yok');
+  }
+  $('net').hidden = mode === '3d';
+  if (mode === '3d') return;
+  $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
+  const warn = reachNote();
+  if (warn) $('net-note').textContent += ' ⚠ ' + warn;
+  net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
+}
+
+export function setView(mode) {
+  set.shown(mode);
+  localStorage.setItem('view', mode);
+  set.picked(null);
+  drawNet();
+}
+
+// Whatever redraws the 3D cube redraws the flat one too.
+const sync3d = view.sync.bind(view);
+view.sync = () => { sync3d(); drawNet(); };
+
+// ---------- cube ----------
+
+// The pictures a picture cube shows: those of the cube read last from photos, and until one is read
+// six pictures drawn by the app.
+export let pictureSet = null;
+export const setPictureSet = (v) => { pictureSet = v; };
+// The same for a Sudoku cube: the faces of the cube read last, and until one is read a cube drawn
+// by the app.
+export let sudokuSet = null;
+export const setSudokuSet = (v) => { sudokuSet = v; };
+// A puzzle of the kind named, solved.
+export const freshPuzzle = (name) => {
+  const made = TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  if (name === 'picture') made.pictures = pictureSet ||= demoPictures();
+  if (name === 'sudoku') { made.pictures = sudokuSet ||= sudokuPictures(); made.digits = true; }
+  return made;
+};
+
+// made: a cube kept by undo, put back as it is (and not kept again).
+export function setPuzzle(name, made) {
+  if (cube && !made) remember();
+  set.puzzle(name);
+  set.cube(made || freshPuzzle(name));
+  set.queue(Promise.resolve());
+  set.picked(null);
+  view.setCube(cube);
+  closeSolution();
+  for (const b of $('puzzles').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
+  namePick();
+  setWideTurns(0);
+  buildTurnButtons();
+  // The short search's tables are made now, so the first «Çöz» does not wait for them.
+  if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
+  $('palette').style.visibility = !cube.pictures && (cube.kind === 'nxn' || paintable(cube)) ? 'visible' : 'hidden';
+  showPalette();
+  buildMethods();
+  const half = Math.floor(cube.n / 2);
+  $('layer-row').hidden = half < 2;
+  $('layer').replaceChildren(...Array.from({ length: half }, (_, i) => new Option(String(i + 1), String(i + 1))));
+  $('wide').checked = false;
+  layerHelp();
+  if (timer) timer.puzzleChanged();
+  if (learn) learn.puzzleChanged();
+  // Photos already waiting get the face lists of a cube, or lose them for a puzzle read whole.
+  if (pending.length) renderTray();
+}
+
+// The line under Katman / geniş: what the turn keys do now, with R as the example.
+export function layerHelp() {
+  const d = Number($('layer').value) || 1;
+  $('layer-help').hidden = $('layer-row').hidden;
+  $('layer-help').textContent = d === 1
+    ? t('Katman 1: tuşlar dış yüzü çevirir. Büyük bir sayı seçersen içteki dilim döner; «geniş» ile dıştan o katmana kadar hepsi birlikte döner.')
+    : $('wide').checked
+      ? t('Tuşlar dıştaki {d} katmanı birlikte çevirir: R → sağdaki {d} katman ({d}Rw).', { d })
+      : t('Tuşlar yalnızca dıştan {d}. katmanı çevirir, dış yüz yerinde kalır: R → sağdan {d}. dilim ({d}R).', { d });
+}
+$('layer').addEventListener('change', layerHelp);
+$('wide').addEventListener('change', layerHelp);
