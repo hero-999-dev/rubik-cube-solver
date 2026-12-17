@@ -15,7 +15,9 @@ or the copy on GitHub Pages, built from this repository:
   colourings), Redi, Fadi (Mosaic), 2x2x3, Floppy, 2x3x3, 3x3x4, 3x4x4, FTO, Megaminx, Pyraminx
   Crystal, Gigaminx, Teraminx, Kilominx, Square-0, Square-1 and Square-2.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
-  itself. Plain cubes are read by colour, the mirror cube by the size of its pieces.
+  itself. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
+  than the puzzle has faces are fine: photos of the same face are found and one is kept for each
+  face (not for the mirror cube and the Square-1, which need the exact number).
 - **Picture cube (new, still rough):** a 3x3 with a picture on each face, read from six photos of
   the mixed cube and, if you have them, photos of the solved pictures. Each face is cut from your
   photo and shown on the cube; where a face is not found, drag its four corners yourself. Photos

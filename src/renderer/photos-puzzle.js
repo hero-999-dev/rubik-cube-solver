@@ -3,7 +3,8 @@
 import { TWISTY } from '../core/twisty.js';
 import { photoModel, canRead } from '../core/layout.js';
 import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
-import { readPictureCube, picturesFrom } from '../core/picture.js';
+import { readPictureCube, picturesFrom, shotFace, markedFace, findPictureFace, cutTiles, turnTile } from '../core/picture.js';
+import { slotTurns, sameFace, tilesTurned, samePicture, levelled, groupsOf } from '../core/pick.js';
 import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube } from './state.js';
@@ -25,11 +26,15 @@ export function readsOwn() {
 // stickers of one colour or two all over are a mirror cube's. A plain cube's photos fit a Super 3x3
 // and a Void cube much as well: among cubes the reading itself tells them apart, so a cube on screen
 // is kept when the photos show a cube.
+// More photos than six may be several photos of the faces of a puzzle with fewer faces than there
+// are photos: those puzzles are weighed too (loosely, see photoKinds), the Square-1 left out, whose
+// faces are read together.
 export async function guessPuzzle(photos) {
   const n = photos.length;
-  const cubes = n === 6 ? ['2x2', '3x3', '4x4', '5x5', 'void', 'super'] : [];
-  if (n === 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(cube.n + 'x' + cube.n);
-  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && photoModel(k).planes.length === n), ...cubes];
+  const cubes = n >= 6 ? ['2x2', '3x3', '4x4', '5x5', 'void', 'super'] : [];
+  if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(cube.n + 'x' + cube.n);
+  const faces = (k) => photoModel(k).planes.length;
+  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (faces(k) === n || (n > 6 && k !== 'square1' && faces(k) < n))), ...cubes];
   const isCube = (k) => !TWISTY[k];
   if (!kinds.length || (kinds.length === 1 && kinds[0] === puzzle)) return null;
   setBusy(true);
@@ -48,8 +53,8 @@ export async function guessPuzzle(photos) {
     // A big cube on screen that the photos fit well stays: weighing every other puzzle against the
     // hundreds of stickers such photos show would take long, and a cube found among them would be kept anyway.
     if (n === 6 && cube.kind === 'nxn' && cube.n > 5 && photoKinds(images, [puzzle]).kinds[0].fit >= 0.6) return null;
-    const r = photoKinds(images, kinds);
-    if (r.mirror) return isCube(puzzle) ? null : 'mirror';
+    const r = photoKinds(images, kinds, n > 6);
+    if (r.mirror) return isCube(puzzle) || n > 6 ? null : 'mirror';
     const best = r.kinds[0];
     if (best.fit < 0.45) return null; // nothing fits well enough to go by
     const fitOf = (k) => (r.kinds.find((x) => x.kind === k) || { fit: -Infinity }).fit;
@@ -70,6 +75,47 @@ export async function guessPuzzle(photos) {
   }
 }
 
+// More than six photos of a mixed picture cube or Sudoku cube: the face each shows is taken as
+// set by hand or looked for, photos of the same face are told by their tiles (the face turned every
+// way), and one photo is kept for each face: one whose corners were set by hand before one found.
+// strict: a photo with no grid and no lines between its tiles shows no face (picture cube).
+// Returns the six photos, in the order they came. Null after saying what is missing: the photos in
+// which no face was found are then in lostFaces, for their corners to be set by hand.
+async function sixFaced(mixedOnes, label, drawn, strict) {
+  const faced = [];
+  for (const [i, p] of mixedOnes.entries()) {
+    label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: mixedOnes.length });
+    await drawn();
+    if (!p.corners && !p.grid && p.none === p.blob) continue; // looked at before, as it is now
+    const image = await pixels(p.blob);
+    const mark = p.corners ? p.corners.map(([u, v]) => [u * image.width, v * image.height]) : p.grid || null;
+    const face = strict ? shotFace(image, mark) : !mark ? findPictureFace(image) : Array.isArray(mark) ? markedFace(mark) : mark;
+    p.sought = true;
+    if (!face) { p.none = p.blob; continue; }
+    if (!face.marked) p.grid = face;
+    const tiles = cutTiles(image, face);
+    faced.push({ p, tiles });
+  }
+  // What the tiles of all faces have in common (paper and ink, on a Sudoku cube) is taken off first.
+  const turn = (tile) => turnTile(tile);
+  levelled(faced.map((f) => f.tiles), turn).forEach((tiles, i) => { faced[i].tiles = tiles; faced[i].turns = tilesTurned(tiles, turn); });
+  const groups = groupsOf(faced, (a, b) => samePicture(a.turns, b.tiles));
+  const kept = groups.map((g) => faced[g.find((i) => faced[i].p.corners) ?? g[0]].p);
+  const byHand = kept.filter((p) => p.corners);
+  if (kept.length === 6) return kept;
+  if (kept.length > 6 && byHand.length === 6) return byHand;
+  if (kept.length > 6) {
+    note(t('{k} ayrı yüz bulundu; bir küpün altı yüzü var. Küpe ait olmayan fotoğrafları × ile çıkar.', { k: kept.length }));
+    return null;
+  }
+  const lost = mixedOnes.filter((p) => !faced.some((f) => f.p === p));
+  setLostFaces(lost);
+  note(t('{k}/6 ayrı yüz bulundu.', { k: kept.length }) + ' ' + t(lost.length
+    ? 'Açılan pencerede eksik yüzlerin dört köşesini işaretle; yüzü göstermeyen fotoğrafı «Geç» ile atla. Bir fotoğrafta birden fazla yüz varsa «Bu fotoğraftan bir yüz daha»ya bas.'
+    : 'Eksik yüzlerin fotoğrafını ekle.'));
+  return null;
+}
+
 // A picture cube (a 3x3 with a picture on each face) read from six photos of it mixed, and from
 // photos of its pictures as they look solved when there are any (core/picture.js). The tiles are
 // matched with the solved pictures and with each other along their edges, both together. True when
@@ -86,10 +132,15 @@ export async function pictureFromPhotos(photos) {
   // back for up to a minute each: there the reading goes straight on.
   const drawn = () => (document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 30)));
   try {
-    const mixedOnes = photos.filter((p) => !p.solved), shown = photos.filter((p) => p.solved);
+    let mixedOnes = photos.filter((p) => !p.solved);
+    const shown = photos.filter((p) => p.solved), all = mixedOnes.length;
+    if (all > 6) {
+      mixedOnes = await sixFaced(mixedOnes, label, drawn, true);
+      if (!mixedOnes) return false;
+    }
     const images = [];
     for (const [i, p] of [...mixedOnes, ...shown].entries()) {
-      label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: mixedOnes.length + shown.length });
       await drawn();
       images.push(await pixels(p.blob));
     }
@@ -114,14 +165,17 @@ export async function pictureFromPhotos(photos) {
     view.sync();
     view.resetCamera();
     const lines = [t('Resimli küp fotoğraflardan kuruldu ✔')];
-    const byHand = photos.filter((p) => p.corners).length;
+    const front = photos.indexOf(mixedOnes[0]) + 1;
+    if (all > 6) lines.push(t('{n} fotoğraftan {need} ayrı yüz seçildi: {list}.', { n: all, need: 6, list: mixedOnes.map((p) => photos.indexOf(p) + 1).join(', ') })
+      + ' ' + t('Aynı yüzü gösteren ya da yüzü okunamayan fotoğraflar kullanılmadı.'));
+    const byHand = [...mixedOnes, ...shown].filter((p) => p.corners).length;
     if (byHand) lines.push(t('{n} fotoğrafta yüzün köşeleri elle işaretlendi.', { n: byHand }));
     const given = r.given.filter((g) => g >= 0).length;
     if (!given) lines.push(t('Çözülmüş resimler olmadan, parçaların kenarları eşleştirilerek okundu; sonuç kesin değil ⚠.') + ' ' + t('Çözülmüş resimlerin hepsini eklemek okumayı kesinleştirir.'));
     else if (given < 6) lines.push(t('{n} yüz çözülmüş resimle, kalanı parçaların kenarları eşleştirilerek okundu.', { n: given }));
     if (r.changed) lines.push(t('{n} parça, gerçek bir küp oluşsun diye en iyi eşleşmeden farklı yerleştirildi ⚠.', { n: r.changed }));
     if (r.same.some((s) => s > 1)) lines.push(t('Ortası döndürülünce aynı görünen yüzlerde ortanın yönü serbest bırakıldı.'));
-    lines.push(t('İlk fotoğraf ön yüz olarak alındı.') + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
+    lines.push(t(all > 6 ? '{n}. fotoğraf ön yüz olarak alındı.' : 'İlk fotoğraf ön yüz olarak alındı.', { n: front }) + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
     note(lines.join('\n'));
     return true;
   } catch (err) {
@@ -176,7 +230,12 @@ export async function sudokuFromPhotos(photos) {
   label.className = 'dots';
   wait.append(label);
   const drawn = () => (document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 30)));
+  const sent = photos;
   try {
+    if (sent.length > 6) {
+      photos = await sixFaced(sent, label, drawn, false);
+      if (!photos) return false;
+    }
     const images = [];
     for (const [i, p] of photos.entries()) {
       label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: photos.length });
@@ -203,7 +262,7 @@ export async function sudokuFromPhotos(photos) {
     if (!r.ok) {
       if (r.error === 'face') {
         setLostFaces(r.photos.map((n) => photos[n]));
-        note(t('Şu fotoğraflarda yüz bulunamadı: {list}. Açılan pencerede her birinde yüzün dört köşesini işaretle ya da fotoğrafı tam karşıdan yeniden çek.', { list: r.photos.map((n) => n + 1).join(', ') }));
+        note(t('Şu fotoğraflarda yüz bulunamadı: {list}. Açılan pencerede her birinde yüzün dört köşesini işaretle ya da fotoğrafı tam karşıdan yeniden çek.', { list: r.photos.map((n) => sent.indexOf(photos[n]) + 1).join(', ') }));
       } else if (r.error === 'several') note(t('Fotoğraflar birden fazla dizilime uyuyor; küp çözülmüşe çok yakınken böyle olur. Küpü biraz daha karıştırıp altı yüzü yeniden çek.'));
       else if (r.error === 'time') note(t('Küpün dizilimi süresi içinde bulunamadı. Küpü başka türlü karıştırıp altı yüzü yeniden çekmek işe yarayabilir.'));
       else note((r.error === 'none'
@@ -218,16 +277,67 @@ export async function sudokuFromPhotos(photos) {
     view.sync();
     view.resetCamera();
     const lines = [t('Sudoku küpü fotoğraflardan kuruldu ✔') + ' ' + t('Hangi rakamın nerede durduğu ve rakamların her yüzde hangi yöne baktığı fotoğraflardan çıkarıldı.')];
+    if (sent.length > 6) lines.push(t('{n} fotoğraftan {need} ayrı yüz seçildi: {list}.', { n: sent.length, need: 6, list: photos.map((p) => sent.indexOf(p) + 1).join(', ') })
+      + ' ' + t('Aynı yüzü gösteren ya da yüzü okunamayan fotoğraflar kullanılmadı.'));
     const byHand = photos.filter((p) => p.corners).length;
     if (byHand) lines.push(t('{n} fotoğrafta yüzün köşeleri elle işaretlendi.', { n: byHand }));
     if (r.alike) lines.push(t('6 ile 9 aynı şekilde basılmış: ikisi birbirinin yerine geçebilir sayıldı.'));
     if (r.same) lines.push(t('Baş aşağı çevrilince aynı görünen rakamlarda iki yön de doğru sayıldı.'));
-    lines.push(t('İlk fotoğraf ön yüz olarak alındı.') + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
+    lines.push(t(sent.length > 6 ? '{n}. fotoğraf ön yüz olarak alındı.' : 'İlk fotoğraf ön yüz olarak alındı.', { n: sent.indexOf(photos[0]) + 1 }) + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
     note(lines.join('\n'));
     return true;
   } catch (err) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return false;
+  } finally {
+    wait.remove();
+    setBusy(false);
+    $('send').disabled = false;
+  }
+}
+
+// More photos than the puzzle on screen has faces: every photo is read, photos of the same face
+// are told by their colours (the face turned every way it can lie), and the first photo of each
+// face is kept. quiet: an AI will be asked when the faces are not all found, so nothing is said
+// then. Returns { photos: those kept, said: what to tell about it } or null.
+export async function facesOfMany(photos, quiet) {
+  const kind = puzzle, model = photoModel(kind), need = model.planes.length;
+  setBusy(true);
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    for (let i = 0; i < photos.length; i++) {
+      const p = photos[i];
+      if (p.shot && p.shotOf === kind) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      p.shot = readShot(await pixels(p.blob), model);
+      p.shotOf = kind;
+    }
+    const read = photos.filter((p) => p.shot.ok);
+    const ways = model.classes.map((c) => slotTurns(model.planes[c.ref].slots.map((s) => s.xy)));
+    const groups = groupsOf(read, (a, b) => a.shot.cls === b.shot.cls && sameFace(a.shot.colors, b.shot.colors, ways[a.shot.cls]));
+    // Each kind of face must have as many photos as the puzzle has faces of it.
+    const fits = model.classes.every((c, ci) => groups.filter((g) => read[g[0]].shot.cls === ci).length === c.planes.length);
+    if (fits) {
+      const kept = groups.map((g) => read[g[0]]);
+      return {
+        photos: kept,
+        said: t('{n} fotoğraftan {need} ayrı yüz seçildi: {list}.', { n: photos.length, need, list: kept.map((p) => photos.indexOf(p) + 1).join(', ') })
+          + ' ' + t('Aynı yüzü gösteren ya da yüzü okunamayan fotoğraflar kullanılmadı.')
+          + '\n' + t('Yukarıda yalnızca seçilen fotoğraflar duruyor; aşağıdaki numaralar onlara göre.'),
+      };
+    }
+    if (!quiet) note(t('{n} fotoğrafın {m} tanesinde yüz okundu; bunlar {k} ayrı yüz gösteriyor. Kurmak için {need} ayrı yüz gerekiyor.', { n: photos.length, m: read.length, k: groups.length, need })
+      + '\n' + t(groups.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+    return null;
+  } catch (err) {
+    if (!quiet) note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return null;
   } finally {
     wait.remove();
     setBusy(false);
@@ -275,7 +385,7 @@ export async function puzzleFromPhotos(photos, quiet) {
       for (let i = 0; i < photos.length; i++) {
         label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
         await drawn();
-        reads.push(readShot(await pixels(photos[i].blob), model));
+        reads.push(photos[i].shot && photos[i].shotOf === kind ? photos[i].shot : readShot(await pixels(photos[i].blob), model));
       }
       const lost = reads.map((x, i) => (x.ok ? -1 : i)).filter((i) => i >= 0);
       if (lost.length) return fail(lostNote(lost));

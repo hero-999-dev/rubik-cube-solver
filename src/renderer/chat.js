@@ -9,8 +9,8 @@ import { solve, closeSolution } from './solve.js';
 import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
 import { mirrorSet, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
-import { colorSet, cubeFromPhotos } from './photos-cube.js';
-import { readsOwn, guessPuzzle, puzzleFromPhotos } from './photos-puzzle.js';
+import { colorSet, cubeFromPhotos, sixOfMany } from './photos-cube.js';
+import { readsOwn, guessPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
 import { hasAi, showChoice } from './settings.js';
 
 // ---------- chat ----------
@@ -108,16 +108,17 @@ export async function send() {
   if (!text && !pending.length) return;
   const sent = pending.slice();
   let photos = sent;
-  // A picture cube is read from six photos of the mixed cube, with or without its solved pictures;
-  // a Sudoku cube from six photos of it mixed, and nothing else.
+  // A picture cube is read from photos of the six faces of the mixed cube, with or without its solved
+  // pictures; a Sudoku cube from photos of its six faces mixed, and nothing else. More photos than six
+  // may come: the six faces are picked among them when they are read.
   if (photoFaced() && sent.length) {
     const digits = puzzle === 'sudoku';
     const mixedOnes = digits ? sent.length : sent.filter((p) => !p.solved).length, shown = sent.length - mixedOnes;
-    if (mixedOnes !== 6 || shown > 6) {
-      note((mixedOnes !== 6
+    if (mixedOnes < 6 || shown > 6) {
+      note((mixedOnes < 6
         ? digits ? t('Sudoku küpünü kurmak için altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: mixedOnes }) : t('Resimli küpü kurmak için karışık küpün altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf «Karışık küp» olarak işaretli.', { n: mixedOnes })
         : t('En çok altı çözülmüş resim eklenebilir. Şu an {n} tane var.', { n: shown }))
-        + '\n' + t(mixedOnes > 6 || shown > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+        + '\n' + t(shown > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
       return;
     }
     pending.splice(0, sent.length);
@@ -136,12 +137,27 @@ export async function send() {
     const fresh = photos;
     photos = kept.map((old) => fresh.find((p) => p.face === old.face) || old);
   }
+  // More photos than the puzzle has faces: every photo is read, and one photo is kept for each face.
+  // A mirror cube's faces are all of one colour and a Square-1's are read together: not those.
+  const fresh = photos === sent && photos.length > 1 && !photos.some((p) => p.found || p.colors);
+  const many = () => photos === sent && photos.length > (readsOwn() || 6) && cube.kind !== 'mirror' && puzzle !== 'square1';
+  const pick = (quiet) => (readsOwn() ? facesOfMany(photos, quiet) : sixOfMany(photos, quiet));
+  // The puzzle on screen comes first: when a photo of each of its faces is among them, the photos
+  // show that puzzle (how many they are then says nothing: eight photos of a Pyraminx are not the
+  // eight faces of an FTO).
+  let chosen = many() ? await pick(true) : null;
   // Photos of another puzzle than the one on screen: the puzzle they show is read instead.
-  const other = photos === sent && photos.length > 1 && !photos.some((p) => p.found || p.colors) ? await guessPuzzle(photos) : null;
+  const other = fresh && !chosen ? await guessPuzzle(photos) : null;
   const was = puzzle;
   if (other) setPuzzle(other);
   // A puzzle other than a cube is read from as many photos as it has faces.
   const own = readsOwn();
+  if (!chosen && many()) {
+    const ai = await hasAi();
+    chosen = await pick(ai);
+    if (!chosen && !ai) return;
+  }
+  if (chosen) photos = chosen.photos;
   if (own && photos.length && photos.length !== own && !(await hasAi())) {
     note(t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need: own, n: photos.length })
       + '\n' + t(photos.length > own ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
@@ -157,9 +173,10 @@ export async function send() {
   renderTray();
   $('input').value = '';
   growInput();
-  addMessage('user', text, sent.map((p) => p.url));
+  addMessage('user', text, (chosen ? photos : sent).map((p) => p.url));
   if (photos.length) lastPhotos = photos;
   if (other) note(t('Bu fotoğraflarda {was} değil {now} var; {now} seçildi.', { was: maybe(PUZZLE_LABEL[was] || was), now: maybe(PUZZLE_LABEL[other] || other) }));
+  if (chosen) note(chosen.said);
 
   if (own && photos.length === own) {
     const ai = await hasAi();

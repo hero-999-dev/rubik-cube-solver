@@ -34,6 +34,17 @@
   document.documentElement.classList.add('web');
   // Every file kept on the device, so the app installed on a phone opens with no network.
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // A newer build takes the page over a few seconds after it opened, while the files on the screen
+    // are still the ones kept before: the page is then loaded once more, unless it was touched by then
+    // (what was begun in it would be lost; the newer build then shows the next time the page opens).
+    const kept = !!navigator.serviceWorker.controller;
+    let again = false, touched = false;
+    for (const what of ['pointerdown', 'keydown', 'drop', 'paste']) addEventListener(what, () => { touched = true; }, { capture: true, passive: true });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!kept || again || touched) return;
+      again = true;
+      location.reload();
+    });
     navigator.serviceWorker.register(new URL('../sw.js', document.baseURI), { scope: new URL('../', document.baseURI).pathname }).catch(() => {});
   }
   window.rcs = {

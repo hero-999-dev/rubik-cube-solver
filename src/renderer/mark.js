@@ -18,6 +18,10 @@ import { pictureFromPhotos, sudokuFromPhotos } from './photos-puzzle.js';
 // bottom left), so they stay with it when it is turned.
 let marking = null; // { list, at, done, w, h, corners (in the photo's points), k (photo points for one of the screen), under, over, knobs, drag }
 export let lostFaces = []; // the photos of the last reading in which no face was found
+// Whether the face a photo shows is known: its corners set by hand, or found when it was read.
+export const hasFace = (p) => !!(p.corners || p.grid);
+// The six faces of the mixed cube are all there, among however many photos.
+const sixFaces = () => photoFaced() && pending.filter((p) => !p.solved && hasFace(p)).length >= 6;
 export const setLostFaces = (v) => { lostFaces = v; };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const KNOBS = ['Sol üst köşe', 'Sağ üst köşe', 'Sağ alt köşe', 'Sol alt köşe'];
@@ -26,8 +30,10 @@ const MARK_PAD = 0.15;
 
 // The photos of the list shown one after the other; done(all) when the window closes: all is true
 // when the last photo was gone through, false when the user gave up.
-export function openMark(list, done) {
-  marking = { list: list.slice(), at: 0, done: done || null, knobs: null, drag: -1 };
+// untilSix: the photos are more than the six faces looked for (many photos of a mixed cube): one
+// that shows no face can be passed by, and the window closes with the sixth face.
+export function openMark(list, done, untilSix = false) {
+  marking = { list: list.slice(), at: 0, done: done || null, knobs: null, drag: -1, untilSix };
   if (!$('mark').open) $('mark').showModal();
   return showMark();
 }
@@ -64,6 +70,7 @@ async function showMark() {
   Object.assign(m, { w, h, pad, corners });
   $('mark-title').textContent = t('Fotoğraf {n}: yüzün dört köşesi', { n: pending.indexOf(p) + 1 || m.at + 1 }) + (m.list.length > 1 ? ` (${m.at + 1}/${m.list.length})` : '');
   $('mark-clear').hidden = !p.corners;
+  $('mark-skip').hidden = !m.untilSix;
   const svg = $('mark-svg');
   const el = (name, attrs) => {
     const e = document.createElementNS(SVG_NS, name);
@@ -146,8 +153,14 @@ function keepMark() {
 }
 function nextMark() {
   const m = marking;
-  if (m.at + 1 < m.list.length) { m.at++; pasteFaces().catch(() => {}); showMark(); } else closeMark(true);
+  // With the sixth face set there is nothing left to ask: the other photos are not gone through.
+  if (m.at + 1 < m.list.length && !(m.untilSix && sixFaces())) { m.at++; pasteFaces().catch(() => {}); showMark(); } else closeMark(true);
 }
+// A photo that shows no face (or the same face as another) is passed by as it is.
+$('mark-skip').addEventListener('click', () => {
+  if (!marking || !marking.knobs) return;
+  nextMark();
+});
 $('mark-ok').addEventListener('click', () => {
   if (!marking || !marking.knobs) return;
   keepMark();
@@ -188,7 +201,9 @@ let pasteRun = 0;
 export async function pasteFaces() {
   if (!photoFaced()) { pastedKey = ''; return; }
   const run = ++pasteRun, kind = puzzle;
-  const mixedOnes = pending.filter((p) => !p.solved).slice(0, 6);
+  // Among more photos than six, the faces shown are those of the photos whose face is known.
+  const mixed = pending.filter((p) => !p.solved);
+  const mixedOnes = (mixed.length > 6 ? mixed.filter(hasFace) : mixed).slice(0, 6);
   await Promise.all(mixedOnes.map((p) => p.ready));
   // While the photos are read the cube stays as it is: they come back to the tray, or a cube is built.
   const late = () => run !== pasteRun || busy || puzzle !== kind;
@@ -225,8 +240,7 @@ export async function pasteFaces() {
 // With the corners of the sixth face of the mixed cube set by hand, the photos are read as if sent.
 export function readWhenAll() {
   if (busy || !photoFaced()) return;
-  const mixedOnes = pending.filter((p) => !p.solved);
-  if (mixedOnes.length === 6 && pending.length <= (puzzle === 'sudoku' ? 6 : 12) && mixedOnes.every((p) => p.corners)) send();
+  if (pending.filter((p) => !p.solved && hasFace(p)).length === 6) send();
 }
 
 // A picture cube's photos read, or a Sudoku cube's. When they are not, they wait in the tray again, and the photos in
@@ -239,11 +253,13 @@ export async function readPictures(sent) {
   renderTray();
   const lost = lostFaces;
   if (!lost.length) return;
+  // More mixed photos than six: the faces are picked among them, and not every photo has to show one.
+  const many = sent.filter((p) => !p.solved).length > 6;
   openMark(lost, (all) => {
-    if (!all || busy || lost.some((p) => !p.corners)) return;
-    if (pending.length !== sent.length || sent.some((p) => !pending.includes(p))) return;
-    pending.splice(0, pending.length);
+    if (!all || busy || (many ? !sixFaces() : lost.some((p) => !p.corners))) return;
+    // The photos as they stand in the tray now: one that shows two faces is there twice.
+    const again = pending.splice(0, pending.length);
     renderTray();
-    readPictures(sent);
-  });
+    readPictures(again);
+  }, many);
 }

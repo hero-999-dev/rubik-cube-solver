@@ -705,16 +705,19 @@ export class Twisty {
       return out;
     }
     const keys = Object.keys(this.built.turns);
-    const out = [];
-    let last = '';
-    while (out.length < length) {
-      const key = keys[Math.floor(Math.random() * keys.length)];
-      if (key === last) continue;
-      last = key;
-      const steps = this.built.turns[key].steps;
-      out.push(key + SUFFIX[steps[Math.floor(Math.random() * steps.length)]]);
+    // A small puzzle (a Floppy has 192 states) can come out solved by chance: such a run is drawn again.
+    for (let tries = 0; ; tries++) {
+      const out = [];
+      let last = '';
+      while (out.length < length) {
+        const key = keys[Math.floor(Math.random() * keys.length)];
+        if (key === last) continue;
+        last = key;
+        const steps = this.built.turns[key].steps;
+        out.push(key + SUFFIX[steps[Math.floor(Math.random() * steps.length)]]);
+      }
+      if (!out.length || tries >= 20 || !new Twisty(this.kind).setState(this.state).apply(out.join(' ')).isSolved()) return out;
     }
-    return out;
   }
 
   // What a turn does, in words. The words are Turkish and each is a whole text with {parts}; say

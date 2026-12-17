@@ -89,11 +89,14 @@ export async function addFiles(files) {
     try {
       const blob = await shrink(file);
       // A picture cube: the first six photos are the mixed cube's faces, any after them its solved pictures.
-      pending.push({ blob, url: URL.createObjectURL(blob), face: '', solved: puzzle === 'picture' && pending.filter((p) => !p.solved).length >= 6 });
+      // auto: nobody said yet which of the two it shows.
+      pending.push({ blob, url: URL.createObjectURL(blob), face: '', auto: true, solved: puzzle === 'picture' && pending.filter((p) => !p.solved).length >= 6 });
     } catch {
       note(t('“{name}” açılamadı. JPG ya da PNG olarak gönder (HEIC desteklenmiyor).', { name: file.name }));
     }
   }
+  // More photos than six faces and six pictures: many photos of the mixed cube, its faces picked among them.
+  if (puzzle === 'picture' && pending.length > 12) for (const p of pending) if (p.auto) p.solved = false;
   renderTray();
 }
 
@@ -102,7 +105,9 @@ export function renderTray() {
   tray.hidden = pending.length === 0;
   $('off-build').disabled = pending.length === 0;
   const other = readsOwn(), pictured = puzzle === 'picture', digits = puzzle === 'sudoku';
+  const mixedCount = pictured ? pending.filter((p) => !p.solved).length : pending.length;
   $('off-note').textContent = !pending.length ? ''
+    : mixedCount > (other || 6) && puzzle !== 'mirror' && puzzle !== 'square1' ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : digits ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })
     : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other })
@@ -157,7 +162,7 @@ export function renderTray() {
     what.setAttribute('aria-label', t('Fotoğraf {n} neyi gösteriyor', { n: i + 1 }));
     what.append(new Option(t('Karışık küp'), ''), new Option(t('Çözülmüş resim'), '1'));
     what.value = p.solved ? '1' : '';
-    what.addEventListener('change', () => { p.solved = what.value === '1'; renderTray(); });
+    what.addEventListener('change', () => { p.solved = what.value === '1'; p.auto = false; renderTray(); });
     // A picture cube or a Sudoku cube: the corners of the face set by hand, where the photo does not show it face on.
     const markIt = document.createElement('button');
     markIt.type = 'button';

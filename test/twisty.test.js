@@ -126,3 +126,12 @@ test('Square-1: a scramble that ends in the wrong parity is still solved', () =>
     assert.equal(p.apply(r.moves.join(' ')).isSolved(), true);
   }
 });
+
+test('a scramble never leaves a small puzzle solved', () => {
+  for (const kind of ['floppy', 'tower', 'minipyraminx']) {
+    for (let i = 0; i < 2000; i++) {
+      const p = new Twisty(kind);
+      assert.equal(p.apply(p.scramble(20).join(' ')).isSolved(), false, kind);
+    }
+  }
+});

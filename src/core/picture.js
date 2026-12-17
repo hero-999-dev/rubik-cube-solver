@@ -503,6 +503,14 @@ export function markedFace(corners) {
   return { corners: corners.map(([x, y]) => [x, y]), score: 0, weak: false, whole: false, marked: true, cols: THIRDS, rows: THIRDS };
 }
 
+// The face of the mixed cube a photo shows: the one set by hand (mark: its four corners, or a face
+// found before), else the one found. Null when the photo shows no grid and no lines between the
+// tiles either: a cube seen from a corner, or not a cube.
+export function shotFace(image, mark = null) {
+  const face = (!mark ? null : Array.isArray(mark) ? markedFace(mark) : mark) || findPictureFace(image);
+  return face && (face.marked || !(face.whole && face.inner < INNER)) ? face : null;
+}
+
 // Whether four corners are a face that can be read: taken in turn (top left, top right, bottom
 // right, bottom left) they go round clockwise, no corner bends inwards and no side is shorter than
 // least points.

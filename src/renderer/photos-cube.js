@@ -2,11 +2,13 @@
 import { FACES } from '../core/cube.js';
 import { findFace } from '../core/stickers.js';
 import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
+import { squareTurns, sameFace, groupsOf } from '../core/pick.js';
 import { COLOR_HEX } from './view3d.js';
 import { t } from './i18n.js';
 import { rcs, $, COLOR_NAME, view, puzzle, cube } from './state.js';
 import { setPuzzle } from './stage.js';
-import { setBusy, busy, addMessage, note } from './chat.js';
+import { setBusy, busy, addMessage, note, pending, send } from './chat.js';
+import { renderTray } from './tray.js';
 import { SPOT, pixels, goOn, photoWords, cap } from './photos-mirror.js';
 
 // ---------- a plain cube from photos ----------
@@ -58,6 +60,80 @@ export async function cubeFromPhotos(photos, quiet) {
   } catch (err) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return false;
+  } finally {
+    wait.remove();
+    setBusy(false);
+    $('send').disabled = false;
+  }
+}
+
+// More than six photos of a plain cube: every photo is read, photos of the same face are told by
+// their colours (the face turned every way), and one photo is kept for each face: the one the user
+// gave a face, else the first. quiet: an AI will be asked when six faces are not found, so nothing
+// is said then. Returns { photos: the six kept, said: what to tell about it } or null.
+export async function sixOfMany(photos, quiet) {
+  setBusy(true);
+  $('send').disabled = true;
+  const wait = addMessage('ai wait', '');
+  const label = document.createElement('span');
+  label.className = 'dots';
+  wait.append(label);
+  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
+  try {
+    for (let i = 0; i < photos.length; i++) {
+      if (photos[i].colors) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      const image = await pixels(photos[i].blob);
+      const grid = findFace(image);
+      photos[i].grid = grid;
+      photos[i].colors = faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0);
+    }
+    const likely = cube.kind === 'nxn' ? cube.n : 3;
+    const n = sideOf(photos.map((p) => (p.colors.ok ? { ok: true, rows: p.colors.n, cols: p.colors.n } : p.grid)), likely) || likely;
+    for (let i = 0; i < photos.length; i++) {
+      const p = photos[i];
+      if ((p.colors.ok && p.colors.n === n) || !p.grid || !p.grid.ok) continue;
+      label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
+      await drawn();
+      p.colors = faceColors(await pixels(p.blob), p.grid, n);
+    }
+    const read = photos.filter((p) => p.colors.ok && p.colors.n === n);
+    const ways = squareTurns(n);
+    const groups = groupsOf(read, (a, b) => sameFace(a.colors.cells, b.colors.cells, ways));
+    if (groups.length === 6) {
+      const kept = groups.map((g) => read[g.find((i) => read[i].face) ?? g[0]]).sort((a, b) => photos.indexOf(a) - photos.indexOf(b));
+      return {
+        photos: kept,
+        said: t('{n} fotoğraftan {need} ayrı yüz seçildi: {list}.', { n: photos.length, need: 6, list: kept.map((p) => photos.indexOf(p) + 1).join(', ') })
+          + ' ' + t('Aynı yüzü gösteren ya da yüzü okunamayan fotoğraflar kullanılmadı.')
+          + '\n' + t('Yukarıda yalnızca seçilen fotoğraflar duruyor; aşağıdaki numaralar onlara göre.'),
+      };
+    }
+    if (quiet) return null;
+    // Few faces read among many photos: they may show a picture cube, which is read another way.
+    const pictured = read.length * 2 < photos.length;
+    const el = note(t('{n} fotoğrafın {m} tanesinde yüz okundu; bunlar {k} ayrı yüz gösteriyor. Kurmak için {need} ayrı yüz gerekiyor.', { n: photos.length, m: read.length, k: groups.length, need: 6 })
+      + '\n' + t(groups.length > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.')
+      + (pictured ? '\n' + t('Fotoğraflarda resimli bir küp varsa aşağıdaki düğme onları resimli küp olarak okur.') : ''));
+    if (pictured) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('Resimli küp olarak dene');
+      button.addEventListener('click', () => {
+        if (busy || !pending.length) return;
+        setPuzzle('picture');
+        // What was read of them as a plain cube's faces is of no use to the picture cube.
+        for (const p of pending) Object.assign(p, { solved: false, auto: false, grid: null, colors: null, sought: false });
+        renderTray();
+        send();
+      });
+      el.append(button);
+    }
+    return null;
+  } catch (err) {
+    if (!quiet) note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
+    return null;
   } finally {
     wait.remove();
     setBusy(false);
