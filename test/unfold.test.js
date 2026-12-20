@@ -51,7 +51,7 @@ test('a puzzle that keeps its shape shows every colour as often after turns as b
     puzzle.apply(Array.isArray(moves) ? moves.join(' ') : moves);
     const mixed = netOf(puzzle);
     assert.equal(mixed.stickers.filter((s) => !s.clip).length, solved.stickers.filter((s) => !s.clip).length, name);
-    if (SHAPES[name] && !SHAPES[name].metal) continue; // changes shape: drawn on its solved shape
+    if (SHAPES[name] && (!SHAPES[name].metal || SHAPES[name].exact)) continue; // changes shape: drawn on its solved shape
     assert.deepEqual(counts(mixed), counts(solved), name);
   }
 });

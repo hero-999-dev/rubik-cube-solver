@@ -392,6 +392,8 @@ export const LESSONS = {
   void: { method: 'cube3.method', steps: [introStep('void.intro'), ...CUBE3, voidParity] },
   super: { method: 'cube3.method', steps: [introStep('super.intro'), ...CUBE3, centres] },
   fisher: { method: 'cube3.method', steps: [introStep('fisher.intro'), ...CUBE3, centres] },
+  windmill: { method: 'cube3.method', steps: [introStep('windmill.intro'), ...CUBE3, centres] },
+  ghost: { method: 'cube3.method', steps: [introStep('ghost.intro'), ...CUBE3, centres] },
   axis: { method: 'cube3.method', steps: [introStep('axis.intro'), ...CUBE3, centres] },
   morphix: { method: 'cube3.method', steps: [introStep('morphix.intro'), ...CUBE3, centres] },
   octa: { method: 'cube3.method', steps: [introStep('octa.intro'), ...CUBE3, centres] },

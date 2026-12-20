@@ -232,7 +232,7 @@ function centresStep(stepId) {
     return cube;
   };
 }
-const SHOWS_CENTRES = ['super', 'fisher', 'axis', 'morphix', 'octa'];
+const SHOWS_CENTRES = ['super', 'fisher', 'windmill', 'ghost', 'axis', 'morphix', 'octa'];
 
 // The 3x3 steps on 54 stickers (home face letters), held first with white on top and green in front.
 // When a step finds no way, fix(stepId, stickers, out) may change the puzzle (a big cube's parity) and
@@ -266,7 +266,7 @@ export function stepsOf(out) {
   return steps;
 }
 
-export const GUIDED = ['2x2', '3x3', 'mirror', 'void', 'super', 'barrel', 'fisher', 'axis', 'morphix', 'octa', 'pyramorphix', 'mirror2', 'dodeca2'];
+export const GUIDED = ['2x2', '3x3', 'mirror', 'void', 'super', 'barrel', 'fisher', 'windmill', 'ghost', 'axis', 'morphix', 'octa', 'pyramorphix', 'mirror2', 'dodeca2'];
 
 export function guide(name, puzzle) {
   const two = puzzle.n === 2;

@@ -41,7 +41,9 @@ test('plain and mirror cubes are judged too', () => {
   // Two corners of a mirror cube swapped.
   const mirror = mix(new Cube(3, 'mirror'));
   assert.equal(reachable(mirror), true);
-  const [a, b] = mirror.cubies.filter((c) => c.home.every((v) => v));
+  // (two that the turns have carried differently: swapping what is the same would change nothing)
+  const corners = mirror.cubies.filter((c) => c.home.every((v) => v));
+  const a = corners[0], b = corners.find((c) => c.m.some((v, i) => v !== a.m[i]));
   [a.m, b.m] = [b.m, a.m];
   assert.equal(reachable(mirror), false);
 });

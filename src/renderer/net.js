@@ -9,7 +9,7 @@ import { stickersNow } from '../core/picture.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const AT = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 const NAME = { U: 'Üst', F: 'Ön', R: 'Sağ', B: 'Arka', L: 'Sol', D: 'Alt' };
-const GOLD = [217, 178, 74];
+const GOLD = [217, 178, 74], SILVER = [201, 206, 214];
 
 // Cubes with six square faces are drawn here; every other puzzle is unfolded by core/unfold.js.
 const SQUARE = ['nxn', 'void', 'super', 'mirror'];
@@ -133,7 +133,7 @@ export class NetView {
       }
       for (const f of flat.faces) el('polygon', { points: line(f), class: 'face-box' });
       flat.stickers.forEach((st, i) => {
-        const fill = st.light !== undefined ? 'rgb(' + GOLD.map((v) => Math.round(v * st.light)).join(',') + ')' : hex(COLOR_HEX[st.color] ?? COLOR_HEX.X);
+        const fill = st.light !== undefined ? 'rgb(' + (flat.silver ? SILVER : GOLD).map((v) => Math.round(v * st.light)).join(',') + ')' : hex(COLOR_HEX[st.color] ?? COLOR_HEX.X);
         el('polygon', {
           points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : ''), 'data-i': i,
           ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}),

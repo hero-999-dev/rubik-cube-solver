@@ -205,6 +205,20 @@ Com o amarelo em cima faça \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` gi
 - Em cima e embaixo, o que parece uma quina é uma aresta do 3x3, e o que parece o meio de um lado é uma quina.
 
 Guie-se por como as peças se movem, não pela aparência, e siga os passos do 3x3: o 3D mostra cada um no Fisher Cube. Dá para ver como os centros estão girados: o passo 8 os acerta.`,
+  'ghost.intro.title': `O Ghost Cube`,
+  'ghost.intro.text': `O Ghost Cube é um 3x3 de uma cor só: o cubo está girado e deslocado em relação ao 3x3 que tem dentro, então não há duas peças iguais. Resolvido, é um cubo liso.
+
+- Com o cubo inteiro, os cortes das camadas de cima e de baixo não ficam alinhados com os da camada do meio: primeiro essas duas são giradas um pouco para que as outras possam girar. O 3D faz isso sozinho no primeiro movimento e volta a mostrar o cubo inteiro quando está resolvido.
+- Não há cores: a forma de uma peça diz onde ela fica.
+
+Guie-se por como as peças se movem, não pela aparência, e siga os passos do 3x3: o 3D mostra cada um no Ghost Cube. Dá para ver como os centros laterais estão girados: o passo 8 acerta os centros.`,
+  'windmill.intro.title': `O Windmill Cube`,
+  'windmill.intro.text': `O Windmill Cube é um 3x3 com os cortes girados até saírem pelas quatro arestas verticais: as camadas giram como sempre, mas as peças parecem diferentes.
+
+- Em cima e embaixo, o triângulo é uma quina do 3x3; mostra duas cores, não três.
+- As peças da camada do meio mostram uma cor só: o triângulo é uma aresta do 3x3, a de quatro lados um centro lateral (só gira no lugar).
+
+Guie-se por como as peças se movem, não pela aparência, e siga os passos do 3x3: o 3D mostra cada um no Windmill Cube. Dá para ver como os centros estão girados: o passo 8 os acerta.`,
   'fisher4.intro.title': `O Fisher 4x4`,
   'fisher4.intro.text': `O Fisher 4x4 é um 4x4 cortado a 45 graus: cada camada gira como num 4x4, mas as peças têm outras formas.
 

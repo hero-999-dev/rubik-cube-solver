@@ -23,6 +23,19 @@ const TILT = [[2 / 3, 2 / 3, -1 / 3], [-1 / 3, 2 / 3, 2 / 3], [2 / 3, -1 / 3, 2 
 // A cube turned 45° about the up axis.
 const FISHER = [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([H, 0, H], 1.5, 'G'),
   plane([H, 0, -H], 1.5, 'R'), plane([-H, 0, -H], 1.5, 'B'), plane([-H, 0, H], 1.5, 'O')];
+// A cube turned about the up axis just far enough for each upright cut of a 3x3 (0.5 from the middle)
+// to leave through one of its four upright edges: cos a − sin a = 1/3, about 31°.
+const WIND = Math.acos(1 / (3 * Math.SQRT2)) - Math.PI / 4;
+const WC = Math.cos(WIND), WS = Math.sin(WIND);
+const WINDMILL = [plane([0, 1, 0], 1.5, 'W'), plane([0, -1, 0], 1.5, 'Y'), plane([WS, 0, WC], 1.5, 'G'),
+  plane([WC, 0, -WS], 1.5, 'R'), plane([-WS, 0, -WC], 1.5, 'B'), plane([-WC, 0, WS], 1.5, 'O')];
+// v turned by `angle` about the up axis (anticlockwise seen from above).
+export const spin = (v, angle) => {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return [v[0] * c + v[2] * s, v[1], v[2] * c - v[0] * s];
+};
+// A cube off the middle of the 3x3 inside it and turned about the up axis.
+const GHOST = box([-1.72, -1.39, -1.41], [1.28, 1.61, 1.59], 'MMMMMM').map((p) => plane(spin(p.n, 0.24), p.d, p.color));
 // A regular dodecahedron standing so that each of a 2x2's three cuts halves four of its faces: the
 // first six faces, then the face opposite each in the same order.
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -40,6 +53,10 @@ export const SHAPES = {
   // The same solid on a 4x4. Its cut through the middle meets each side at a corner, so a side shows
   // three columns; 0.72 makes them, and the rows, about as wide as each other.
   fisher4: { label: 'Fisher 4x4', n: 4, cuts: [0.72, 0.72, 0.72], size: 3.1, planes: FISHER },
+  // The layers are as thick as a plain 3x3's; a side shows two columns, a narrow and a wide one, and
+  // no upright edge of the solid is cut: a corner of the 3x3 shows two colours, an edge of its middle
+  // layer one.
+  windmill: { label: 'Windmill', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.1, planes: WINDMILL },
   axis: {
     label: 'Axis', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.1,
     planes: TILT.flatMap((v, i) => [plane(v, 1.5, 'RWG'[i]), plane(v.map((x) => -x), 1.5, 'OYB'[i])]),
@@ -69,6 +86,15 @@ export const SHAPES = {
     label: 'Mirror 5x5', n: 5, cuts: [0.5, 0.5, 0.5], wide: 1.5, size: 5.6, metal: true, offset: [-0.3, 0.25, -0.15],
     planes: box([-2.2, -2.75, -2.35], [2.8, 2.25, 2.65], 'MMMMMM'),
   },
+  // Ghost cube: one colour, and no two pieces alike. A cube that stands turned and off the middle of
+  // a 3x3. Whole, its bottom and top layers are cut at other angles than the middle one: they must be
+  // turned a little (twist: each layer from the bottom up, about the up axis) before any other layer
+  // turns, and the pieces are kept here as they stand then. exact: every piece has one place only
+  // (in a mirror cube of another size like pieces may swap).
+  ghost: {
+    label: 'Ghost', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.5, metal: true, silver: true, exact: true, twist: [-0.36, 0, 0.29],
+    offset: [0.19, -0.11, -0.14], planes: GHOST,
+  },
   // Twelve colours; every piece shows half of three faces.
   dodeca2: { label: 'Dodekahedron 2x2', n: 2, cuts: [0, 0, 0], size: 3.4, planes: dodeca(1.6, 'WRGPYBEOLKNC') },
 };
@@ -79,6 +105,9 @@ const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => scale(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+
+// How far the layer of a piece is turned about the up axis against the whole solid (a ghost cube).
+export const twistOf = (shape, home) => (shape.twist ? shape.twist[(home[1] + shape.n - 1) / 2] : 0);
 
 // The one point three planes share, or null when two of them are parallel.
 function corner(p, q, r) {
@@ -92,7 +121,8 @@ function corner(p, q, r) {
 // [{ normal, color, points }] — color is null on a cut between layers, points run anticlockwise seen
 // from outside. Empty when the solid leaves nothing of that piece.
 export function pieceFaces(shape, home) {
-  const planes = shape.planes.map((p) => ({ n: p.n, d: p.d, color: p.color }));
+  const turned = twistOf(shape, home);
+  const planes = shape.planes.map((p) => ({ n: turned ? spin(p.n, turned) : p.n, d: p.d, color: p.color }));
   for (let a = 0; a < 3; a++) {
     const e = [0, 0, 0];
     e[a] = 1;

@@ -204,6 +204,20 @@ Halte Gelb oben und mach \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` dreht
 - Oben und unten ist, was wie eine Ecke aussieht, eine Kante des 3x3, und was wie die Mitte einer Seite aussieht, eine Ecke.
 
 Richte dich danach, wie sich die Steine bewegen, nicht wie sie aussehen, und folge den 3x3-Schritten: die 3D-Ansicht zeigt jeden am Fisher Cube. Man sieht, wie seine Mittelstücke gedreht sind: Schritt 8 richtet sie.`,
+  'ghost.intro.title': `Der Ghost Cube`,
+  'ghost.intro.text': `Der Ghost Cube ist ein 3x3 in einer Farbe: der Würfel steht gedreht und versetzt um das 3x3 in seinem Inneren, deshalb gleicht kein Stein einem anderen. Gelöst ist er ein glatter Würfel.
+
+- Am ganzen Würfel liegen die Schnitte der oberen und der unteren Ebene nicht in einer Linie mit denen der mittleren: diese beiden werden zuerst ein Stück gedreht, damit sich die anderen drehen lassen. Die 3D-Ansicht macht das beim ersten Zug von selbst und zeigt den Würfel wieder ganz, sobald er gelöst ist.
+- Es gibt keine Farben: die Form eines Steins sagt, wohin er gehört.
+
+Richte dich danach, wie sich die Steine bewegen, nicht wie sie aussehen, und folge den 3x3-Schritten: die 3D-Ansicht zeigt jeden am Ghost Cube. Man sieht, wie die seitlichen Mittelstücke gedreht sind: Schritt 8 richtet die Mittelstücke.`,
+  'windmill.intro.title': `Der Windmill Cube`,
+  'windmill.intro.text': `Der Windmill Cube ist ein 3x3, dessen Schnitte so weit gedreht sind, dass sie durch die vier senkrechten Kanten laufen: die Ebenen drehen sich wie gewohnt, aber die Steine sehen anders aus.
+
+- Oben und unten ist das Dreieck eine Ecke des 3x3; es zeigt zwei Farben, nicht drei.
+- Die Steine der mittleren Ebene zeigen eine Farbe: das Dreieck ist eine Kante des 3x3, der viereckige Stein ein seitliches Mittelstück (es dreht sich nur auf der Stelle).
+
+Richte dich danach, wie sich die Steine bewegen, nicht wie sie aussehen, und folge den 3x3-Schritten: die 3D-Ansicht zeigt jeden am Windmill Cube. Man sieht, wie seine Mittelstücke gedreht sind: Schritt 8 richtet sie.`,
   'fisher4.intro.title': `Der Fisher 4x4`,
   'fisher4.intro.text': `Der Fisher 4x4 ist ein um 45 Grad versetzt geschnittener 4x4: jede Schicht dreht sich wie beim 4x4, aber die Steine haben andere Formen.
 

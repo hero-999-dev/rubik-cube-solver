@@ -251,8 +251,9 @@ export class Cube {
 
   isSolved() {
     // A mirror cube of another size (shapes.js, metal): its pieces differ by size alone, so those of
-    // one kind on a face may stand in each other's places, as on a plain cube.
-    const metal = !!SHAPES[this.kind] && !!SHAPES[this.kind].metal;
+    // one kind on a face may stand in each other's places, as on a plain cube. Not so on a ghost
+    // cube (exact), where no two pieces are alike.
+    const metal = !!SHAPES[this.kind] && !!SHAPES[this.kind].metal && !SHAPES[this.kind].exact;
     if (!metal && !['nxn', 'mirror', 'void'].includes(this.kind)) {
       const first = this.cubies[0].m;
       return this.cubies.every((c) => c.m.every((v, i) => v === first[i]));

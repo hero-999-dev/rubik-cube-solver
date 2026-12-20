@@ -204,6 +204,20 @@ Jaune en haut, faites \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` tourne l
 - En haut et en bas, ce qui ressemble à un coin est une arête du 3x3, et ce qui ressemble au milieu d'un côté est un coin.
 
 Fiez-vous à la façon dont les pièces bougent, pas à leur aspect, et suivez les étapes du 3x3 : la 3D joue chacune sur le Fisher Cube. Ses centres montrent dans quel sens ils sont tournés : l'étape 8 les remet dans le bon sens.`,
+  'ghost.intro.title': `Le Ghost Cube`,
+  'ghost.intro.text': `Le Ghost Cube est un 3x3 d'une seule couleur : le cube est tourné et décalé par rapport au 3x3 qu'il contient, si bien qu'aucune pièce ne ressemble à une autre. Résolu, c'est un simple cube.
+
+- Quand le cube est entier, les coupes des couches du haut et du bas ne sont pas alignées sur celles de la couche du milieu : ces deux couches sont d'abord tournées un peu pour que les autres puissent tourner. La 3D le fait d'elle-même au premier mouvement et montre de nouveau le cube entier une fois résolu.
+- Il n'y a pas de couleurs : la forme d'une pièce dit où elle va.
+
+Fiez-vous à la façon dont les pièces bougent, pas à leur aspect, et suivez les étapes du 3x3 : la 3D joue chacune sur le Ghost Cube. Les centres de côté montrent dans quel sens ils sont tournés : l'étape 8 remet les centres dans le bon sens.`,
+  'windmill.intro.title': `Le Windmill Cube`,
+  'windmill.intro.text': `Le Windmill Cube est un 3x3 dont les coupes sont tournées jusqu'à sortir par les quatre arêtes verticales : les couches tournent comme d'habitude, mais les pièces ont un autre aspect.
+
+- En haut et en bas, le triangle est un coin du 3x3 ; il montre deux couleurs, pas trois.
+- Les pièces de la couche du milieu montrent une seule couleur : le triangle est une arête du 3x3, la pièce à quatre côtés un centre de côté (il tourne seulement sur place).
+
+Fiez-vous à la façon dont les pièces bougent, pas à leur aspect, et suivez les étapes du 3x3 : la 3D joue chacune sur le Windmill Cube. Ses centres montrent dans quel sens ils sont tournés : l'étape 8 les remet dans le bon sens.`,
   'fisher4.intro.title': `Le Fisher 4x4`,
   'fisher4.intro.text': `Le Fisher 4x4 est un 4x4 découpé à 45 degrés : chaque couche tourne comme sur un 4x4, mais les pièces ont d'autres formes.
 

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
+import { SHAPES, pieceFaces, inset, twistOf } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 
 export const COLOR_HEX = {
@@ -88,6 +88,7 @@ export class CubeView {
     this.materials = {};
     this.body = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.55, metalness: 0.1 });
     this.mirror = new THREE.MeshStandardMaterial({ color: 0xd9b24a, roughness: 0.16, metalness: 1 });
+    this.silver = new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.2, metalness: 1 });
     // A lesson shows only the pieces that matter in a step: focus(cubie) false draws the piece grey.
     this.focus = null;
     this.dimmed = new THREE.MeshStandardMaterial({ color: 0x4b4f58, roughness: 0.8, metalness: 0, envMapIntensity: 0.2 });
@@ -213,9 +214,10 @@ export class CubeView {
           const points = inset(f.points, f.normal, 0.03);
           return points && { points: points.map((q) => q.map((v, i) => v + f.normal[i] * 0.004)), n: f.normal };
         }).filter(Boolean);
-        const plates = new THREE.Mesh(flat(outer), this.mirror);
+        const metal = shape.silver ? this.silver : this.mirror;
+        const plates = new THREE.Mesh(flat(outer), metal);
         g.add(plates);
-        this.plates.push({ mesh: plates, cubie });
+        this.plates.push({ mesh: plates, cubie, metal });
         const all = faces.flatMap((f) => f.points);
         const middle = all.reduce((sum, q) => sum.add(new THREE.Vector3(...q)), new THREE.Vector3()).divideScalar(all.length);
         for (const m of [body, plates]) {
@@ -226,7 +228,7 @@ export class CubeView {
       }
       for (const f of faces) {
         if (!f.color) continue;
-        const points = inset(f.points, f.normal, 0.055);
+        const points = f.sticker || inset(f.points, f.normal, 0.055);
         if (!points) continue;
         const lifted = points.map((p) => p.map((v, i) => v + f.normal[i] * 0.004));
         const sticker = new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color));
@@ -418,14 +420,24 @@ export class CubeView {
     });
   }
 
-  // Brings meshes in line with the model: orientation of every cubie and colour of every sticker.
-  sync() {
-    const m4 = new THREE.Matrix4();
+  // Every piece turned as the model has it. A ghost cube (shapes.js: twist) is shown whole while it is
+  // solved and at rest: its top and bottom layers turned back from where the other layers can turn.
+  // Before a layer turns, the pieces are set as the model has them again (animate, a drag).
+  align(rest = false) {
+    const m4 = new THREE.Matrix4(), back = new THREE.Quaternion();
+    const shape = SHAPES[this.cube.kind];
+    this.whole = rest && !!shape && !!shape.twist && this.cube.isSolved();
     this.cube.cubies.forEach((c, i) => {
       const m = c.m;
       m4.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
       this.groups[i].quaternion.setFromRotationMatrix(m4);
+      if (this.whole) this.groups[i].quaternion.multiply(back.setFromAxisAngle(AXES[1], -twistOf(shape, c.home)));
     });
+  }
+
+  // Brings meshes in line with the model: orientation of every cubie and colour of every sticker.
+  sync() {
+    this.align(true);
     const dim = (cubie) => !!this.focus && !this.focus(cubie);
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
@@ -433,7 +445,7 @@ export class CubeView {
       mesh.material = dim(cubie) ? this.dimmed : mesh.userData.skin || this.material(cubie.stickers[si].color);
     }
     for (const { mesh, cubie, color } of this.shapeStickers) mesh.material = dim(cubie) ? this.dimmed : this.material(color);
-    for (const { mesh, cubie } of this.plates) mesh.material = dim(cubie) ? this.dimmed : this.mirror;
+    for (const { mesh, cubie, metal } of this.plates) mesh.material = dim(cubie) ? this.dimmed : metal || this.mirror;
     if (this.instanced) {
       const inst = this.instanced;
       // Big cubes draw their stickers as instances: a piece that does not matter in a lesson step is grey.
@@ -465,6 +477,7 @@ export class CubeView {
       this.sync();
       return Promise.resolve();
     }
+    if (this.whole) this.align();
     // A cube's move names a layer and quarter turns; a twisty puzzle's brings its axis and angle.
     // A move may turn two layers at once, each its own way (a Square-1's (x,y)).
     const parts = (move.parts || [move]).map((part) => {
@@ -542,6 +555,7 @@ export class CubeView {
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.drag) {
         if (Math.hypot(dx, dy) < 8) return;
+        if (this.whole) this.align();
         down.drag = this.cube.twisty ? this.beginTwistyDrag(down.hit, dx, dy)
           : SHAPES[this.cube.kind] ? this.beginShapeDrag(down.hit, dx, dy) : this.beginDrag(down.hit, dx, dy);
         if (!down.drag) { down.grab = false; return; }
@@ -682,7 +696,9 @@ export class CubeView {
   liftGroups(groups, axis, angle, unit) {
     const lift = this.cube.twisty && this.cube.built.def.lift;
     if (!lift || !unit) return;
-    const up = lift * Math.abs(Math.sin((Math.PI * angle) / unit));
+    // quick: up early in the turn and down late (the root), where pieces part only well off the rest.
+    const part = Math.abs(Math.sin((Math.PI * angle) / unit));
+    const up = lift * (this.cube.built.def.quick ? Math.sqrt(part) : part);
     for (const g of groups) g.position.copy(axis).multiplyScalar(up);
   }
 

@@ -87,7 +87,7 @@ test('algorithms: groups repeat, inverse undoes', () => {
 });
 
 test('the centres step turns only centres, and the void parity is one a cube with centres never has', () => {
-  for (const name of ['super', 'fisher', 'axis', 'morphix', 'octa']) {
+  for (const name of ['super', 'fisher', 'windmill', 'ghost', 'axis', 'morphix', 'octa']) {
     const step = LESSONS[name].steps.at(-1);
     for (const c of step.cases) {
       const p = startOf(name, step, c);

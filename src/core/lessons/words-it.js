@@ -204,6 +204,20 @@ Con il giallo in alto fai \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` ruot
 - Sopra e sotto, quello che sembra un angolo è uno spigolo del 3x3, e quello che sembra il mezzo di un lato è un angolo.
 
 Guarda come si muovono i pezzi, non come appaiono, e segui i passi del 3x3: il 3D mostra ognuno sul Fisher Cube. Si vede come sono ruotati i suoi centri: il passo 8 li sistema.`,
+  'ghost.intro.title': `Il Ghost Cube`,
+  'ghost.intro.text': `Il Ghost Cube è un 3x3 di un solo colore: il cubo è ruotato e spostato rispetto al 3x3 che ha dentro, quindi non ci sono due pezzi uguali. Risolto, è un cubo liscio.
+
+- A cubo intero, i tagli degli strati sopra e sotto non sono allineati a quelli dello strato di mezzo: prima questi due vanno ruotati un po', così gli altri possono ruotare. Il 3D lo fa da solo alla prima mossa e mostra di nuovo il cubo intero quando è risolto.
+- Non ci sono colori: la forma di un pezzo dice dove va.
+
+Guarda come si muovono i pezzi, non come appaiono, e segui i passi del 3x3: il 3D mostra ognuno sul Ghost Cube. Si vede come sono ruotati i centri laterali: il passo 8 sistema i centri.`,
+  'windmill.intro.title': `Il Windmill Cube`,
+  'windmill.intro.text': `Il Windmill Cube è un 3x3 con i tagli ruotati fino a uscire dai quattro spigoli verticali: gli strati ruotano come al solito, ma i pezzi hanno un altro aspetto.
+
+- Sopra e sotto, il triangolo è un angolo del 3x3; mostra due colori, non tre.
+- I pezzi dello strato di mezzo mostrano un solo colore: il triangolo è uno spigolo del 3x3, quello a quattro lati un centro laterale (ruota solo su se stesso).
+
+Guarda come si muovono i pezzi, non come appaiono, e segui i passi del 3x3: il 3D mostra ognuno sul Windmill Cube. Si vede come sono ruotati i suoi centri: il passo 8 li sistema.`,
   'fisher4.intro.title': `Il Fisher 4x4`,
   'fisher4.intro.text': `Il Fisher 4x4 è un 4x4 tagliato a 45 gradi: ogni strato ruota come su un 4x4, ma i pezzi hanno altre forme.
 

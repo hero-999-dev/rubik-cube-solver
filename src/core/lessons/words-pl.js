@@ -204,6 +204,20 @@ Z żółtym na górze zrób \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` ob
 - Na górze i na dole to, co wygląda jak narożnik, jest krawędzią 3x3, a to, co wygląda jak środek boku, jest narożnikiem.
 
 Kieruj się tym, jak elementy się ruszają, a nie jak wyglądają, i idź krokami 3x3: widok 3D pokazuje każdy z nich na Fisher cube. Widać, jak obrócone są jej środki: krok 8 je poprawia.`,
+  'ghost.intro.title': `Ghost cube`,
+  'ghost.intro.text': `Ghost cube to 3x3 w jednym kolorze: sześcian jest obrócony i przesunięty względem 3x3 w jego środku, więc żadne dwa elementy nie są takie same. Ułożona jest zwykłym sześcianem.
+
+- Gdy kostka jest cała, cięcia górnej i dolnej warstwy nie leżą w jednej linii z cięciami środkowej: te dwie warstwy trzeba najpierw trochę obrócić, żeby pozostałe mogły się obracać. Widok 3D robi to sam przy pierwszym ruchu, a po ułożeniu znów pokazuje całą kostkę.
+- Nie ma kolorów: o miejscu elementu mówi jego kształt.
+
+Kieruj się tym, jak elementy się ruszają, a nie jak wyglądają, i idź krokami 3x3: widok 3D pokazuje każdy z nich na Ghost cube. Widać, jak obrócone są boczne środki: krok 8 poprawia środki.`,
+  'windmill.intro.title': `Windmill cube`,
+  'windmill.intro.text': `Windmill cube to 3x3, której cięcia są obrócone tak, że wychodzą przez cztery pionowe krawędzie: warstwy obracają się jak zwykle, ale elementy wyglądają inaczej.
+
+- Na górze i na dole trójkąt jest narożnikiem 3x3; pokazuje dwa kolory, nie trzy.
+- Elementy środkowej warstwy mają jeden kolor: trójkąt jest krawędzią 3x3, czworokąt bocznym środkiem (obraca się tylko w miejscu).
+
+Kieruj się tym, jak elementy się ruszają, a nie jak wyglądają, i idź krokami 3x3: widok 3D pokazuje każdy z nich na Windmill cube. Widać, jak obrócone są jej środki: krok 8 je poprawia.`,
   'fisher4.intro.title': `Fisher 4x4`,
   'fisher4.intro.text': `Fisher 4x4 to kostka 4x4 przecięta pod kątem 45 stopni: każda warstwa obraca się jak w 4x4, ale elementy mają inne kształty.
 

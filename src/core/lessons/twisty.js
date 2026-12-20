@@ -159,6 +159,7 @@ const SETS = {
     greenBlue: (q) => has(q, 'G') || has(q, 'B'),
   },
   redi: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  ivy: { corners: (q) => size(q) === 3, leaves: (q) => size(q) === 1 },
   // Fadi: a middle of an edge lies nearer the centre than a wing.
   fadi: { corners: (q) => size(q) === 3, middles: (q) => size(q) === 2 && far(q) < 1.9, wings: (q) => size(q) === 2 && far(q) > 1.9 },
   domino: { centres: (q) => size(q) === 1, corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
@@ -329,6 +330,7 @@ export const TWISTY_GOALS = {
   sq2Bottom: home('square2', ['middle', 'bottom']),
   sq2Even: (p) => home('square2', ['middle', 'bottom'])(p) && topEven(p),
   rediCorners: home('redi', ['corners']),
+  ivyCorners: home('ivy', ['corners']),
   fadiCorners: home('fadi', ['corners']),
   fadiMiddles: home('fadi', ['corners', 'middles']),
   dino4First: all('dino4', ['green']),
@@ -373,7 +375,7 @@ const GOAL_SETS = {
   kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
   gigaCentres: ['centres'], gigaEdges: ['centres', 'edges'],
   sq2Middle: ['middle'], sq2Bottom: ['middle', 'bottom'], sq2Even: ['middle', 'bottom'],
-  rediCorners: ['corners'], dino4First: ['green'], dino4Second: ['green', 'blue'],
+  rediCorners: ['corners'], ivyCorners: ['corners'], dino4First: ['green'], dino4Second: ['green', 'blue'],
   ultLayer: ['layer'], ultBig: ['layer'], ultSmall: ['layer', 'small'],
   crystalFirst: ['first'], crystalLower: ['lower'], crystalPlaced: ['lower'], crystalCorners: ['corners'],
   mpFirst: ['tips', 'corners', 'centres'], mpMiddles: ['tips', 'corners', 'centres', 'middles'],
@@ -844,6 +846,24 @@ const DINO4 = {
   ],
 };
 
+// Ivy: four corners turn, each in its place, so the corners first. Two of them share one leaf, so one,
+// the other and both back carry three leaves round and leave the corners as they were (found by
+// playing the turns on the app's model: U to B, F to U, B to F).
+const IVY_LEAVES = "UFR UBL UFR' UBL'";
+const IVY = {
+  method: 'ivy.method',
+  steps: [
+    intro('ivy', "UFR DBR' UBL DFL'", ['corners', 'leaves']),
+    notation('ivy', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBL', 'UBL'], ['DFL', 'DFL'], ['DBR', 'DBR']]),
+    { id: 'ivy.corners', focus: 'tw.ivy.corners', goal: 'ivyCorners', keep: [], cases: [
+      c('ivy.corners.clock', "UFR'", IVY_LEAVES), c('ivy.corners.anti', 'UFR', IVY_LEAVES),
+    ] },
+    { id: 'ivy.leaves', goal: 'solved', keep: ['ivyCorners'], cases: [
+      c('ivy.leaves.right', IVY_LEAVES), c('ivy.leaves.left', "UBL UFR UBL' UFR'"),
+    ] },
+  ],
+};
+
 // Redi: a corner only turns in its place, so the corners first; then the edges three at a time.
 const REDI_EDGES = "UBR UFR UBR' UFR'";
 const REDI = {
@@ -1024,7 +1044,7 @@ export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
-  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
+  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
 };
 

@@ -204,6 +204,20 @@ Sarı üstte \`U M' U M' U2 M' U M' U M' U' M' U' M'\` yap (\`M'\` orta dilimi \
 - Üstte ve altta köşe gibi görünen parça 3x3'ün bir kenarı, bir yanın ortası gibi görünen parça bir köşesidir.
 
 Parçalara görünüşlerine göre değil, hareketlerine göre bak ve 3x3 adımlarını izle: 3D her birini Fisher küpte oynatır. Merkezlerinin nasıl döndüğü görünür: 8. adım onları düzeltir.`,
+  'ghost.intro.title': `Ghost küp`,
+  'ghost.intro.text': `Ghost küp tek renkli bir 3x3'tür: küp, içindeki 3x3'e göre hem çevrilmiş hem kaydırılmıştır, bu yüzden hiçbir parça ötekine benzemez. Çözülmüş hali düzgün bir küptür.
+
+- Küp bütünken üst ve alt katmanın kesimleri orta katmanınkiyle aynı hizada değildir: öteki katmanlar dönebilsin diye önce bu ikisi biraz çevrilir. 3D bunu ilk hamlede kendiliğinden yapar, çözülünce küpü yeniden bütün gösterir.
+- Renk yoktur: her parçanın yeri biçiminden anlaşılır.
+
+Parçalara görünüşlerine göre değil, hareketlerine göre bak ve 3x3 adımlarını izle: 3D her birini Ghost küpte oynatır. Yan merkezlerin nasıl döndüğü görünür: 8. adım merkezleri düzeltir.`,
+  'windmill.intro.title': `Windmill küp`,
+  'windmill.intro.text': `Windmill küp, kesimleri dört dik kenardan geçecek kadar çevrilmiş bir 3x3'tür: katmanlar her zamanki gibi döner ama parçalar farklı görünür.
+
+- Üstte ve altta üçgen görünen parça 3x3'ün bir köşesidir; üç değil iki renk gösterir.
+- Orta katmandaki parçalar tek renklidir: üçgen olan 3x3'ün bir kenarı, dörtgen olan bir yan merkezdir (yalnızca yerinde döner).
+
+Parçalara görünüşlerine göre değil, hareketlerine göre bak ve 3x3 adımlarını izle: 3D her birini Windmill küpte oynatır. Merkezlerinin nasıl döndüğü görünür: 8. adım onları düzeltir.`,
   'fisher4.intro.title': `Fisher 4x4`,
   'fisher4.intro.text': `Fisher 4x4, 45 derece açıyla kesilmiş bir 4x4'tür: her katman 4x4'teki gibi döner ama parçaların biçimi farklıdır.
 

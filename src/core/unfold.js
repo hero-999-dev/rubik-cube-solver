@@ -6,7 +6,7 @@
 // that and is drawn as players draw it: its top and its bottom seen from above and below, and its
 // sides rolled out into one strip.
 
-import { SHAPES, pieceFaces, cell, inset } from './shapes.js';
+import { SHAPES, pieceFaces, cell, inset, twistOf, spin } from './shapes.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -32,7 +32,12 @@ export function solidOf(cube) {
       if (!memo.has(key)) memo.set(key, pieceFaces(shape, cubie.home));
       return memo.get(key);
     };
-    return { planes: shape.planes, faces, metal: !!shape.metal };
+    // A ghost cube is unfolded whole: every piece turned back with its layer (shapes.js: twist).
+    const whole = !shape.twist ? null : (cubie) => {
+      const back = -twistOf(shape, cubie.home);
+      return faces(cubie).map((f) => ({ ...f, normal: spin(f.normal, back), points: f.points.map((p) => spin(p, back)) }));
+    };
+    return { planes: shape.planes, faces, whole, metal: !!shape.metal, silver: !!shape.silver };
   }
   if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: false };
   return null;
@@ -184,6 +189,7 @@ export function netOf(cube) {
   if (cube.def && (cube.def.square1 || cube.def.layers)) return square1Net(cube);
   const solid = solidOf(cube);
   const net = unfold(solid.planes);
+  const facesOf = solid.whole || solid.faces;
   const [x0, y0, w, h] = net.box, pad = 0.12 * Math.max(w, h);
   const to = (v) => [(v[0] - x0 + pad) * UNIT, (v[1] - y0 + pad) * UNIT];
   const faceOf = (normal) => net.faces.findIndex((f) => near(f.normal, normal, 1e-4));
@@ -195,13 +201,13 @@ export function netOf(cube) {
   cube.cubies.forEach((slot, s) => {
     const occupant = at[s];
     if (!occupant) return;
-    const shown = solid.faces(occupant).filter((f) => f.color).map((f) => ({ f, n: turn(occupant.m, f.normal) }));
-    const places = solid.faces(slot).filter((f) => f.color && faceOf(f.normal) >= 0);
+    const shown = facesOf(occupant).filter((f) => f.color).map((f) => ({ f, n: turn(occupant.m, f.normal) }));
+    const places = facesOf(slot).filter((f) => f.color && faceOf(f.normal) >= 0);
     const match = pair(places.map((face) => shown.map((s) => dot(s.n, face.normal))));
     places.forEach((face, i) => {
       const pick = shown[match[i]];
       const k = faceOf(face.normal);
-      const points = (inset(face.points, face.normal, 0.05) || face.points).map((p) => to(net.place[k](p)));
+      const points = (face.sticker || inset(face.points, face.normal, 0.05) || face.points).map((p) => to(net.place[k](p)));
       // A side of the solved shape that the piece now standing there does not cover.
       const place = { slot: slot.home, dir: face.normal };
       if (!pick) { stickers.push({ points, color: 'X', ...place }); return; }
@@ -212,12 +218,13 @@ export function netOf(cube) {
   });
   if (solid.metal) {
     const low = Math.min(...heights), high = Math.max(...heights);
-    for (const s of stickers) s.light = 0.5 + 0.5 * (high > low ? (s.height - low) / (high - low) : 1);
+    // (a place its piece does not cover, on a ghost cube, has no height and stays grey)
+    for (const s of stickers) if (s.height !== undefined) s.light = 0.5 + 0.5 * (high > low ? (s.height - low) / (high - low) : 1);
   }
   for (const s of stickers) delete s.height;
   return {
     width: (w + 2 * pad) * UNIT, height: (h + 2 * pad) * UNIT,
-    faces: net.faces.map((f, k) => f.points.map((p) => to(net.place[k](p)))), stickers,
+    faces: net.faces.map((f, k) => f.points.map((p) => to(net.place[k](p)))), stickers, silver: !!solid.silver,
   };
 }
 

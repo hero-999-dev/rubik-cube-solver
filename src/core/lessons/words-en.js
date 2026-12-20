@@ -204,6 +204,20 @@ Hold yellow on top and do \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` turn
 - On top and at the bottom, what looks like a corner is an edge of the 3x3, and what looks like the middle of a side is a corner.
 
 Go by how the pieces move, not by how they look, and follow the 3x3 steps: the 3D plays each one on the Fisher cube. Its centres show which way they are turned: step 8 sets them right.`,
+  'ghost.intro.title': `The Ghost cube`,
+  'ghost.intro.text': `The Ghost cube is a 3x3 in one colour: the cube stands turned and off the middle of the 3x3 inside it, so no two pieces are alike. Solved, it is a plain cube.
+
+- While the cube is whole, the cuts of the top and bottom layers do not line up with those of the middle layer: these two are turned a little first, so that the other layers can turn. The 3D does this by itself at the first move and shows the cube whole again once it is solved.
+- There are no colours: the shape of a piece tells where it belongs.
+
+Go by how the pieces move, not by how they look, and follow the 3x3 steps: the 3D plays each one on the Ghost cube. The side centres show which way they are turned: step 8 sets the centres right.`,
+  'windmill.intro.title': `The Windmill cube`,
+  'windmill.intro.text': `The Windmill cube is a 3x3 whose cuts are turned until they leave through the four upright edges: the layers turn as usual, but the pieces look different.
+
+- On top and at the bottom, the triangle is a corner of the 3x3; it shows two colours, not three.
+- The pieces of the middle layer show one colour: the triangle is an edge of the 3x3, the four-sided one a side centre (it only turns in place).
+
+Go by how the pieces move, not by how they look, and follow the 3x3 steps: the 3D plays each one on the Windmill cube. Its centres show which way they are turned: step 8 sets them right.`,
   'fisher4.intro.title': `The Fisher 4x4`,
   'fisher4.intro.text': `The Fisher 4x4 is a 4x4 cut at 45 degrees: every layer turns as on a 4x4, but the pieces have other shapes.
 

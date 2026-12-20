@@ -232,6 +232,55 @@ function square0Pieces() {
   return out;
 }
 
+// Ivy: only four corners turn (those of DINO4), the other four stay. A face shows a leaf between its
+// two still corners and, on either side of the leaf, a part of a turning corner; the line between them
+// is a quarter circle of one side's radius round the turning corner across the face, here IVY_K chords.
+// A turn carries a corner and the three leaves of its faces. Every piece reaches from its part of the
+// outside to the middle of the cube, so what parts two pieces is not round about the turning axis: a
+// turning corner rises off the rest (lift), as on the Redi, and early in the turn (quick): at a
+// twentieth of a turn it needs a quarter of the whole rise. A corner is not convex, so the pieces
+// come as their faces (solids), not as planes, and the sticker of a corner comes with its face
+// (sticker): its sides meet in a point at each end, where moving them inward gives nothing.
+const IVY_A = 1.5, IVY_K = 8, IVY_GAP = 0.055;
+function ivySolids() {
+  const R = 2 * IVY_A, O = [0, 0, 0];
+  const mix = (p, u1, x, u2, y) => p.map((v, i) => v + u1[i] * x + u2[i] * y);
+  const crossOf = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // The wall from the middle of the cube to the chord a–b, of the piece that holds `inside`.
+  const wall = (a, b, inside) => {
+    const n = crossOf(a, b), size = Math.hypot(...n);
+    return dot(n, inside) > 0 ? { normal: n.map((v) => -v / size), color: null, points: [O, b, a] }
+      : { normal: n.map((v) => v / size), color: null, points: [O, a, b] };
+  };
+  // Part of the circle round `centre` from the side of u1 to the side of u2: all of the quarter, or
+  // what is left of it `from` away from either end.
+  const arc = (centre, u1, u2, radius = R, from = 0) => Array.from({ length: IVY_K + 1 }, (_, i) => {
+    const t = from + (i / IVY_K) * (Math.PI / 2 - 2 * from);
+    return mix(centre, u1, radius * Math.cos(t), u2, radius * Math.sin(t));
+  });
+  const less = (v) => v.map((x) => -x);
+  const corners = new Map(DINO4.map((c) => [c.join(), []])), leaves = [];
+  for (const side of box(IVY_A, IVY_A, IVY_A)) {
+    const on = CORNERS.filter((c) => dot(c, side.n) > 0);
+    const turning = on.filter((c) => c[0] * c[1] * c[2] > 0), still = on.filter((c) => c[0] * c[1] * c[2] < 0);
+    for (const c of turning) {
+      // u1, u2: along the two edges of the face that leave the corner, in the order the face is drawn.
+      let [u1, u2] = still.map((s) => s.map((v, i) => (v - c[i]) / 2));
+      if (dot(crossOf(u1, u2), side.n) < 0) [u1, u2] = [u2, u1];
+      const P = c.map((v) => v * IVY_A), far = mix(P, u1, R, u2, R);
+      const cut = arc(far, less(u2), less(u1));
+      const gap = IVY_GAP, sticker = [mix(P, u1, gap, u2, gap), ...arc(far, less(u2), less(u1), R + gap, Math.acos((R - gap) / (R + gap)))];
+      corners.get(c.join()).push({ normal: side.n, color: side.color, points: [P, ...cut], sticker },
+        ...cut.slice(1).map((q, i) => wall(cut[i], q, P)));
+      if (c !== turning[0]) continue;
+      const lens = [...arc(P, u1, u2), ...cut.slice(1, -1).reverse()];
+      leaves.push([{ normal: side.n, color: side.color, points: lens },
+        ...lens.map((q, i) => wall(q, lens[(i + 1) % lens.length], side.n))]);
+    }
+  }
+  return [...corners.values(), ...leaves];
+}
+
 // How deep a turn goes under its face, for the keys of the app: 0 the turns of the outside, then
 // one row of keys for each depth (level, or wide: true = 1, wide: 2).
 export const levelOf = (turn) => turn.level || Number(turn.wide) || 0;
@@ -241,6 +290,9 @@ export const levelOf = (turn) => turn.level || Number(turn.wide) || 0;
 //   to a full circle), steps (which of 1, −1, 2 can be made), text },
 // look: what the turn is seen from, solve: the turns the solver uses, loose: turns of pieces that
 // are put right one by one at the end.
+// pieces: the pieces as the planes that bound each (beside those of the solid), or solids: the pieces
+// as their faces ({ normal, color, points, sticker? }), where the cuts do not make them.
+// lift: how far a turning layer rises along its axis between two steps; quick: it rises early.
 export const TWISTY = {
   pyraminx: {
     label: 'Pyraminx', size: 3.5, look: 'o köşeye bakarak',
@@ -318,6 +370,15 @@ export const TWISTY = {
       cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç kenarıyla', cornerText(c)],
     }])),
     solve: CORNERS.map(cornerName), loose: [],
+  },
+  ivy: {
+    label: 'Ivy', size: 3, look: 'o köşeye bakarak', lift: 0.5, quick: true, noPhotos: true,
+    planes: box(IVY_A, IVY_A, IVY_A), solids: ivySolids,
+    cuts: DINO4.map((c) => ({ n: c.map((v) => v * S3), d: 0.3 })),
+    turns: Object.fromEntries(DINO4.map((c, i) => [cornerName(c), {
+      cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç yaprağıyla', cornerText(c)],
+    }])),
+    solve: DINO4.map(cornerName), loose: [],
   },
   // The middles first, three at a time (the wings may go where they will meanwhile), then the wings.
   fadi: {
@@ -509,8 +570,9 @@ function build(name) {
   // The cells the cuts leave, one cut at a time so an empty part is not cut again; in the order of
   // which side of each cut they lie (bit i: beyond cut i or not).
   // A cut that leaves the whole of a part on one side does not cut it (told from the part's corners).
-  let parts = [{ sides: [], bits: 0, faces: def.pieces ? [] : cell(def.planes) }];
-  if (!def.pieces)
+  const given = def.solids ? def.solids() : def.pieces ? def.pieces().map((sides) => cell([...def.planes, ...sides])) : null;
+  let parts = [{ sides: [], bits: 0, faces: given ? [] : cell(def.planes) }];
+  if (!given)
     def.cuts.forEach((cut, i) => {
       parts = parts.flatMap((part) => {
         const off = part.faces.flatMap((f) => f.points.map((q) => q[0] * cut.n[0] + q[1] * cut.n[1] + q[2] * cut.n[2] - cut.d));
@@ -522,7 +584,7 @@ function build(name) {
         }).filter((p) => p.faces.length);
       });
     });
-  const cells = def.pieces ? def.pieces().map((sides) => cell([...def.planes, ...sides])) : parts.sort((a, b) => a.bits - b.bits).map((p) => p.faces);
+  const cells = given || parts.sort((a, b) => a.bits - b.bits).map((p) => p.faces);
   for (const faces of cells) {
     if (!faces.length) continue;
     const points = faces.flatMap((f) => f.points);

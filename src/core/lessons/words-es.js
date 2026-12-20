@@ -204,6 +204,20 @@ Con el amarillo arriba haz \`U M' U M' U2 M' U M' U M' U' M' U' M'\` (\`M'\` gir
 - Arriba y abajo, lo que parece una esquina es una arista del 3x3, y lo que parece el medio de un lado es una esquina.
 
 Guíate por cómo se mueven las piezas, no por su aspecto, y sigue los pasos del 3x3: el 3D muestra cada uno en el Fisher Cube. Sus centros muestran hacia dónde están girados: el paso 8 los orienta.`,
+  'ghost.intro.title': `El Ghost Cube`,
+  'ghost.intro.text': `El Ghost Cube es un 3x3 de un solo color: el cubo está girado y desplazado respecto al 3x3 que lleva dentro, así que no hay dos piezas iguales. Resuelto, es un cubo liso.
+
+- Con el cubo entero, los cortes de las capas de arriba y de abajo no coinciden con los de la capa del medio: primero se giran un poco estas dos para que las demás puedan girar. El 3D lo hace solo en el primer movimiento y vuelve a mostrar el cubo entero cuando está resuelto.
+- No hay colores: la forma de una pieza dice dónde va.
+
+Guíate por cómo se mueven las piezas, no por su aspecto, y sigue los pasos del 3x3: el 3D muestra cada uno en el Ghost Cube. Los centros laterales muestran hacia dónde están girados: el paso 8 orienta los centros.`,
+  'windmill.intro.title': `El Windmill Cube`,
+  'windmill.intro.text': `El Windmill Cube es un 3x3 cuyos cortes están girados hasta salir por las cuatro aristas verticales: las capas giran como siempre, pero las piezas se ven distintas.
+
+- Arriba y abajo, el triángulo es una esquina del 3x3; muestra dos colores, no tres.
+- Las piezas de la capa del medio muestran un solo color: el triángulo es una arista del 3x3, la de cuatro lados un centro lateral (solo gira en su sitio).
+
+Guíate por cómo se mueven las piezas, no por su aspecto, y sigue los pasos del 3x3: el 3D muestra cada uno en el Windmill Cube. Sus centros muestran hacia dónde están girados: el paso 8 los orienta.`,
   'fisher4.intro.title': `El Fisher 4x4`,
   'fisher4.intro.text': `El Fisher 4x4 es un 4x4 cortado a 45 grados: cada capa gira como en un 4x4, pero las piezas tienen otras formas.
 

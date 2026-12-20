@@ -22,11 +22,11 @@ export const PUZZLE_GROUPS = [
   ['NxN küpler', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
   ['3x3 türleri', ['void', 'super', 'picture', 'sudoku']],
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5']],
-  ['Şekil modları', ['fisher', 'fisher4', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
+  ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344']],
   ['Pyraminx ailesi', ['minipyraminx', 'pyraminx', 'masterpyraminx', 'professorpyraminx']],
   ['Skewb ailesi', ['skewb', 'diamond', 'ultimate']],
-  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'fadi', 'fto']],
+  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'ivy', 'fadi', 'fto']],
   ['Megaminx ailesi', ['kilominx', 'megaminx', 'gigaminx', 'teraminx', 'crystal']],
   ['Square-1 ailesi', ['square0', 'square1', 'square2']],
 ];
