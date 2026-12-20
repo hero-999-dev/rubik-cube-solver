@@ -429,7 +429,7 @@ function boxesOf(image, fewest, shaded = false) {
     const s = settle(g.sides, log, w, h, cos, sin);
     return { u: (s[0] + s[1]) / 2, v: (s[2] + s[3]) / 2, w: s[1] - s[0], h: s[3] - s[2], seen: g.seen, fill: g.fill, rim: g.rim, tone: g.tone };
   });
-  return { boxes, angle, cos, sin, f };
+  return { boxes, angle, cos, sin, f, rgb, w, h };
 }
 
 // image: { data (RGBA bytes), width, height }.
@@ -566,14 +566,33 @@ function face(boxes, step) {
 }
 
 const FULL = 0.8; // the share of an n by n window that must hold finds for it to be taken as the face
+const DARK = 0.45; // a place with no find is a black sticker when at most this share as bright as the dimmest find
 
 // The face in the rows and columns found: the largest square of them at least FULL filled. What
 // stands in line beside the cube (a part of the frame, the edge of the table) adds a row or column
 // that is mostly empty, or one that makes the found rectangle longer than wide; either way the
 // square of the face is what is left. Null when no square of two or more is so filled.
-function square(cells) {
+// dark(window): whether the places of an n by n window (rows of finds or null) that hold no find
+// are black stickers; given, a window at least half full, with a find in each of its rows and
+// columns, is taken as the face when they are, and before a smaller one (see findFace).
+function square(cells, dark) {
   const rows = cells.length, cols = cells[0].length;
   for (let n = Math.min(rows, cols, MOST); n >= 2; n--) {
+    if (dark) {
+      const windows = [];
+      for (let r = 0; r + n <= rows; r++)
+        for (let c = 0; c + n <= cols; c++) {
+          const part = cells.slice(r, r + n).map((line) => line.slice(c, c + n));
+          const count = part.flat().filter(Boolean).length;
+          if (count === n * n || count < n * n / 2) continue;
+          if (part.some((line) => !line.some(Boolean)) || part[0].some((_b, j) => !part.some((line) => line[j]))) continue;
+          windows.push({ part, count });
+        }
+      windows.sort((a, b) => b.count - a.count);
+      const hit = windows.find((x) => dark(x.part));
+      if (hit) return hit.part;
+      continue;
+    }
     let best = null, most = -1, bestArea = 0;
     for (let r = 0; r + n <= rows; r++)
       for (let c = 0; c + n <= cols; c++) {
@@ -607,7 +626,7 @@ function stepsOf(boxes) {
 }
 
 // The face's square of finds when the step from sticker to sticker is about `step`, or null.
-function faceAt(all, step) {
+function faceAt(all, step, dark) {
   const whole = (b) => b.w > WHOLE * step && b.h > WHOLE * step && b.w < LARGE * step && b.h < LARGE * step;
   // Glints and logos stand a step apart too, but not exactly: the stickers seen whole say it best.
   const sure = all.filter(whole);
@@ -625,7 +644,7 @@ function faceAt(all, step) {
     // Two finds in one place: the whole sticker rather than a spot on it, then the surer one.
     if (!now || (whole(b) !== whole(now) ? whole(b) : weight(b) > weight(now))) found[row.of[i]][col.of[i]] = b;
   });
-  return square(found);
+  return square(found, dark);
 }
 
 // The stickers of one face of a cube of any size (2x2 to 21x21): what was found is sorted into the
@@ -650,6 +669,42 @@ export function findFace(image) {
     if (!cells) continue;
     const area = cells.flat().reduce((sum, c) => sum + (c ? c.w * c.h : 0), 0);
     if (!best || area > best.area) best = { cells, area };
+  }
+  // A cube with black stickers: those are hardly told from the black plastic round them, and a
+  // face with two or three of them is not found nearly full. The places left empty in a window of
+  // finds are looked into: dark all over, much darker than the stickers found, they are stickers.
+  const mid = (list) => list.sort((x, y) => x - y)[list.length >> 1];
+  const places = (part) => ({
+    us: part[0].map((_b, j) => mid(part.filter((line) => line[j]).map((line) => line[j].u))),
+    vs: part.map((line) => mid(line.filter(Boolean).map((b) => b.v))),
+  });
+  const dark = (part) => {
+    const finds = part.flat().filter(Boolean);
+    const size = finds.map((b) => Math.min(b.w, b.h)).sort((a, b) => a - b)[finds.length >> 1];
+    const glow = (u, v) => {
+      const x0 = u * cos - v * sin, y0 = u * sin + v * cos, k = Math.max(1, Math.round(size * 0.2));
+      let sum = 0, count = 0;
+      for (let y = Math.round(y0) - k; y <= Math.round(y0) + k; y++)
+        for (let x = Math.round(x0) - k; x <= Math.round(x0) + k; x++) {
+          if (x < 0 || y < 0 || x >= seen.w || y >= seen.h) return Infinity;
+          const o = (y * seen.w + x) * 3;
+          sum += Math.max(seen.rgb[o], seen.rgb[o + 1], seen.rgb[o + 2]); count++;
+        }
+      return sum / count;
+    };
+    const { us, vs } = places(part);
+    const dimmest = Math.min(...finds.map((b) => glow(b.u, b.v)));
+    return part.every((line, i) => line.every((b, j) => b || glow(us[j], vs[i]) < dimmest * DARK));
+  };
+  let loose = null;
+  for (const first of stepsOf(all)) {
+    const cells = faceAt(all, first, dark);
+    if (cells && (!loose || cells.length > loose.length)) loose = cells;
+  }
+  if (loose && (!best || loose.length > best.cells.length)) {
+    // the empty places get the middle of their row and column, as a find there would have
+    const { us, vs } = places(loose);
+    best = { cells: loose.map((line, i) => line.map((b, j) => b || { u: us[j], v: vs[i], w: NaN, h: NaN })) };
   }
   if (!best) return { ok: false };
   const { cells } = best;

@@ -295,6 +295,41 @@ test('stickers the finder lost on a 5x5, a whole row among them, are read where 
   assert.equal(faceColors(image, found, 6).ok, false);
 });
 
+test('a cube with black stickers and pale colours is read whole, not taken for a mirror cube', () => {
+  // Black stickers are hardly told from the black body round them: faces with two or three of
+  // them were not found at all, and the few faces left were taken for a mirror cube's.
+  const PALE = { W: [205, 212, 214], Y: [196, 168, 104], R: [204, 158, 186], O: [148, 146, 226], G: [116, 158, 172], B: [16, 20, 28] };
+  const colors = truth();
+  const faces = photosOf(colors);
+  const read = faces.map((face, f) => {
+    const image = picture(face, { ...LIGHTS[f % 2], paint: PALE, random: seeded(31 + f) });
+    const found = findFace(image);
+    assert.deepEqual([found.ok, found.rows], [true, 3], 'face ' + f);
+    return faceColors(image, found, 3);
+  });
+  assert.ok(read.every((r) => r.ok));
+  assert.ok(colourKinds(read) >= 4);
+  const named = nameColors(read.map((r) => r.cells), read.map((r) => r.burnt));
+  assert.equal(named.ok, true);
+  // every sticker read as the one drawn, whatever the colours are called
+  const as = new Map();
+  faces.flat().forEach((c, i) => {
+    const got = named.faces.flat()[i];
+    if (!as.has(got)) as.set(got, c);
+    assert.equal(as.get(got), c, 'sticker ' + i);
+  });
+  const r = fitFaces(named.faces, 3, { doubts: named.doubts.map((d) => [d.a, d.b]) });
+  assert.deepEqual([r.ok, r.ways], [true, 1]);
+});
+
+test('a dark place on the table round a face is not taken for a black sticker', () => {
+  // Only the places among the stickers found are looked into: the face stays three by three.
+  const image = picture(photosOf(truth())[0], LIGHTS[1]);
+  for (let y = 0; y < 84; y++) for (let x = 0; x < 600; x++) image.data.fill(20, (y * 600 + x) * 4, (y * 600 + x) * 4 + 3);
+  const found = findFace(image);
+  assert.deepEqual([found.ok, found.rows], [true, 3]);
+});
+
 test('what was found beside the cube is left out of the face', () => {
   const faces = facesOf(cubeOf(4), 4);
   const image = picture(faces[1], LIGHTS[1]);
