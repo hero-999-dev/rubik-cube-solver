@@ -3,6 +3,7 @@
 // (an import follows the value); to change one it calls set.<name>(value), at the end of this file.
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY } from '../core/twisty.js';
+import { CLOCK } from '../core/clock.js';
 import { CubeView } from './view3d.js';
 import { NetView } from './net.js';
 import { setLang, translatePage } from './i18n.js';
@@ -19,16 +20,18 @@ setTheme(localStorage.getItem('theme'));
 translatePage(document);
 // The puzzles in the order of the list at the top left, those that are alike under one heading.
 export const PUZZLE_GROUPS = [
-  ['NxN küpler', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
+  // The WCA's events first (as the shops list them), then the families.
+  ['WCA', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', 'megaminx', 'pyraminx', 'skewb', 'square1', 'clock']],
+  ['NxN küpler', ['8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
   ['3x3 türleri', ['void', 'super', 'picture', 'sudoku']],
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344']],
-  ['Pyraminx ailesi', ['minipyraminx', 'pyraminx', 'masterpyraminx', 'professorpyraminx']],
-  ['Skewb ailesi', ['skewb', 'diamond', 'ultimate']],
+  ['Pyraminx ailesi', ['minipyraminx', 'masterpyraminx', 'professorpyraminx']],
+  ['Skewb ailesi', ['diamond', 'ultimate']],
   ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'ivy', 'fadi', 'fto']],
-  ['Megaminx ailesi', ['kilominx', 'megaminx', 'gigaminx', 'teraminx', 'crystal']],
-  ['Square-1 ailesi', ['square0', 'square1', 'square2']],
+  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'crystal']],
+  ['Square-1 ailesi', ['square0', 'square2']],
 ];
 // A puzzle no heading names yet goes under the last one, so that none is ever missing from the list.
 {
@@ -36,7 +39,7 @@ export const PUZZLE_GROUPS = [
   PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
 }
 export const PUZZLES = PUZZLE_GROUPS.flatMap(([, list]) => list);
-export const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü' };
+export const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
 // A picture cube is a super cube that shows pictures (cube.pictures) in place of colours and arrows.

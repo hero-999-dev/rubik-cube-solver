@@ -39,6 +39,7 @@ export function solidOf(cube) {
     };
     return { planes: shape.planes, faces, whole, metal: !!shape.metal, silver: !!shape.silver };
   }
+  if (cube.clock) return null;
   if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: false };
   return null;
 }

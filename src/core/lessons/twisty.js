@@ -277,6 +277,9 @@ export function knownShape(p) {
 }
 
 export const TWISTY_GOALS = {
+  // Rubik's Clock: on the first side (the one in front at the start), the five middle dials, then all nine.
+  clockCross: (p) => !!p.clock && [1, 3, 4, 5, 7].every((i) => p.cubies[i].r === 0),
+  clockFront: (p) => !!p.clock && p.cubies.slice(0, 9).every((c) => c.r === 0),
   // Pyraminx: each tip turned as its centre, then the three centres around the yellow face, its edges.
   pyraTips: (p) => p.kind === 'pyraminx' && set(p, 'tips').every((t) => {
     const tip = p.built.pieces[t], axial = set(p, 'axials').find((a) => near(p.built.pieces[a].home.map((v) => v * 2), tip.home));
@@ -1040,7 +1043,24 @@ const SQUARE0 = {
   ],
 };
 
+// Rubik's Clock: the five middle dials of the first side, its four corners (which set the back's corners
+// too, through the gears), then the back's middles with the clock turned over.
+const CLOCK_LESSON = {
+  method: 'clock.method',
+  steps: [
+    { id: 'clock.intro', goal: null, cases: [{ id: 'clock.intro.dials', alg: 'UR3+ DL2- y2 ALL1+' }, { id: 'clock.intro.pins', alg: 'U2+ R1- D3+' }] },
+    { id: 'clock.cross', goal: 'clockCross', keep: [], cases: [c('clock.cross.top', 'D2+ ALL1-')] },
+    { id: 'clock.corners', goal: 'clockFront', keep: ['clockCross'], cases: [
+      c('clock.corners.right', 'DL2- D2+ L2+ ALL2-'), c('clock.corners.left', 'DR1+ R1- D1- ALL1+'),
+    ] },
+    { id: 'clock.back', goal: 'solved', keep: ['clockCross'], cases: [
+      c('clock.back.all', 'y2 ALL3- y2'), c('clock.back.plus', 'y2 U1- R1- D1- L1- ALL2+ y2'),
+    ] },
+  ],
+};
+
 export const TWISTY_LESSONS = {
+  clock: CLOCK_LESSON,
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,

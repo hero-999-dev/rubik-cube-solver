@@ -205,7 +205,8 @@ export function faceColors(image, found, n) {
     ways.sort((x, y) => x[0] - y[0]);
     return ways[ways.length >> 1];
   };
-  const cells = [], burnt = [];
+  // shown: each sticker's colour as the photo shows it, before the grey round it is taken off
+  const cells = [], burnt = [], shown = [];
   let guessed = 0;
   for (let r = 0; r < size; r++)
     for (let c = 0; c < size; c++) {
@@ -244,8 +245,9 @@ export function faceColors(image, found, n) {
       }
       grey = sides ? Math.min(grey / sides, ...color) : 0;
       cells.push(color.map((v) => v - grey));
+      shown.push(color);
     }
-  return { ok: true, n: size, cells, burnt, guessed };
+  return { ok: true, n: size, cells, burnt, guessed, shown };
 }
 
 // How many stickers along a side the photographed cube has. found: what findFace gave for each
@@ -665,4 +667,56 @@ function byBrightness(faces, items, rings, ring, mid, usual) {
       if (doubts.length > 8) doubts.pop();
     }
   return { ok: true, faces: out, doubts };
+}
+
+// The colours the photos show, one per letter, for drawing the cube as it looks instead of in the
+// usual colours. cells: per photo the colours faceColors measured (its `shown` ones); faces: per photo the letters
+// nameColors gave. Each letter takes the middle of what its squares measured. The light's colour is
+// taken out with the brightest colour when it is near grey (most often the white stickers), then the whole is brightened so that the brightest colour comes near white. Null when a letter is missing or two letters
+// would look too much alike: then the usual colours stay.
+export const SEEN_APART = 40;
+const SEEN_LIFT = 1.6;
+const SEEN_GREY = 0.35;
+export function seenColors(cells, faces) {
+  const sum = (c) => c[0] + c[1] + c[2];
+  const mid = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];
+  const items = [];
+  faces.forEach((face, p) => face.forEach((letter, i) => {
+    const c = cells[p] && cells[p][i];
+    if (letter && c && c.every(Number.isFinite)) items.push({ p, letter, c });
+  }));
+  const letters = [...new Set(items.map((x) => x.letter))];
+  if (letters.length < 2) return null;
+  // Each photo has a light of its own: it is brought to the others' first, each photo's stickers
+  // set against the middle of their letters over all photos, twice.
+  const lit = faces.map(() => 1);
+  let raw;
+  for (let round = 0; round < 3; round++) {
+    raw = Object.fromEntries(letters.map((l) => {
+      const own = items.filter((x) => x.letter === l);
+      return [l, [0, 1, 2].map((k) => Math.max(0, mid(own.map((x) => x.c[k] * lit[x.p]))))];
+    }));
+    if (round === 2) break;
+    faces.forEach((_f, p) => {
+      const ratios = items.filter((x) => x.p === p && sum(x.c) > 30).map((x) => sum(raw[x.letter]) / sum(x.c));
+      if (ratios.length) lit[p] = mid(ratios);
+    });
+  }
+  const spread = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) || 1);
+  const brightest = raw[letters.reduce((a, b) => (sum(raw[b]) > sum(raw[a]) ? b : a))];
+  const ref = spread(brightest) <= SEEN_GREY ? brightest : [1, 1, 1], most = Math.max(...ref);
+  // A light only tints: a colour the plainest one barely has is not lifted more than SEEN_LIFT times.
+  const balance = ref.map((v) => (most > 0 ? Math.min(most / Math.max(v, 1), SEEN_LIFT) : 1));
+  const even = Object.fromEntries(letters.map((l) => [l, raw[l].map((v, k) => v * balance[k])]));
+  const top = Math.max(...letters.flatMap((l) => even[l]));
+  if (!(top > 0)) return null;
+  const gain = Math.min(240 / top, 3);
+  const out = {};
+  for (const l of letters) out[l] = even[l].map((v) => Math.min(255, Math.round(v * gain)));
+  for (let a = 0; a < letters.length; a++)
+    for (let b = a + 1; b < letters.length; b++) {
+      const x = out[letters[a]], y = out[letters[b]];
+      if (Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < SEEN_APART) return null;
+    }
+  return Object.fromEntries(letters.map((l) => [l, (out[l][0] << 16) | (out[l][1] << 8) | out[l][2]]));
 }

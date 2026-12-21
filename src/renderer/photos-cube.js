@@ -1,12 +1,13 @@
 // A plain cube of any size built from six photos: colours read, shown for checking, set right by hand.
 import { FACES } from '../core/cube.js';
 import { findFace } from '../core/stickers.js';
-import { faceColors, nameColors, sideOf, colourKinds, greyish } from '../core/colors.js';
+import { faceColors, nameColors, sideOf, colourKinds, greyish, seenColors } from '../core/colors.js';
 import { squareTurns, sameFace, groupsOf } from '../core/pick.js';
-import { COLOR_HEX } from './view3d.js';
+import { cssOf, showColors } from './view3d.js';
 import { t } from './i18n.js';
 import { rcs, $, COLOR_NAME, view, puzzle, cube } from './state.js';
-import { setPuzzle } from './stage.js';
+import { setPuzzle, drawNet } from './stage.js';
+import { showPalette } from './paint.js';
 import { setBusy, busy, addMessage, note, pending, send } from './chat.js';
 import { renderTray } from './tray.js';
 import { SPOT, pixels, goOn, photoWords, cap } from './photos-mirror.js';
@@ -183,7 +184,11 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
   const put = (way) => {
     setPuzzle(n + 'x' + n);
     cube.setFacelets(way.colors);
-    view.sync();
+    // The cube is drawn in the colours its photos show (colours given by hand keep the usual ones).
+    showColors(given ? null : seenColors(photos.map((p) => p.colors.shown || p.colors.cells), read.faces));
+    view.recolor();
+    showPalette();
+    drawNet();
     view.resetCamera();
     // From here on every photo has a face, the one it has on the cube built.
     way.order.forEach((k, f) => { photos[at[k]].face = FACES[f]; });
@@ -251,7 +256,7 @@ function readGrid(photos, faces, n, doubt = []) {
       const cell = document.createElement('button');
       cell.type = 'button';
       const show = () => {
-        cell.style.background = '#' + COLOR_HEX[face[i]].toString(16).padStart(6, '0');
+        cell.style.background = cssOf(face[i]);
         cell.title = t(COLOR_NAME[face[i]]);
         cell.setAttribute('aria-label', cell.title);
       };

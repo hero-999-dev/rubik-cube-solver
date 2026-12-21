@@ -47,6 +47,7 @@ const memo = new Map();
 
 // The checker of a puzzle of the kinds below, or null for one it cannot judge.
 export function reachOf(cube) {
+  if (cube.clock) return null;
   const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
   if (!name) return null;
   if (cube.twisty && TWISTY[name].square2) return SQUARE2;
@@ -58,6 +59,8 @@ export function reachOf(cube) {
 
 // Whether the puzzle as it stands can be reached by turns (true), cannot (false), or is not judged (null).
 export function reachable(cube) {
+  // Every setting of a clock's dials can be reached (its corners behind are the same gears).
+  if (cube.clock) return true;
   if (!cube.twisty && !SHAPES[cube.kind]) {
     if (cube.kind === 'nxn') return isValid(cube.facelets(), cube.n);
     if (cube.n !== 3) return null;

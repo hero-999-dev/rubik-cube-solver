@@ -5,12 +5,22 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHAPES, pieceFaces, inset, twistOf } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
+import { buildClock, alignClock, animateClock } from './clock3d.js';
 
 export const COLOR_HEX = {
   W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
   // Only on shapes with more than six faces.
   P: 0x8e44ad, K: 0xff8fc7, C: 0x35c8e0, L: 0x9bd13a, E: 0xa9aeb6, N: 0xf1dcaa,
 };
+// The colours a cube read from photos showed (seenColors), drawn in place of the usual ones.
+const SEEN = {};
+export const hexOf = (c) => SEEN[c] ?? COLOR_HEX[c] ?? COLOR_HEX.X;
+export const cssOf = (c) => '#' + hexOf(c).toString(16).padStart(6, '0');
+export function showColors(map) {
+  for (const k of Object.keys(SEEN)) delete SEEN[k];
+  if (map) Object.assign(SEEN, map);
+}
+export const colorsShown = () => Object.keys(SEEN).length > 0;
 
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 
@@ -113,9 +123,16 @@ export class CubeView {
   material(color) {
     if (!this.materials[color])
       this.materials[color] = new THREE.MeshStandardMaterial({
-        color: COLOR_HEX[color] ?? COLOR_HEX.X, roughness: 0.7, metalness: 0, envMapIntensity: 0.25,
+        color: hexOf(color), roughness: 0.7, metalness: 0, envMapIntensity: 0.25,
       });
     return this.materials[color];
+  }
+
+  // After showColors: the materials made and the big cubes' stickers take the colours now shown.
+  recolor() {
+    for (const [c, m] of Object.entries(this.materials)) m.color.setHex(hexOf(c));
+    if (this.instanced) this.instanced.sent = null;
+    this.sync();
   }
 
   resize() {
@@ -135,8 +152,10 @@ export class CubeView {
     const shape = this.cube && (SHAPES[this.cube.kind] || this.cube.def);
     const size = shape ? shape.size : this.cube ? (this.cube.kind === 'mirror' ? 4 : this.cube.n) : 3;
     const d = size * 3.1 + 1.5;
-    const dir = new THREE.Vector3(0.62, 0.58, 0.92).normalize();
-    if (back) dir.set(-0.62, -0.58, -0.92).normalize();
+    // A clock is looked at nearly face on; its back is the other face.
+    const flat = this.cube && this.cube.clock;
+    const dir = flat ? new THREE.Vector3(0.22, 0.28, 1).normalize() : new THREE.Vector3(0.62, 0.58, 0.92).normalize();
+    if (back) dir.set(-dir.x, flat ? dir.y : -dir.y, -dir.z);
     this.camera.position.copy(dir.multiplyScalar(d));
     this.camera.up.set(0, 1, 0);
     this.controls.target.set(0, 0, 0);
@@ -162,6 +181,7 @@ export class CubeView {
     this.plates = []; // a mirror cube's metal plates: { mesh, cubie }, grey when the piece does not matter
     // The mirror cube's layers are uneven, so its middle is not at the turning centre.
     this.root.position.set(0, 0, 0);
+    this.root.quaternion.identity();
     if (cube.kind === 'mirror') {
       this.root.position.set(...cube.layers.map(([lo, mid, hi]) => (lo - hi) / 2 / mid));
       this.buildMirror(cube);
@@ -170,6 +190,7 @@ export class CubeView {
       this.root.position.set(...(SHAPES[cube.kind].offset || [0, 0, 0]));
       this.buildShape(cube, SHAPES[cube.kind]);
     }
+    else if (cube.clock) buildClock(this, cube);
     else if (cube.twisty) this.buildShape(cube, cube.def);
     else this.buildColored(cube);
     // What a piece is made of never moves within it: only the pieces turn. Their parts' matrices are
@@ -424,6 +445,7 @@ export class CubeView {
   // solved and at rest: its top and bottom layers turned back from where the other layers can turn.
   // Before a layer turns, the pieces are set as the model has them again (animate, a drag).
   align(rest = false) {
+    if (this.cube.clock) { alignClock(this, this.cube); return; }
     const m4 = new THREE.Matrix4(), back = new THREE.Quaternion();
     const shape = SHAPES[this.cube.kind];
     this.whole = rest && !!shape && !!shape.twist && this.cube.isSolved();
@@ -456,7 +478,7 @@ export class CubeView {
       let changed = false;
       inst.slots.forEach(({ ci, si }, k) => {
         const cubie = this.cube.cubies[ci];
-        const hex = dim(cubie) ? grey : COLOR_HEX[cubie.stickers[si].color] ?? COLOR_HEX.X;
+        const hex = dim(cubie) ? grey : hexOf(cubie.stickers[si].color);
         if (inst.sent[k] === hex) return;
         inst.sent[k] = hex;
         inst.stickers.setColorAt(k, inst.color.setHex(hex));
@@ -477,6 +499,7 @@ export class CubeView {
       this.sync();
       return Promise.resolve();
     }
+    if (cube.clock) return animateClock(this, cube, move, ms);
     if (this.whole) this.align();
     // A cube's move names a layer and quarter turns; a twisty puzzle's brings its axis and angle.
     // A move may turn two layers at once, each its own way (a Square-1's (x,y)).

@@ -34,7 +34,7 @@ window.selftest = async (options = {}) => {
     await queue;
     report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
   }
-  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', 'picture', 'sudoku', ...Object.keys(SHAPES), ...Object.keys(TWISTY), '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', 'picture', 'sudoku', ...Object.keys(SHAPES), ...Object.keys(TWISTY), 'clock', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
     setPuzzle(p);
     const mixed = randomMoves(25);
     if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
@@ -298,6 +298,8 @@ window.selftest = async (options = {}) => {
     { name: 'app-redi', puzzle: 'redi', moves: "UFR UBR'", view: 'both' },
     { name: 'app-ivy', puzzle: 'ivy', moves: '', view: 'both' },
     { name: 'app-ivy-mixed', puzzle: 'ivy', moves: "UFR DBR' UBL", view: 'both' },
+    { name: 'app-clock', puzzle: 'clock', moves: '', view: 'both' },
+    { name: 'app-clock-mixed', puzzle: 'clock', moves: 'UR3+ DL2- U4+ y2 ALL1-', view: 'both' },
     { name: 'app-fadi', puzzle: 'fadi', moves: '', view: 'both' },
     { name: 'app-fadi-mixed', puzzle: 'fadi', moves: "UFR UBRw' DFLw", view: 'both' },
     { name: 'app-domino', puzzle: 'domino', moves: 'U R2 D F2', view: 'both' },

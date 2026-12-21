@@ -3,6 +3,7 @@ import { Cube } from '../core/cube.js';
 import { colorCounts } from '../core/validate.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
+import { Clock } from '../core/clock.js';
 import { shortPayload } from '../core/short.js';
 import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
@@ -12,6 +13,7 @@ import { reachable } from '../core/reach.js';
 import { t } from './i18n.js';
 import { rcs, $, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, learn } from './state.js';
 import { showPalette } from './paint.js';
+import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
 import { buildMethods, closeSolution } from './solve.js';
 import { pending } from './chat.js';
@@ -94,7 +96,7 @@ export let sudokuSet = null;
 export const setSudokuSet = (v) => { sudokuSet = v; };
 // A puzzle of the kind named, solved.
 export const freshPuzzle = (name) => {
-  const made = TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  const made = name === 'clock' ? new Clock() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
   if (name === 'picture') made.pictures = pictureSet ||= demoPictures();
   if (name === 'sudoku') { made.pictures = sudokuSet ||= sudokuPictures(); made.digits = true; }
   return made;
@@ -107,6 +109,8 @@ export function setPuzzle(name, made) {
   set.cube(made || freshPuzzle(name));
   set.queue(Promise.resolve());
   set.picked(null);
+  // Another puzzle, or one built again, is drawn in the usual colours until photos show its own.
+  if (!made) showColors(null);
   view.setCube(cube);
   closeSolution();
   for (const b of $('puzzles').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
@@ -114,7 +118,7 @@ export function setPuzzle(name, made) {
   setWideTurns(0);
   buildTurnButtons();
   // The short search's tables are made now, so the first «Çöz» does not wait for them.
-  if (window.rcs && rcs.short) rcs.short({ ...shortPayload(cube), warm: true });
+  if (window.rcs && rcs.short && !cube.clock) rcs.short({ ...shortPayload(cube), warm: true });
   $('palette').style.visibility = !cube.pictures && (cube.kind === 'nxn' || paintable(cube)) ? 'visible' : 'hidden';
   showPalette();
   buildMethods();

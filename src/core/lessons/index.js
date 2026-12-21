@@ -47,6 +47,7 @@
 import { Cube, NORMALS, FACES, rot, parseMove, parseMoves, invertMove } from '../cube.js';
 import { SHAPES } from '../shapes.js';
 import { TWISTY, Twisty } from '../twisty.js';
+import { Clock } from '../clock.js';
 import { BIG_GOALS, BIG_FOCUS, BIG_SIZES, bigLesson, topEdgesUp, unpairedOf } from './big.js';
 import { TWISTY_GOALS, TWISTY_FOCUS, TWISTY_LESSONS, invertTwisty, turnsPart } from './twisty.js';
 import { guide, GUIDED, GUIDE_PARTS } from './guide.js';
@@ -70,12 +71,14 @@ export function expand(alg) {
 export const flat = (alg) => expand(alg).map((x) => x.move);
 // The inverse, as the puzzle named writes it (a Megaminx's U2 is undone by U2', a Square-1's (1,2) by (-1,-2)).
 export const inverse = (alg, name) => {
+  if (name === 'clock') return flat(alg).reverse().map((m) => (m === 'y2' ? m : m.replace(/[+-]$/, (d) => (d === '+' ? '-' : '+'))));
   const p = name && TWISTY[name] ? new Twisty(name) : null;
   return flat(alg).reverse().map((m) => (p ? invertTwisty(p, m) : invertMove(m)));
 };
 
 // A solved puzzle of the kind named (the same as the app's puzzle box makes).
 export function puzzleOf(name) {
+  if (name === 'clock') return new Clock();
   if (TWISTY[name]) return new Twisty(name);
   if (SHAPES[name]) return new Cube(SHAPES[name].n, name);
   if (['mirror', 'void', 'super'].includes(name)) return new Cube(3, name);

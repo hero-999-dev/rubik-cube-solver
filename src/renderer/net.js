@@ -1,7 +1,7 @@
 // The cube unfolded and laid flat: the top face above the front one, the bottom face below it, and
 // left, front, right, back in a row. Every square is the sticker that stands there on the 3D cube.
 import { FACES, NORMALS, faceCell, rot } from '../core/cube.js';
-import { COLOR_HEX } from './view3d.js';
+import { hexOf } from './view3d.js';
 import { t, getLang } from './i18n.js';
 import { unfolds, netOf } from '../core/unfold.js';
 import { stickersNow } from '../core/picture.js';
@@ -133,7 +133,7 @@ export class NetView {
       }
       for (const f of flat.faces) el('polygon', { points: line(f), class: 'face-box' });
       flat.stickers.forEach((st, i) => {
-        const fill = st.light !== undefined ? 'rgb(' + (flat.silver ? SILVER : GOLD).map((v) => Math.round(v * st.light)).join(',') + ')' : hex(COLOR_HEX[st.color] ?? COLOR_HEX.X);
+        const fill = st.light !== undefined ? 'rgb(' + (flat.silver ? SILVER : GOLD).map((v) => Math.round(v * st.light)).join(',') + ')' : hex(hexOf(st.color));
         el('polygon', {
           points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : ''), 'data-i': i,
           ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}),
@@ -192,7 +192,7 @@ export class NetView {
             }
             el('rect', {
               x: x0 + c * 10 + 0.5, y: y0 + r * 10 + 0.5, width: 9, height: 9, rx: 1.3,
-              fill: hex(COLOR_HEX[color] ?? COLOR_HEX.X), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : ''), 'data-i': i,
+              fill: hex(hexOf(color)), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : ''), 'data-i': i,
             });
           }
       });

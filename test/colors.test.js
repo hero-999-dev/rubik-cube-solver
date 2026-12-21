@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Cube, scramble } from '../src/core/cube.js';
 import { findFace, findStickers } from '../src/core/stickers.js';
-import { faceColors, nameColors, sideOf, colourKinds, greyish } from '../src/core/colors.js';
+import { faceColors, nameColors, sideOf, colourKinds, greyish, seenColors } from '../src/core/colors.js';
 import { fitFaces, layouts, rotateFace, isValid, piecesOf, usualColors } from '../src/core/validate.js';
 import { solveAny, init } from '../src/solver/index.js';
 
@@ -354,6 +354,32 @@ for (const [name, scheme] of Object.entries(SCHEMES))
       assert.equal(fitFaces(named.faces, n, { doubts: named.doubts.map((d) => [d.a, d.b]) }).ok, true);
     });
   }
+
+// The cube is drawn in the colours its photos show: each letter's colour is nearer the paint of the
+// stickers it names than any other paint, the paints and the colours both scaled to their brightest.
+// Six greys under six lights may come too near each other: then the usual colours stay (null).
+for (const [name, scheme] of Object.entries({ 'the usual colours': { paint: SEEN }, ...SCHEMES }))
+  test(`a 3x3 in ${name} is drawn in the colours its photos show`, () => {
+    const faces = facesOf(cubeOf(3), 3);
+    const read = faces.map((face, f) => {
+      const image = picture(face, { ...scheme, ...LIGHTS[f % LIGHTS.length], noise: 6, random: seeded(31 + f) });
+      return faceColors(image, findFace(image), 3);
+    });
+    const named = nameColors(read.map((r) => r.cells), read.map((r) => r.burnt));
+    const seen = seenColors(read.map((r) => r.shown), named.faces);
+    if (name === 'black, greys and white' && seen === null) return;
+    assert.ok(seen, 'colours shown');
+    const as = new Map();
+    faces.flat().forEach((c, i) => as.set(named.faces.flat()[i], c));
+    const paints = Object.entries(scheme.paint);
+    const top = Math.max(...paints.flatMap(([, p]) => p));
+    const rgb = (hex) => [hex >> 16, (hex >> 8) & 255, hex & 255];
+    const far = (a, b) => Math.hypot(a[0] - b[0] * 240 / top, a[1] - b[1] * 240 / top, a[2] - b[2] * 240 / top);
+    for (const [letter, hex] of Object.entries(seen)) {
+      const nearest = paints.reduce((a, b) => (far(rgb(hex), b[1]) < far(rgb(hex), a[1]) ? b : a))[0];
+      assert.equal(nearest, as.get(letter), letter + ' #' + hex.toString(16));
+    }
+  });
 
 test('a mirror cube is still told from a cube in black, greys and white', () => {
   // A mirror cube's one metal is brighter here, darker there; a grey cube runs from black to white.

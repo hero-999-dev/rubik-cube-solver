@@ -1,6 +1,7 @@
 // Turns: the queue every turn goes through, the turn keys, scramble and reset, undo and redo.
 import { FACES, parseMove, scramble } from '../core/cube.js';
 import { levelOf } from '../core/twisty.js';
+import { CLOCK_ORDER } from '../core/clock.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
@@ -99,7 +100,7 @@ export function doReset() {
 
 // One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
 // and the columns share the width and the height of the row between them.
-const deepest = () => (cube.twisty ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
+const deepest = () => (cube.twisty && !cube.clock ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
 export let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
 export const setWideTurns = (v) => { wideTurns = v; };
 export function buildTurnButtons() {
@@ -113,6 +114,13 @@ export function buildTurnButtons() {
     b.addEventListener('click', act);
     return b;
   };
+  if (cube.clock) {
+    // Rubik's Clock: a column for each set of pins up (an hour and three, either way), then y2.
+    $('turns').replaceChildren(...CLOCK_ORDER.map((key) => column([1, -1, 3, -3].map((step) => cube.moveText(key, step))
+      .map((text) => button(text, () => { closeSolution(); turn(text); })))), column([button('y2', () => { closeSolution(); turn('y2'); })]));
+    $('turns').classList.add('long');
+    return;
+  }
   if (cube.twisty && cube.def.square1) {
     // Square-1: the top, the bottom (30° and 90° either way) and «/».
     $('turns').replaceChildren(...[['(1,0)', '(-1,0)', '(3,0)', '(-3,0)'], ['(0,1)', '(0,-1)', '(0,3)', '(0,-3)'], ['/']]

@@ -2,7 +2,7 @@
 // photos go.
 import { Cube, FACES, scramble, faceCell } from '../core/cube.js';
 import { rotateFace, isValid } from '../core/validate.js';
-import { COLOR_HEX } from './view3d.js';
+import { COLOR_HEX, colorsShown, cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { colorsOf, netStickerOf } from '../core/unfold.js';
 import { reachable } from '../core/reach.js';
@@ -316,6 +316,8 @@ export async function droppedTest(list) {
   await send();
   const out = { waiting, said: $('messages').lastElementChild.textContent, kind: cube.kind, layers: cube.layers, letters: cube.facelets('face').join('') };
   out.built = !cube.isSolved();
+  // A cube read from photos is drawn in the colours they show: the swatches carry them too.
+  out.shown = colorsShown() && Object.fromEntries('WYROGB'.split('').map((c) => [c, cssOf(c)]));
   // One photo taken again and marked goes in the place of the one that has its face: the same
   // picture once more must give the same cube.
   if (mirrorSet) {

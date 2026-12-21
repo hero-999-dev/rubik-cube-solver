@@ -1,5 +1,5 @@
 // Painting: the palette under the cube, and a colour put on a square of the net or of the 3D puzzle.
-import { COLOR_HEX } from './view3d.js';
+import { cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { repaint, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
 import { reachable } from '../core/reach.js';
@@ -16,7 +16,7 @@ const nudgePalette = () => {
 let noteBack = null;
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
 // puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
-const piecePaint = () => cube.twisty || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
+const piecePaint = () => (cube.twisty && !cube.clock) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
   if (!sticker || sticker.color === paint) return;
@@ -78,7 +78,6 @@ net.onPick = (i) => {
   for (const c of Object.keys(PAINT_NAME)) {
     const b = document.createElement('button');
     b.dataset.color = c;
-    b.style.background = '#' + COLOR_HEX[c].toString(16).padStart(6, '0');
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => {
       set.paint(paint === c ? null : c);
@@ -90,7 +89,10 @@ net.onPick = (i) => {
 // Only the colours the puzzle has; a colour chosen that it does not have is let go.
 export function showPalette() {
   const have = cube.kind === 'nxn' ? Object.keys(COLOR_NAME) : colorsOf(cube);
-  for (const b of $('palette').querySelectorAll('button')) b.hidden = !have.includes(b.dataset.color);
+  for (const b of $('palette').querySelectorAll('button')) {
+    b.hidden = !have.includes(b.dataset.color);
+    b.style.background = cssOf(b.dataset.color);
+  }
   if (paint && !have.includes(paint)) {
     set.paint(null);
     for (const b of $('palette').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
