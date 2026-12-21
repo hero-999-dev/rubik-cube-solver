@@ -27,9 +27,9 @@ export const PUZZLE_GROUPS = [
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344']],
-  ['Pyraminx ailesi', ['minipyraminx', 'masterpyraminx', 'professorpyraminx']],
-  ['Skewb ailesi', ['diamond', 'ultimate']],
-  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'ivy', 'fadi', 'fto']],
+  ['Pyraminx ailesi', ['minipyraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx']],
+  ['Skewb ailesi', ['masterskewb', 'diamond', 'ultimate']],
+  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto']],
   ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'crystal']],
   ['Square-1 ailesi', ['square0', 'square2']],
 ];
@@ -39,7 +39,7 @@ export const PUZZLE_GROUPS = [
   PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
 }
 export const PUZZLES = PUZZLE_GROUPS.flatMap(([, list]) => list);
-export const PUZZLE_LABEL = { mirror: 'Mirror', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label };
+export const PUZZLE_LABEL = { mirror: 'Mirror 3x3', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
 // A picture cube is a super cube that shows pictures (cube.pictures) in place of colours and arrows.

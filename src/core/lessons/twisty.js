@@ -160,6 +160,11 @@ const SETS = {
   },
   redi: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
   ivy: { corners: (q) => size(q) === 3, leaves: (q) => size(q) === 1 },
+  pyraminxduo: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1 },
+  // Master Skewb: the middle of a face lies nearer the centre than the four one-coloured pieces round it.
+  masterskewb: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2, centres: (q) => size(q) === 1 && far(q) < 1.4, wings: (q) => size(q) === 1 && far(q) > 1.4 },
+  // Rex: likewise the middle of a face and its four petals.
+  rex: { edges: (q) => size(q) === 2, centres: (q) => size(q) === 1 && far(q) < 1.25, petals: (q) => size(q) === 1 && far(q) > 1.25 },
   // Fadi: a middle of an edge lies nearer the centre than a wing.
   fadi: { corners: (q) => size(q) === 3, middles: (q) => size(q) === 2 && far(q) < 1.9, wings: (q) => size(q) === 2 && far(q) > 1.9 },
   domino: { centres: (q) => size(q) === 1, corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
@@ -334,6 +339,12 @@ export const TWISTY_GOALS = {
   sq2Even: (p) => home('square2', ['middle', 'bottom'])(p) && topEven(p),
   rediCorners: home('redi', ['corners']),
   ivyCorners: home('ivy', ['corners']),
+  duoCorners: home('pyraminxduo', ['corners']),
+  msEdges: home('masterskewb', ['edges']),
+  msCentres: home('masterskewb', ['edges', 'centres']),
+  msWings: home('masterskewb', ['edges', 'centres', 'wings']),
+  rexEdges: home('rex', ['edges']),
+  rexCentres: home('rex', ['edges', 'centres']),
   fadiCorners: home('fadi', ['corners']),
   fadiMiddles: home('fadi', ['corners', 'middles']),
   dino4First: all('dino4', ['green']),
@@ -378,7 +389,9 @@ const GOAL_SETS = {
   kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
   gigaCentres: ['centres'], gigaEdges: ['centres', 'edges'],
   sq2Middle: ['middle'], sq2Bottom: ['middle', 'bottom'], sq2Even: ['middle', 'bottom'],
-  rediCorners: ['corners'], ivyCorners: ['corners'], dino4First: ['green'], dino4Second: ['green', 'blue'],
+  rediCorners: ['corners'], ivyCorners: ['corners'], duoCorners: ['corners'],
+  msEdges: ['edges'], msCentres: ['edges', 'centres'], msWings: ['edges', 'centres', 'wings'], rexEdges: ['edges'], rexCentres: ['edges', 'centres'],
+  dino4First: ['green'], dino4Second: ['green', 'blue'],
   ultLayer: ['layer'], ultBig: ['layer'], ultSmall: ['layer', 'small'],
   crystalFirst: ['first'], crystalLower: ['lower'], crystalPlaced: ['lower'], crystalCorners: ['corners'],
   mpFirst: ['tips', 'corners', 'centres'], mpMiddles: ['tips', 'corners', 'centres', 'middles'],
@@ -867,6 +880,67 @@ const IVY = {
   ],
 };
 
+// Pyraminx Duo: as the Ivy, four corners that only turn in their places, then the four centres three
+// at a time (one corner, the next, both back).
+const DUO_CENTRES = "U L U' L'";
+const PYRAMINXDUO = {
+  method: 'pyraminxduo.method',
+  steps: [
+    intro('pyraminxduo', "U L' R B'", ['corners', 'centres']),
+    notation('pyraminxduo', [['U', 'U'], ['Ui', "U'"], ['L', 'L'], ['R', 'R'], ['B', 'B']]),
+    { id: 'pyraminxduo.corners', focus: 'tw.pyraminxduo.corners', goal: 'duoCorners', keep: [], cases: [
+      c('pyraminxduo.corners.clock', "U'", DUO_CENTRES), c('pyraminxduo.corners.anti', 'U', DUO_CENTRES),
+    ] },
+    { id: 'pyraminxduo.centres', goal: 'solved', keep: ['duoCorners'], cases: [
+      c('pyraminxduo.centres.right', DUO_CENTRES), c('pyraminxduo.centres.left', "L U L' U'"),
+    ] },
+  ],
+};
+
+// Master Skewb and Rex: no turn leaves the rest alone, so the pieces go one kind after another, each
+// with turns that leave the kinds already done as they were (found by playing them on the app's model):
+// a pair of corners turned to and fro twice moves no middle; three times, no edge; one pair played
+// against another moves only the petals of a Rex (on the Master Skewb, the one-coloured pieces round the
+// middles and the corners), and with the last turn on the far side only the corners of a Master Skewb.
+const MS_PAIR = "UFR UBR UFR' UBR'";
+const MS_WINGS = "UFR DFL' UFR' DFL DFR DFL' UFR DFL UFR' DFR'";
+const MASTERSKEWB = {
+  method: 'masterskewb.method',
+  steps: [
+    intro('masterskewb', "UFR DBL' UBR DFL'", ['corners', 'edges', 'centres', 'wings']),
+    notation('masterskewb', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBR', 'UBR'], ['DFL', 'DFL']]),
+    { id: 'masterskewb.edges', focus: 'tw.masterskewb.edges', goal: 'msEdges', keep: [], cases: [
+      c('masterskewb.edges.one', MS_PAIR), c('masterskewb.edges.two', `(${MS_PAIR})x2`),
+    ] },
+    { id: 'masterskewb.centres', focus: 'tw.masterskewb.centres', goal: 'msCentres', keep: ['msEdges'], cases: [
+      c('masterskewb.centres.three', `(${MS_PAIR})x3`), c('masterskewb.centres.far', "(UFR DFL UFR' DFL')x2"),
+    ] },
+    { id: 'masterskewb.wings', focus: 'tw.masterskewb.wings', goal: 'msWings', keep: ['msCentres'], cases: [
+      c('masterskewb.wings.right', MS_WINGS), c('masterskewb.wings.left', "UFR DFL' UFR' DFL DFR' DFL' UFR DFL UFR' DFR"),
+    ] },
+    { id: 'masterskewb.corners', goal: 'solved', keep: ['msWings'], cases: [
+      c('masterskewb.corners.right', "UFR DFL' UFR' DFL UBL DFL' UFR DFL UFR' UBL'"),
+      c('masterskewb.corners.left', "UFR DFL' UFR' DFL UBL' DFL' UFR DFL UFR' UBL"),
+    ] },
+  ],
+};
+const REX = {
+  method: 'rex.method',
+  steps: [
+    intro('rex', "UFR DBL' UBR DFL'", ['edges', 'centres', 'petals']),
+    notation('rex', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBR', 'UBR'], ['DFL', 'DFL']]),
+    { id: 'rex.edges', focus: 'tw.rex.edges', goal: 'rexEdges', keep: [], cases: [
+      c('rex.edges.one', MS_PAIR), c('rex.edges.two', `(${MS_PAIR})x2`),
+    ] },
+    { id: 'rex.centres', focus: 'tw.rex.centres', goal: 'rexCentres', keep: ['rexEdges'], cases: [
+      c('rex.centres.far', "(UFR DFL UFR' DFL')x2"), c('rex.centres.other', "(UFR UBL UFR' UBL')x2"),
+    ] },
+    { id: 'rex.petals', goal: 'solved', keep: ['rexCentres'], cases: [
+      c('rex.petals.right', MS_WINGS), c('rex.petals.left', "UFR DFL' UFR' DFL DFR' DFL' UFR DFL UFR' DFR"),
+    ] },
+  ],
+};
+
 // Redi: a corner only turns in its place, so the corners first; then the edges three at a time.
 const REDI_EDGES = "UBR UFR UBR' UFR'";
 const REDI = {
@@ -1064,7 +1138,7 @@ export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
-  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
+  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
 };
 

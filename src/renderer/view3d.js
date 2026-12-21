@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SHAPES, pieceFaces, inset, twistOf } from '../core/shapes.js';
+import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 import { buildClock, alignClock, animateClock } from './clock3d.js';
+import { poseWhole, easeWhole } from './whole3d.js';
 
 export const COLOR_HEX = {
   W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
@@ -444,22 +445,25 @@ export class CubeView {
   // Every piece turned as the model has it. A ghost cube (shapes.js: twist) is shown whole while it is
   // solved and at rest: its top and bottom layers turned back from where the other layers can turn.
   // Before a layer turns, the pieces are set as the model has them again (animate, a drag).
-  align(rest = false) {
+  // soft: a cube that has just become whole turns its layers there on screen instead of jumping.
+  align(rest = false, soft = false) {
     if (this.cube.clock) { alignClock(this, this.cube); return; }
-    const m4 = new THREE.Matrix4(), back = new THREE.Quaternion();
     const shape = SHAPES[this.cube.kind];
+    const was = this.whole;
     this.whole = rest && !!shape && !!shape.twist && this.cube.isSolved();
-    this.cube.cubies.forEach((c, i) => {
-      const m = c.m;
-      m4.set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1);
-      this.groups[i].quaternion.setFromRotationMatrix(m4);
-      if (this.whole) this.groups[i].quaternion.multiply(back.setFromAxisAngle(AXES[1], -twistOf(shape, c.home)));
-    });
+    if (this.whole && this.twistGoal === 1 && this.twistBusy) { this.pose(this.twistK); return; } // on its way
+    this.twistRun = (this.twistRun || 0) + 1; // stops a turn of the layers that is still running
+    this.twistBusy = false;
+    if (this.whole && soft && !was) { this.pose(0); this.ease(1, 220); return; }
+    this.pose(this.whole ? 1 : 0);
   }
 
+  pose(k) { poseWhole(this, k); }
+  ease(to, ms) { return easeWhole(this, to, ms); }
+
   // Brings meshes in line with the model: orientation of every cubie and colour of every sticker.
-  sync() {
-    this.align(true);
+  sync(soft = false) {
+    this.align(true, soft);
     const dim = (cubie) => !!this.focus && !this.focus(cubie);
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
@@ -500,7 +504,13 @@ export class CubeView {
       return Promise.resolve();
     }
     if (cube.clock) return animateClock(this, cube, move, ms);
-    if (this.whole) this.align();
+    // A whole ghost cube first turns its layers to where the others can turn, then makes the move.
+    if (this.whole || (this.twistBusy && this.twistGoal === 1)) {
+      this.whole = false;
+      this.turning++;
+      return this.ease(0, Math.min(ms, 220)).finally(() => { this.turning--; })
+        .then(() => (this.cube === cube ? this.animate(move, ms) : undefined));
+    }
     // A cube's move names a layer and quarter turns; a twisty puzzle's brings its axis and angle.
     // A move may turn two layers at once, each its own way (a Square-1's (x,y)).
     const parts = (move.parts || [move]).map((part) => {
@@ -527,7 +537,7 @@ export class CubeView {
         }
         if (t < 1) { requestAnimationFrame(step); return; }
         cube.applyParsed(move);
-        this.sync();
+        this.sync(true);
         resolve();
       };
       requestAnimationFrame(step);
@@ -578,7 +588,14 @@ export class CubeView {
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.drag) {
         if (Math.hypot(dx, dy) < 8) return;
-        if (this.whole) this.align();
+        if (down.wait) return;
+        if (this.whole || (this.twistBusy && this.twistGoal === 1)) {
+          // The layers turn to where they can be pulled; the pull starts with the next movement.
+          const d = down;
+          this.whole = false;
+          d.wait = this.ease(0, 140).then(() => { d.wait = null; });
+          return;
+        }
         down.drag = this.cube.twisty ? this.beginTwistyDrag(down.hit, dx, dy)
           : SHAPES[this.cube.kind] ? this.beginShapeDrag(down.hit, dx, dy) : this.beginDrag(down.hit, dx, dy);
         if (!down.drag) { down.grab = false; return; }
@@ -725,8 +742,12 @@ export class CubeView {
     for (const g of groups) g.position.copy(axis).multiplyScalar(up);
   }
 
+  // The pull counts from where the pointer was when the layer was caught (a press becomes a pull
+  // only some pixels on): the layer starts at rest instead of jumping to that angle and lift.
   moveDrag(drag, dx, dy) {
-    this.setDragAngle(drag, (dx * drag.ux + dy * drag.uy) * drag.perPixel);
+    const raw = (dx * drag.ux + dy * drag.uy) * drag.perPixel;
+    if (drag.zero === undefined) drag.zero = raw;
+    this.setDragAngle(drag, raw - drag.zero);
   }
 
   // Lets go: the layer settles on the nearest turn it can make — a quarter on a cube, drag.unit on
@@ -747,7 +768,7 @@ export class CubeView {
       if (this.cube === drag.cube) {
         if (move && this.beforeDragTurn) this.beforeDragTurn(); // the cube as it was, for undo
         if (move) drag.cube.applyParsed(move);
-        this.sync();
+        this.sync(true);
       }
       this.dragging = false;
       this.releaseDrag();

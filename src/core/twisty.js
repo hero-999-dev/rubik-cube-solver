@@ -281,6 +281,98 @@ function ivySolids() {
   return [...corners.values(), ...leaves];
 }
 
+// Pyraminx Duo: four corners (each up to the middles of its three edges) and the four triangles in the
+// middles of the faces. A corner turns with the three triangles beside it; the fourth triangle and the
+// other corners stay. A triangle is the part of what the corners leave nearest its own face. A cut
+// only says which pieces a turn carries, so a turning corner rises off the rest (lift).
+const DUO_TEXT = { U: 'Üst köşeyi üç merkeziyle', L: 'Sol köşeyi üç merkeziyle', R: 'Sağ köşeyi üç merkeziyle', B: 'Arka köşeyi üç merkeziyle' };
+function duoPieces() {
+  const tips = [...'ULRB'];
+  return [
+    ...tips.map((v) => [{ n: TIP[v].map((x) => -x), d: -PR, color: null }]),
+    ...tips.map((w) => [...tips.map((u) => ({ n: TIP[u], d: PR, color: null })),
+      ...tips.filter((u) => u !== w).map((u) => ({ n: TIP[w].map((x, k) => x - TIP[u][k]), d: 0, color: null }))]),
+  ];
+}
+
+// Rex: on each face, four circles of the side's length (2a) round its four corners. The middle lies
+// inside all four; a petal at a corner lies inside the circles of the two corners beside it and
+// outside that of the far one; half an edge, along a side, lies outside the circles of the two far
+// corners. An edge is its two halves on the faces that meet there. A corner turns everything inside
+// the ball of radius 2a round it: three middles, nine petals and three edges. Every piece reaches
+// from its part of the outside to the middle of the cube (walls), and a turning corner rises off the
+// rest early in the turn, as on the Ivy. A part of a face is read along rays from a point it is seen
+// whole from (the fan the views draw it as starts there); its sticker is the same part with the
+// circles and the sides moved inward by the gap.
+const REX_A = 1.5, REX_RAYS = 40, REX_GAP = 0.055;
+const REX_CUT = 0.33; // between the pieces a turn carries (0.65 along its axis at least) and the rest (0.01 at most)
+function rexSolids() {
+  const a = REX_A, R = 2 * a, O = [0, 0, 0], PI = Math.PI;
+  const cross = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  const C = [[a, a], [-a, a], [-a, -a], [a, -a]];
+  // inside: [u, v, +1 inside / −1 outside] for circles round corners of the face.
+  const within = (inside, gap) => (u, v) => Math.abs(u) <= a - gap + 1e-9 && Math.abs(v) <= a - gap + 1e-9
+    && inside.every(([cu, cv, s]) => s * (Math.hypot(u - cu, v - cv) - (R - s * gap)) <= 1e-9);
+  const reach = (ok, K, t) => {
+    const du = Math.cos(t), dv = Math.sin(t);
+    let lo = 0, hi = 4 * a;
+    for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (ok(K[0] + du * m, K[1] + dv * m)) lo = m; else hi = m; }
+    return [K[0] + du * lo, K[1] + dv * lo];
+  };
+  // From a point K of the outline, the rays from angle `from` to `to`.
+  const outline = (K, from, to, inside, gap) => {
+    const ok = within(inside, gap), out = [K];
+    for (let i = 0; i <= REX_RAYS; i++) {
+      const p = reach(ok, K, from + (i / REX_RAYS) * (to - from)), last = out[out.length - 1];
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 1e-7) out.push(p);
+    }
+    return out;
+  };
+  // The middle is convex: read all round from its own middle.
+  const ring = (gap) => {
+    const ok = within(C.map(([u, v]) => [u, v, 1]), gap);
+    return Array.from({ length: 4 * REX_RAYS }, (_, i) => reach(ok, [0, 0], (i / (4 * REX_RAYS)) * 2 * PI));
+  };
+  const pieces = [], edges = new Map();
+  for (const side of box(a, a, a)) {
+    const k = side.n.findIndex((v) => v), s = side.n[k];
+    const e1 = [0, 0, 0], e2 = [0, 0, 0];
+    e1[(k + 1) % 3] = 1; e2[(k + 2) % 3] = s; // e1 × e2 looks out of the face
+    const at = ([u, v]) => side.n.map((x, i) => x * a + e1[i] * u + e2[i] * v);
+    // A face of a piece and the walls from the middle of the cube to its outline, but along an edge
+    // of the cube (there the other half of the edge goes on).
+    const face = (outlinePts, stickerPts) => {
+      const P = outlinePts.map(at), walls = [];
+      outlinePts.forEach((p, i) => {
+        const q = outlinePts[(i + 1) % outlinePts.length];
+        if ([0, 1].some((c) => Math.abs(Math.abs(p[c]) - a) < 1e-7 && Math.abs(p[c] - q[c]) < 1e-9)) return;
+        const A = P[i], B = P[(i + 1) % P.length], n = cross(B, A), size = Math.hypot(...n);
+        if (size > 1e-9) walls.push({ normal: n.map((v) => v / size), color: null, points: [O, B, A] });
+      });
+      return [{ normal: side.n, color: side.color, points: P, sticker: stickerPts.map(at) }, ...walls];
+    };
+    pieces.push(face(ring(0), ring(REX_GAP)));
+    for (let c = 0; c < 4; c++) {
+      const [pu, pv] = C[c], next = C[(c + 1) % 4];
+      const toMiddle = Math.atan2(-pv, -pu);
+      const petal = [[...next, 1], [...C[(c + 3) % 4], 1], [...C[(c + 2) % 4], -1]];
+      // The sticker's point: where the two circles it lies inside, made smaller, meet.
+      const t = Math.sqrt((R - REX_GAP) ** 2 / 2 - a * a);
+      pieces.push(face(outline([pu, pv], toMiddle - PI / 4, toMiddle + PI / 4, petal, 0),
+        outline([Math.sign(pu) * t, Math.sign(pv) * t], toMiddle - PI / 4, toMiddle + PI / 4, petal, REX_GAP)));
+      // Half an edge, on the side from this corner to the next.
+      const mu = (pu + next[0]) / 2, mv = (pv + next[1]) / 2, inward = Math.atan2(-mv, -mu);
+      const far = [[...C[(c + 2) % 4], -1], [...C[(c + 3) % 4], -1]];
+      const half = face(outline([mu, mv], inward - PI / 2, inward + PI / 2, far, 0),
+        outline([mu * (a - REX_GAP) / a, mv * (a - REX_GAP) / a], inward - PI / 2, inward + PI / 2, far, REX_GAP));
+      const key = at([mu, mv]).map((v) => Math.round(v * 1e6)).join();
+      if (!edges.has(key)) edges.set(key, []);
+      edges.get(key).push(...half);
+    }
+  }
+  return [...pieces, ...edges.values()];
+}
+
 // How deep a turn goes under its face, for the keys of the app: 0 the turns of the outside, then
 // one row of keys for each depth (level, or wide: true = 1, wide: 2).
 export const levelOf = (turn) => turn.level || Number(turn.wide) || 0;
@@ -311,6 +403,12 @@ export const TWISTY = {
     turns: Object.fromEntries([...'ULRB'].map((v, i) => [v.toLowerCase(), { cut: i, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][1] }])),
     solve: [], loose: ['u', 'l', 'r', 'b'],
   },
+  pyraminxduo: {
+    label: 'Pyraminx Duo', size: 3.5, look: 'o köşeye bakarak', lift: 0.5, noPhotos: true,
+    planes: tetra(PR), pieces: duoPieces, cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: 0 })),
+    turns: Object.fromEntries([...'ULRB'].map((v, i) => [v, { cut: i, side: 1, order: 3, steps: [1, -1], text: DUO_TEXT[v] }])),
+    solve: [...'ULRB'], loose: [],
+  },
   // Four and five layers: too big for the shortest-way search, put right three at a time with the
   // deeper turn of the first corner as well (deep), the tips one by one at the end.
   masterpyraminx: {
@@ -333,6 +431,16 @@ export const TWISTY = {
     planes: CORNERS.map((c, i) => ({ n: c.map((v) => v * S3), d: 2.3 * S3, color: 'WRGOYBPK'[i] })),
     cuts: skewbCuts, turns: skewbTurns('{c} yüzün çevresindeki yarıyı'),
     solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
+  },
+  // A Skewb cut off the middle: each corner turns what lies beyond a cut 0.65 in from it along its
+  // axis, so each face shows a corner, its own middle, four edges and four pieces between them.
+  masterskewb: {
+    label: 'Master Skewb', size: 3, look: 'o köşeye bakarak', big: true, noPhotos: true,
+    planes: box(1.5, 1.5, 1.5), cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 0.65 * S3 })),
+    turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
+      cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşenin çevresindeki parçaları', cornerText(c)],
+    }])),
+    solve: CORNERS.map(cornerName), loose: [],
   },
   // A Skewb in the shape of a dodecahedron: the same turns; its six big pieces show which way
   // round they stand.
@@ -379,6 +487,15 @@ export const TWISTY = {
       cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşeyi üç yaprağıyla', cornerText(c)],
     }])),
     solve: DINO4.map(cornerName), loose: [],
+  },
+  rex: {
+    label: 'Rex', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, quick: true, noPhotos: true,
+    planes: box(REX_A, REX_A, REX_A), solids: rexSolids,
+    cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: REX_CUT })),
+    turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
+      cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşenin çevresindeki parçaları', cornerText(c)],
+    }])),
+    solve: CORNERS.map(cornerName), loose: [],
   },
   // The middles first, three at a time (the wings may go where they will meanwhile), then the wings.
   fadi: {

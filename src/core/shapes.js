@@ -92,7 +92,7 @@ export const SHAPES = {
   // turns, and the pieces are kept here as they stand then. exact: every piece has one place only
   // (in a mirror cube of another size like pieces may swap).
   ghost: {
-    label: 'Ghost', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.5, metal: true, silver: true, exact: true, twist: [-0.36, 0, 0.29],
+    label: 'Ghost 3x3', n: 3, cuts: [0.5, 0.5, 0.5], size: 3.5, metal: true, silver: true, exact: true, twist: [-0.36, 0, 0.29],
     offset: [0.19, -0.11, -0.14], planes: GHOST,
   },
   // Twelve colours; every piece shows half of three faces.
