@@ -1,7 +1,7 @@
 // A plain cube of any size built from six photos: colours read, shown for checking, set right by hand.
 import { FACES } from '../core/cube.js';
 import { findFace } from '../core/stickers.js';
-import { faceColors, nameColors, sideOf, colourKinds } from '../core/colors.js';
+import { faceColors, nameColors, sideOf, colourKinds, greyish } from '../core/colors.js';
 import { squareTurns, sameFace, groupsOf } from '../core/pick.js';
 import { COLOR_HEX } from './view3d.js';
 import { t } from './i18n.js';
@@ -52,8 +52,10 @@ export async function cubeFromPhotos(photos, quiet) {
       p.colors = faceColors(await pixels(p.blob), p.grid, n);
     }
     // Three faces read or more, all in one colour or two: a mirror cube, taken while a plain cube
-    // was chosen (three faces of a plain cube show three colours even when it is solved).
-    if (photos.filter((p) => p.colors.ok).length >= 3 && colourKinds(photos.map((p) => p.colors)) <= 2) return 'mirror';
+    // was chosen (three faces of a plain cube show three colours even when it is solved). Not when
+    // all six faces were read and their greys run from black to white: a cube in greys.
+    const read = photos.filter((p) => p.colors.ok).length, colors = photos.map((p) => p.colors);
+    if (read >= 3 && colourKinds(colors) <= 2 && !(read === 6 && greyish(colors))) return 'mirror';
     label.textContent = t('Parçalar yerleştiriliyor');
     await drawn();
     return await cubeFromColors(photos, null, quiet, n);

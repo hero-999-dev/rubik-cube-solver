@@ -16,6 +16,9 @@ const STEEP = [0.035, 0.05, 0.07, 0.1]; // changes of brightness (per pixel, as 
 const VALLEY = [0.4, 0.3]; // the body between stickers: at most this share as bright as what lies beside it
 const REACH = 4;    // "beside": within this many pixels
 const FLOOR = 0.005; // the share of a picture's pixels that lie under its black
+const HUE = 0.06;   // a change of tone (per pixel) taken as "fast" when the stickers are told from the body by colour
+const OTHER = 0.2;  // a tone this far from a patch's is something else beside it
+const DIM = 60;     // a place no brighter than this (of 255) has no tone of its own, only grain
 
 // Averages blocks of pixels down to the working size.
 function shrink({ data, width, height }) {
@@ -37,7 +40,7 @@ function shrink({ data, width, height }) {
 }
 
 // Brightness of every pixel, its logarithm smoothed over three by three, and how fast that changes.
-function relief(rgb, w, h) {
+function relief(rgb, w, h, shown = rgb) {
   const n = w * h;
   const value = new Float32Array(n), raw = new Float32Array(n), row = new Float32Array(n), log = new Float32Array(n), steep = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -59,7 +62,31 @@ function relief(rgb, w, h) {
       const i = y * w + x;
       steep[i] = Math.hypot(log[i + 1] - log[i - 1], log[i + w] - log[i - w]) / 2;
     }
-  return { value, log, steep };
+  // Tone (as colors.js has it: which of red, green and blue a pixel leans to, however bright) and
+  // how fast it changes. A cube with a white or grey body shows its stickers by colour more than by
+  // brightness: a yellow sticker on a white body is about as bright as the body round it. The tone
+  // is taken from the picture as it was shown (`shown`), before its black was taken off: a dim
+  // sticker left with little brightness would have a tone made mostly of grain.
+  const tx = new Float32Array(n), ty = new Float32Array(n), hue = new Float32Array(n);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let r = 0, g = 0, b = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const k = (Math.min(h - 1, Math.max(0, y + dy)) * w + Math.min(w - 1, Math.max(0, x + dx))) * 3;
+          r += shown[k]; g += shown[k + 1]; b += shown[k + 2];
+        }
+      const max = Math.max(r, g, b) / 9 + 12;
+      tx[i] = (r - (g + b) / 2) / 9 / max;
+      ty[i] = 0.866 * (g - b) / 9 / max;
+    }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      hue[i] = Math.hypot(tx[i + 1] - tx[i - 1], ty[i + 1] - ty[i - 1], tx[i + w] - tx[i - w], ty[i + w] - ty[i - w]) / 2;
+    }
+  return { value, log, steep, tx, ty, hue };
 }
 
 // Takes the picture's black off it: a flat or hazy picture has nothing darker than some grey, and
@@ -142,7 +169,9 @@ function patches(mask, w, h) {
 
 // How much of a patch's outline has something clearly darker just outside it: the share of its
 // outline pixels from which, a few pixels further out, the brightness falls by a third or more.
-function rim(pixels, mask, value, w, h) {
+// other ({ tx, ty }): something clearly brighter, or of another tone, counts as well, as the body of
+// a white or grey cube is round its stickers.
+function rim(pixels, mask, value, w, h, other = null) {
   let outline = 0, dark = 0;
   const step = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const p of pixels) {
@@ -150,13 +179,18 @@ function rim(pixels, mask, value, w, h) {
     for (const [dx, dy] of step) {
       if (mask[p + dx + dy * w]) continue;
       outline++;
-      let low = Infinity;
+      let low = Infinity, high = -Infinity, apart = 0;
       for (const far of [THIN + 3, THIN + 5, THIN + 7, THIN + 10]) {
         const ox = x + dx * far, oy = y + dy * far;
         if (ox < 0 || oy < 0 || ox >= w || oy >= h) break;
-        low = Math.min(low, value[oy * w + ox]);
+        const o = oy * w + ox;
+        low = Math.min(low, value[o]);
+        if (other) {
+          high = Math.max(high, value[o]);
+          apart = Math.max(apart, Math.hypot(other.tx[o] - other.tx[p], other.ty[o] - other.ty[p]));
+        }
       }
-      if (low < value[p] * 0.68) dark++;
+      if (low < value[p] * 0.68 || (other && (high * 0.68 > value[p] || apart > OTHER))) dark++;
     }
   }
   return dark / Math.max(1, outline);
@@ -391,11 +425,12 @@ function grid(boxes) {
 // is taken off first, and besides the cuts along fast changes the picture is also cut where it is
 // far darker than what lies beside it: the body between the stickers is, the shaded half of a
 // sticker is not, so a sticker with a shadow's edge across it stays one patch.
-function boxesOf(image, fewest, shaded = false) {
+function boxesOf(image, fewest, shaded = false, colour = shaded) {
   const { rgb, w, h, f } = shrink(image);
   const n = w * h;
+  const shown = shaded ? rgb.slice() : rgb;
   if (shaded) deepen(rgb, n);
-  const { value, log, steep } = relief(rgb, w, h);
+  const { value, log, steep, tx, ty, hue } = relief(rgb, w, h, shown);
   const flat = new Uint8Array(n);
   const lists = [];
   const cuts = STEEP.map((limit) => (i) => steep[i] < limit);
@@ -403,12 +438,19 @@ function boxesOf(image, fewest, shaded = false) {
     const top = brightest(log, w, h, REACH);
     for (const share of VALLEY) { const fall = Math.log(share); cuts.push((i) => log[i] - top[i] > fall); }
   }
-  for (const keep of cuts) {
-    for (let i = 0; i < n; i++) flat[i] = keep(i) && value[i] > 18 ? 1 : 0;
+  // Their stickers are taken from the picture as shown: a sticker hardly brighter than a grey body
+  // has little left once the picture's black is taken off, and grain wears the rest away.
+  const lit = (i) => Math.max(shown[i * 3], shown[i * 3 + 1], shown[i * 3 + 2]);
+  // Cuts where the tone changes fast as well, for a body that is not darker than the stickers. The
+  // tone of a black sticker is the grain of the picture: there only how steep it is counts.
+  const plain = cuts.length;
+  if (colour) for (const limit of STEEP.slice(1)) cuts.push((i) => steep[i] < limit && (hue[i] < HUE || lit(i) < DIM));
+  for (const [at, keep] of cuts.entries()) {
+    for (let i = 0; i < n; i++) flat[i] = keep(i) && (at < plain ? value[i] : lit(i)) > 18 ? 1 : 0;
     const worn = wear(flat, w, h, THIN);
     const list = [];
     for (const pixels of patches(worn, w, h)) {
-      const edge = rim(pixels, worn, value, w, h);
+      const edge = rim(pixels, worn, value, w, h, at < plain ? null : { tx, ty });
       if (edge < 0.55) continue;
       let r = 0, g = 0, b = 0;
       for (const p of pixels) { r += rgb[p * 3]; g += rgb[p * 3 + 1]; b += rgb[p * 3 + 2]; }
@@ -567,13 +609,14 @@ function face(boxes, step) {
 
 const FULL = 0.8; // the share of an n by n window that must hold finds for it to be taken as the face
 const DARK = 0.45; // a place with no find is a black sticker when at most this share as bright as the dimmest find
+const BLACKS = 0.4; // the least share of a window, looked at for black stickers, that must hold finds
 
 // The face in the rows and columns found: the largest square of them at least FULL filled. What
 // stands in line beside the cube (a part of the frame, the edge of the table) adds a row or column
 // that is mostly empty, or one that makes the found rectangle longer than wide; either way the
 // square of the face is what is left. Null when no square of two or more is so filled.
 // dark(window): whether the places of an n by n window (rows of finds or null) that hold no find
-// are black stickers; given, a window at least half full, with a find in each of its rows and
+// are black stickers; given, a window at least BLACKS full, with a find in each of its rows and
 // columns, is taken as the face when they are, and before a smaller one (see findFace).
 function square(cells, dark) {
   const rows = cells.length, cols = cells[0].length;
@@ -584,7 +627,7 @@ function square(cells, dark) {
         for (let c = 0; c + n <= cols; c++) {
           const part = cells.slice(r, r + n).map((line) => line.slice(c, c + n));
           const count = part.flat().filter(Boolean).length;
-          if (count === n * n || count < n * n / 2) continue;
+          if (count === n * n || count < n * n * BLACKS) continue;
           if (part.some((line) => !line.some(Boolean)) || part[0].some((_b, j) => !part.some((line) => line[j]))) continue;
           windows.push({ part, count });
         }
@@ -634,8 +677,26 @@ function faceAt(all, step, dark) {
     const better = stepOf(sure);
     if (better > 0) step = better;
   }
-  const boxes = face(all.filter((b) => b.w > SPECK * step && b.h > SPECK * step && b.w < LARGE * step && b.h < LARGE * step), step);
+  const fair = all.filter((b) => b.w > SPECK * step && b.h > SPECK * step && b.w < LARGE * step && b.h < LARGE * step);
+  const boxes = face(fair, step);
   if (boxes.length < 3) return null;
+  // Looking for black stickers: a sticker with black ones all round it stands too far from the
+  // others to be joined to them. One of their size in line with a sticker of the face, whole steps
+  // away, is taken in (the window then has to be dark wherever nothing was found).
+  if (dark) {
+    const size = boxes.map((b) => b.w * b.h).sort((a, b) => a - b)[boxes.length >> 1];
+    for (let more = true; more;) {
+      more = false;
+      for (const b of fair) {
+        if (boxes.includes(b) || !squarish(b) || Math.abs(Math.log((b.w * b.h) / size)) > 0.8) continue;
+        const near = boxes.some((a) => {
+          const du = Math.abs(a.u - b.u), dv = Math.abs(a.v - b.v), far = Math.max(du, dv);
+          return Math.min(du, dv) < 0.3 * step && far < MOST * step && Math.abs(far / step - Math.round(far / step)) < 0.3;
+        });
+        if (near) { boxes.push(b); more = true; }
+      }
+    }
+  }
   const col = lines(boxes.map((b) => b.u), step), row = lines(boxes.map((b) => b.v), step);
   if (col.count < 2 || row.count < 2 || col.count > 2 * MOST || row.count > 2 * MOST) return null;
   const found = Array.from({ length: row.count }, () => new Array(col.count).fill(null));
@@ -656,7 +717,19 @@ function faceAt(all, step, dark) {
 // cols (rows = cols), cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its
 // box in pixels of the picture; all NaN where nothing was found } }.
 export function findFace(image) {
-  const seen = boxesOf(image, 3, true);
+  // By brightness alone, as the stickers of a black cube stand out, and by colour as well, for a
+  // white or grey body; the larger face is kept, of two as large the one with fewer places empty,
+  // and of two as full the one by brightness (colour can join a sticker to what lies beside it).
+  const first = faceFrom(boxesOf(image, 3, true, false));
+  const second = faceFrom(boxesOf(image, 3, true, true));
+  if (!second.ok) return first;
+  if (!first.ok) return second;
+  const empty = (found) => found.cells.flat().filter((c) => Number.isNaN(c.bw)).length;
+  return second.rows > first.rows || (second.rows === first.rows && empty(second) < empty(first)) ? second : first;
+}
+
+// The face in what boxesOf found (seen), as findFace gives it.
+function faceFrom(seen) {
   if (!seen) return { ok: false };
   const { angle, cos, sin, f } = seen;
   const all = offStickers(seen.boxes);
@@ -694,17 +767,27 @@ export function findFace(image) {
     };
     const { us, vs } = places(part);
     const dimmest = Math.min(...finds.map((b) => glow(b.u, b.v)));
-    return part.every((line, i) => line.every((b, j) => b || glow(us[j], vs[i]) < dimmest * DARK));
+    return part.every((line, i) => line.every((b, j) => b || lone(part, us[j], vs[i]) || glow(us[j], vs[i]) < dimmest * DARK));
+  };
+  // A sticker found at an empty place of the window but left out of the face, standing too far
+  // from the others in line with it (black stickers all round it): it is the sticker there.
+  const lone = (part, u, v) => {
+    const finds = part.flat().filter(Boolean);
+    const size = finds.map((b) => Math.min(b.w, b.h)).sort((a, b) => a - b)[finds.length >> 1];
+    return all.find((b) => Math.abs(b.u - u) < 0.3 * size && Math.abs(b.v - v) < 0.3 * size
+      && Math.abs(Math.log(Math.min(b.w, b.h) / size)) < 0.4) || null;
   };
   let loose = null;
   for (const first of stepsOf(all)) {
     const cells = faceAt(all, first, dark);
     if (cells && (!loose || cells.length > loose.length)) loose = cells;
   }
-  if (loose && (!best || loose.length > best.cells.length)) {
+  // Of two as large, the one whose finds cover more: the stickers rather than specks between them.
+  const cover = (cells) => cells.flat().reduce((sum, c) => sum + (c ? c.w * c.h : 0), 0);
+  if (loose && (!best || loose.length > best.cells.length || (loose.length === best.cells.length && cover(loose) > best.area))) {
     // the empty places get the middle of their row and column, as a find there would have
     const { us, vs } = places(loose);
-    best = { cells: loose.map((line, i) => line.map((b, j) => b || { u: us[j], v: vs[i], w: NaN, h: NaN })) };
+    best = { cells: loose.map((line, i) => line.map((b, j) => b || lone(loose, us[j], vs[i]) || { u: us[j], v: vs[i], w: NaN, h: NaN })) };
   }
   if (!best) return { ok: false };
   const { cells } = best;

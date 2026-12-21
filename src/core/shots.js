@@ -12,7 +12,7 @@
 // 4. The puzzle is turned as a whole so that the pieces that never leave home are at home.
 
 import { findBlobs } from './stickers.js';
-import { colourKinds } from './colors.js';
+import { colourKinds, greyish } from './colors.js';
 import { photoModel, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
 import { reachable } from './reach.js';
 
@@ -937,7 +937,9 @@ function readSquare1(images, { upright = false } = {}) {
 // photo lying over the kind of face it fits best.
 export function photoKinds(images, kinds, loose = false) {
   const seen = images.map((img) => findBlobs(img));
-  const mirror = colourKinds(seen.map((sn) => ({ ok: true, cells: sn.blobs.map((b) => b.rgb) }))) <= 2;
+  // one colour or two: a mirror cube, unless the greys run from black to white (a cube in greys)
+  const faces = seen.map((sn) => ({ ok: true, cells: sn.blobs.map((b) => b.rgb) }));
+  const mirror = colourKinds(faces) <= 2 && !greyish(faces);
   const out = kinds.map((kind) => {
     const [a, b] = kind.split('x'), size = a === b && Number(a) > 1 ? Number(a) : 0;
     // Each kind of face: how many the puzzle has, and the patterns it may show.

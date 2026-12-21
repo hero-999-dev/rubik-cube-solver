@@ -22,6 +22,10 @@ const ODD = 0.6;   // what was found narrower than this share of the step betwee
 const OVER = 1.15; // nor what is wider than this share of it
 const SAME = 0.07; // two middle stickers closer than this in tone are one colour
 const ROUNDS = 8;  // times the kinds are shared out anew before they are taken as they stand
+const BRIGHT = 1.5; // how much how bright a sticker is weighs against its tone, on a cube its tone cannot tell apart
+const SPAN = 3;    // grey stickers this many times as bright as others: a cube in greys, not one of one metal
+const TINT = 0.1;  // the most a light's colour is taken to move the tones of a photo's stickers
+const SHIFT = 0.4; // how far (in BRIGHT times the log of how bright) a photo's light is looked for each round
 
 // The colours as a camera usually gives them, for naming the kinds found.
 const USUAL = { W: [232, 232, 228], Y: [232, 200, 40], R: [190, 32, 40], O: [240, 112, 28], G: [28, 160, 80], B: [24, 84, 184] };
@@ -30,7 +34,11 @@ const USUAL = { W: [232, 232, 228], Y: [232, 200, 40], R: [190, 32, 40], O: [240
 // n: how many stickers the face has along a side (when not given: as many as were found).
 // What was found may have more rows or columns than the face has, something beside the cube having
 // been taken for stickers: the n by n with most stickers in it is the face then. With fewer rows
-// or columns than n the face is not read.
+// or columns than n (a whole outer row of black stickers is hardly told from the black plastic),
+// the rows and columns missing are looked for beside those found: a row or column added has a dark
+// place at least, much darker than the stickers found (a black sticker), and at every other place
+// one even colour (a sticker the finder left out beside the black ones); otherwise the face is not
+// read.
 // Returns { ok: false } or { ok, n, cells: n² [r, g, b] row by row (the sticker's colour less the
 // grey found on the body beside it), burnt: for each of them which of red (1), green (2) and
 // blue (4) the light burnt out all over the sticker, added up, so that there was more of them
@@ -38,13 +46,84 @@ const USUAL = { W: [232, 232, 228], Y: [232, 200, 40], R: [190, 32, 40], O: [240
 // guessed: stickers the finder
 // had not seen, or had taken something else for, and that were read at their place in the rows and
 // columns }.
+// The rows (and columns) of finds `seen` made up to `size` with empty ones before or after them:
+// black stickers along the edge of the face, and stickers between them. Of the ways to add them,
+// the one with most dark places, then the darkest. Null when none will do or the places fall
+// outside the picture.
+function padded(image, seen, size, cos, sin) {
+  const addRows = size - seen.length, addCols = size - seen[0].length;
+  if (addRows < 0 || addCols < 0 || addRows > 2 || addCols > 2) return null;
+  const finds = seen.flat().filter(Boolean);
+  if (finds.length < 3) return null;
+  const mid = (list) => { const s = list.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+  const us = seen[0].map((_c, j) => mid(seen.map((row) => (row[j] ? row[j].u : NaN))));
+  const vs = seen.map((row) => mid(row.map((c) => (c ? c.v : NaN))));
+  const fit = (line) => {
+    const known = line.map((v, i) => [i, v]).filter(([, v]) => Number.isFinite(v));
+    if (known.length < 2) return null;
+    const mi = known.reduce((s, [i]) => s + i, 0) / known.length, mv = known.reduce((s, [, v]) => s + v, 0) / known.length;
+    const slope = known.reduce((s, [i, v]) => s + (i - mi) * (v - mv), 0) / known.reduce((s, [i]) => s + (i - mi) ** 2, 0);
+    return (i) => mv + slope * (i - mi);
+  };
+  const atU = fit(us), atV = fit(vs);
+  if (!atU || !atV) return null;
+  const side = mid(finds.map((c) => Math.min(c.w, c.h)));
+  const k = Math.max(1, Math.round(side * 0.2));
+  const { data, width, height } = image;
+  // how bright a place is, and how much that changes across it
+  const look = (u, v) => {
+    const x0 = Math.round(u * cos - v * sin), y0 = Math.round(u * sin + v * cos);
+    let sum = 0, sq = 0, count = 0;
+    for (let y = y0 - k; y <= y0 + k; y++)
+      for (let x = x0 - k; x <= x0 + k; x++) {
+        if (x < 0 || y < 0 || x >= width || y >= height) return { glow: Infinity, spread: Infinity };
+        const o = (y * width + x) * 4, m = Math.max(data[o], data[o + 1], data[o + 2]);
+        sum += m; sq += m * m; count++;
+      }
+    const glow = sum / count;
+    return { glow, spread: Math.sqrt(Math.max(0, sq / count - glow * glow)) };
+  };
+  const dimmest = Math.min(...finds.map((c) => look(c.u, c.v).glow));
+  let best = null, most = -1, least = Infinity;
+  for (let r0 = 0; r0 <= addRows; r0++)
+    for (let c0 = 0; c0 <= addCols; c0++) {
+      const inside = (i, j) => i >= 0 && i < seen.length && j >= 0 && j < seen[0].length;
+      const added = [];
+      for (let i = -r0; i < size - r0; i++) if (i < 0 || i >= seen.length) added.push(Array.from({ length: size }, (_x, j) => [i, j - c0]));
+      for (let j = -c0; j < size - c0; j++) if (j < 0 || j >= seen[0].length) added.push(Array.from({ length: size }, (_x, i) => [i - r0, j]));
+      let ok = true, darks = 0, sum = 0;
+      for (const line of added) {
+        let dark = 0;
+        for (const [i, j] of line) {
+          if (inside(i, j)) continue;
+          const { glow, spread } = look(atU(j), atV(i));
+          if (glow < dimmest * 0.55) { dark++; sum += glow; } else if (!(spread < 14)) ok = false;
+        }
+        if (!dark) ok = false;
+        darks += dark;
+      }
+      if (ok && (darks > most || (darks === most && sum < least))) { most = darks; least = sum; best = [r0, c0]; }
+    }
+  if (!best) return null;
+  const [r0, c0] = best;
+  return Array.from({ length: size }, (_r, i) => Array.from({ length: size }, (_c, j) => {
+    const row = seen[i - r0];
+    if (row && row[j - c0]) return row[j - c0];
+    // an empty place keeps where it lies, so that the lines through the face still go through it
+    return null;
+  }));
+}
+
 export function faceColors(image, found, n) {
   if (!found || !found.ok) return { ok: false };
   const a = found.angle * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
   let seen = found.cells.map((row) => row.map((c) => (Number.isFinite(c.x) && Number.isFinite(c.y)
     ? { u: c.x * cos + c.y * sin, v: -c.x * sin + c.y * cos, w: c.bw, h: c.bh } : null)));
   const size = n || seen.length;
-  if (seen.length < size || seen[0].length < size) return { ok: false };
+  if (seen.length < size || seen[0].length < size) {
+    seen = padded(image, seen, size, cos, sin);
+    if (!seen) return { ok: false };
+  }
   const middle = (list) => {
     const s = list.filter(Number.isFinite).sort((x, y) => x - y);
     return s.length ? s[s.length >> 1] : NaN;
@@ -209,6 +288,22 @@ export function colourKinds(faces) {
   return [...count.values()].filter((v) => v >= 2).length;
 }
 
+// True when the grey stickers of the faces read (as colourKinds takes them) run from dark to
+// bright: a cube in black, greys and white, as some are sold, whose colourKinds is one or two as a
+// mirror cube's is. Of a mirror cube's one metal the light makes a part brighter, a part darker,
+// not black beside white.
+export function greyish(faces) {
+  const lights = [];
+  for (const face of faces)
+    for (const cell of face && face.ok ? face.cells : []) {
+      const [x, y] = tone(cell);
+      if (Math.hypot(x, y) < 0.25) lights.push(Math.max(...cell) + 12);
+    }
+  if (lights.length < 12) return false;
+  lights.sort((a, b) => a - b);
+  return lights[Math.floor(lights.length * 0.9)] > SPAN * lights[Math.floor(lights.length * 0.1)];
+}
+
 const apart = (x, y, dims = x.length) => {
   let d = 0;
   for (let i = 0; i < dims; i++) d += (x[i] - y[i]) ** 2;
@@ -341,10 +436,13 @@ export function nameColors(faces, burnt = null) {
   const items = [];
   for (let f = 0; f < 6; f++) for (let i = 0; i < size; i++) if (i !== mid) items.push([f, i]);
   const of = ([f, i]) => tones[f][i];
+  // Every photo's light has its own colour, which moves the tones of all its stickers alike: tint
+  // is that move, taken off before a sticker is weighed against the kinds.
+  let tint = faces.map(() => [0, 0]);
   // The tone of a sticker that lies nearest to a kind's, and how far from it that is.
   const near = ([f, i], m) => {
     let least = Infinity, at = null;
-    for (const tn of all[f][i]) { const d = apart(tn, m); if (d < least) { least = d; at = tn; } }
+    for (const raw of all[f][i]) { const tn = [raw[0] - tint[f][0], raw[1] - tint[f][1]]; const d = apart(tn, m); if (d < least) { least = d; at = tn; } }
     return { d: least, at };
   };
   // Turning a cube moves a sticker only among the 24 that lie as it does on their faces: the four
@@ -359,11 +457,18 @@ export function nameColors(faces, burnt = null) {
     ring.push(least);
   });
   const room = [4, 4, 4, 4, 4, 4];
+  // A cube in greys, or one with black stickers: the tone of a black sticker is mostly the noise of
+  // the picture, and how bright it is tells it instead.
+  const lights = faces.flat().map((c) => Math.max(...c) + 12).sort((a, b) => a - b);
+  const blacks = lights.filter((v) => v < 0.35 * lights[lights.length >> 1]).length;
+  if (colourKinds(faces.map((cells) => ({ ok: true, cells }))) <= 3 || blacks >= 0.7 * faces[0].length)
+    return byBrightness(faces, items, rings, ring, mid, usual);
 
   // From six tones to six kinds: the stickers are shared out by how near each is to every kind's
   // tone, the tones are taken anew from what each kind got, until nothing changes hands.
   const sort = (start) => {
     let means = start, kind = null;
+    tint = faces.map(() => [0, 0]);
     for (let round = 0; round < ROUNDS; round++) {
       const next = new Array(items.length);
       for (const members of rings.values())
@@ -373,11 +478,20 @@ export function nameColors(faces, burnt = null) {
       if (settled) break;
       means = means.map((_m, g) => {
         const members = items.filter((_item, k) => kind[k] === g).map((item) => near(item, means[g]).at);
-        if (mid >= 0) members.push(tones[g][mid]);
+        if (mid >= 0) members.push([tones[g][mid][0] - tint[g][0], tones[g][mid][1] - tint[g][1]]);
         return members[0].map((_v, d) => members.reduce((s, m) => s + m[d], 0) / members.length);
       });
+      // each photo's tint: the middle of how far its stickers' tones lie from their kinds', the
+      // same for all the photos taken together, and never more than a light's colour moves a tone
+      const moves = faces.map(() => [[], []]);
+      items.forEach((item, k) => { const raw = near(item, means[kind[k]]).at, f = item[0]; for (let d = 0; d < 2; d++) moves[f][d].push(raw[d] + tint[f][d] - means[kind[k]][d]); });
+      if (mid >= 0) for (let f = 0; f < 6; f++) for (let d = 0; d < 2; d++) moves[f][d].push(tones[f][mid][d] - means[f][d]);
+      const middle = (list) => { const s = [...list].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+      const moved = moves.map((m) => m.map(middle));
+      for (let d = 0; d < 2; d++) { const avg = moved.reduce((s, v) => s + v[d], 0) / 6; moved.forEach((v) => { v[d] = Math.max(-TINT, Math.min(TINT, v[d] - avg)); }); }
+      tint = moved;
     }
-    return { means, kind, total: items.reduce((s, item, k) => s + near(item, means[kind[k]]).d, 0) };
+    return { means, kind, tint, total: items.reduce((s, item, k) => s + near(item, means[kind[k]]).d, 0) };
   };
 
   let sorted, pale = null;
@@ -411,6 +525,7 @@ export function nameColors(faces, burnt = null) {
     sorted = b.total < a.total ? b : a;
   }
   const { means, kind } = sorted;
+  tint = sorted.tint;
 
   // Which kind is which colour: the naming that suits the usual colours best. The cube is the
   // same cube under any names; they only say how the 3D model is painted.
@@ -440,6 +555,113 @@ export function nameColors(faces, burnt = null) {
       let at = doubts.length;
       while (at > 0 && doubts[at - 1].extra > extra) at--;
       doubts.splice(at, 0, { a: items[k], b: items[l], extra });
+      if (doubts.length > 8) doubts.pop();
+    }
+  return { ok: true, faces: out, doubts };
+}
+
+// nameColors for a cube whose tones tell three kinds or fewer apart: one in black, greys and white,
+// or in a few colours and greys. How bright each sticker is tells the rest, as a third measure
+// beside its tone. Every photo has its own light, so each photo's brightness is taken up or down
+// by its own amount, found with the kinds: the middle of how much brighter its stickers are than
+// the kinds they got. items, rings, ring, mid, usual: as nameColors has them.
+function byBrightness(faces, items, rings, ring, mid, usual) {
+  const size = faces[0].length;
+  // the tone of a dark sticker weighs less: little of it is its own
+  const seen = faces.map((cells) => cells.map((c) => {
+    const most = Math.max(...c), sure = Math.min(1, most / 80);
+    return [...tone(c).map((v) => v * sure), BRIGHT * Math.log(most + 12)];
+  }));
+  let off = new Float64Array(6);
+  const at = ([f, i]) => { const p = seen[f][i]; return [p[0], p[1], p[2] - off[f]]; };
+  // One sharing out from a start (on an even size: the six stickers furthest from each other, the
+  // first given); of several starts, the one that ends tightest is kept.
+  // Each photo's light, to begin with: how bright its stickers are in the middle, against the others'
+  // (a face shows most of the colours, mixed).
+  const start = new Float64Array(6);
+  for (let f = 0; f < 6; f++) { const b = seen[f].map((p) => p[2]).sort((x, y) => x - y); start[f] = b[b.length >> 1]; }
+  const level0 = start.reduce((s, v) => s + v, 0) / 6;
+  for (let f = 0; f < 6; f++) start[f] -= level0;
+  const attempt = (first, light) => {
+  off = Float64Array.from(light);
+  let means;
+  if (mid >= 0) means = faces.map((_c, f) => at([f, mid]));
+  else {
+    means = [at(first)];
+    while (means.length < 6) {
+      let best = null, most = -1;
+      for (const item of items) { const d = Math.min(...means.map((m) => apart(at(item), m))); if (d > most) { most = d; best = at(item); } }
+      means.push(best);
+    }
+  }
+  let kind = null;
+  for (let round = 0; round < 3 * ROUNDS; round++) {
+    const next = new Array(items.length);
+    for (const members of rings.values())
+      share(members.map((k) => means.map((m) => apart(at(items[k]), m))), [4, 4, 4, 4, 4, 4]).forEach((g, j) => { next[members[j]] = g; });
+    const settled = kind && next.every((g, k) => g === kind[k]);
+    kind = next;
+    if (settled && round > 2) break;
+    // Each photo's light: the shift near the last one that lays its stickers nearest the kinds (a
+    // photo with many stickers of one colour does not pull it, as a middle of differences would).
+    for (let f = 0; f < 6; f++) {
+      let bestShift = off[f], lowest = Infinity;
+      for (let shift = off[f] - SHIFT; shift <= off[f] + SHIFT + 1e-9; shift += SHIFT / 20) {
+        let sum = 0;
+        for (const p of seen[f]) {
+          let near = Infinity;
+          for (const m of means) { const d = (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - shift - m[2]) ** 2; if (d < near) near = d; }
+          sum += near;
+        }
+        if (sum < lowest) { lowest = sum; bestShift = shift; }
+      }
+      off[f] = bestShift;
+    }
+    const level = off.reduce((s, v) => s + v, 0) / 6;
+    for (let f = 0; f < 6; f++) off[f] -= level;
+    means = means.map((_m, g) => {
+      const pts = items.filter((_item, k) => kind[k] === g).map(at);
+      if (mid >= 0) pts.push(at([g, mid]));
+      return [0, 1, 2].map((d) => pts.reduce((s, p) => s + p[d], 0) / pts.length);
+    });
+  }
+  const cost = items.reduce((s, item, k) => s + apart(at(item), means[kind[k]]), 0);
+  return { kind, means, off, cost };
+  };
+  const firsts = mid >= 0 ? [items[0]] : [];
+  if (mid < 0) {
+    const glow = (item) => seen[item[0]][item[1]][2];
+    const order = items.slice().sort((a, b) => glow(a) - glow(b));
+    for (const q of [0, 1, 0.5, 0.25, 0.75, 0.1]) firsts.push(order[Math.min(order.length - 1, Math.round(q * (order.length - 1)))]);
+  }
+  let won = null;
+  for (const first of firsts)
+    for (const light of [start, new Float64Array(6)]) { const got = attempt(first, light); if (!won || got.cost < won.cost) won = got; }
+  const { kind, means } = won;
+  off = won.off;
+  // Names: the usual colours, how bright each is taken as well, both sets about one middle.
+  const light = (rgb) => BRIGHT * Math.log(0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2] + 12);
+  const usual3 = usual.map(([letter, tn]) => [letter, [...tn, light(USUAL[letter])]]);
+  const centre = (list) => list.reduce((s, p) => s + p[2], 0) / list.length;
+  const shift = centre(means) - centre(usual3.map(([, p]) => p));
+  let letters = null, least = Infinity;
+  for (const order of orders(usual3)) {
+    let sum = 0;
+    for (let g = 0; g < 6; g++) { const u = order[g][1]; sum += apart(means[g], [u[0], u[1], u[2] + shift]); }
+    if (sum < least) { least = sum; letters = order.map(([letter]) => letter); }
+  }
+  const out = faces.map((_f, f) => new Array(size).fill(letters[f]));
+  items.forEach(([f, i], k) => { out[f][i] = letters[kind[k]]; });
+  const far = items.map((item) => means.map((m) => apart(at(item), m)));
+  const doubts = [];
+  for (let k = 0; k < items.length; k++)
+    for (let l = k + 1; l < items.length; l++) {
+      if (kind[k] === kind[l] || ring[k] !== ring[l]) continue;
+      const extra = far[k][kind[l]] + far[l][kind[k]] - far[k][kind[k]] - far[l][kind[l]];
+      if (doubts.length === 8 && extra >= doubts[7].extra) continue;
+      let pos = doubts.length;
+      while (pos > 0 && doubts[pos - 1].extra > extra) pos--;
+      doubts.splice(pos, 0, { a: items[k], b: items[l], extra });
       if (doubts.length > 8) doubts.pop();
     }
   return { ok: true, faces: out, doubts };

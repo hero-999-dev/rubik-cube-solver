@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Cube, scramble } from '../src/core/cube.js';
 import { findFace, findStickers } from '../src/core/stickers.js';
-import { faceColors, nameColors, sideOf, colourKinds } from '../src/core/colors.js';
+import { faceColors, nameColors, sideOf, colourKinds, greyish } from '../src/core/colors.js';
 import { fitFaces, layouts, rotateFace, isValid, piecesOf, usualColors } from '../src/core/validate.js';
 import { solveAny, init } from '../src/solver/index.js';
 
@@ -28,7 +28,7 @@ const SEEN = { W: [212, 214, 206], Y: [214, 190, 52], R: [172, 34, 38], O: [226,
 // other; shadow { angle, at, soft, dark }: a band of shade over a part of the face, its border
 // `soft` pixels wide; glare { x, y, r, by }: a pale patch of reflected light; contrast: values
 // pulled toward middle grey (below 1) or away from it; gamma: the camera's exposure curve bent.
-function picture(face, { paint = SEEN, light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1 } = {}) {
+function picture(face, { paint = SEEN, body = [34, 30, 28], light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1 } = {}) {
   const width = 600, height = 600, data = new Uint8ClampedArray(width * height * 4);
   const n = Math.round(Math.sqrt(face.length)), pitch = 420 / n, side = Math.round(pitch * 128 / 140);
   const part = (v) => Math.round(v * side / 128);
@@ -42,7 +42,7 @@ function picture(face, { paint = SEEN, light = 1, cast = [1, 1, 1], noise = 0, g
       }
   };
   fill(0, 0, width, height, [228, 206, 176]);
-  fill(84, 84, 516, 516, [34, 30, 28]);
+  fill(84, 84, 516, 516, body);
   face.forEach((letter, i) => {
     const x = 96 + Math.round(pitch * (i % n)), y = 96 + Math.round(pitch * Math.floor(i / n));
     fill(x, y, x + side, y + side, paint[letter]);
@@ -320,6 +320,45 @@ test('a cube with black stickers and pale colours is read whole, not taken for a
   });
   const r = fitFaces(named.faces, 3, { doubts: named.doubts.map((d) => [d.a, d.b]) });
   assert.deepEqual([r.ok, r.ways], [true, 1]);
+});
+
+// Cubes sold in other colours: a white body with black stickers where the white ones are, a grey
+// body, a cube in black, greys and white, pale colours with black. Each is read sticker for
+// sticker, on more than one size, under the lights of different photos.
+const SCHEMES = {
+  'a white body with black stickers': { paint: { ...SEEN, W: [24, 24, 28] }, body: [226, 226, 220] },
+  'a grey body': { paint: SEEN, body: [128, 128, 132] },
+  'black, greys and white': { paint: { W: [232, 232, 232], Y: [190, 190, 190], R: [146, 146, 146], O: [104, 104, 104], G: [66, 66, 66], B: [30, 30, 30] }, body: [12, 12, 12] },
+  'pale colours with black': { paint: { W: [205, 212, 214], Y: [196, 168, 104], R: [204, 158, 186], O: [148, 146, 226], G: [116, 158, 172], B: [16, 20, 28] } },
+  'purple for orange': { paint: { ...SEEN, O: [118, 56, 160] } },
+};
+for (const [name, scheme] of Object.entries(SCHEMES))
+  for (const n of [3, 4]) {
+    test(`a ${n}x${n} cube in ${name} is read sticker for sticker`, () => {
+      const faces = facesOf(cubeOf(n), n);
+      const read = faces.map((face, f) => {
+        const image = picture(face, { ...scheme, ...LIGHTS[f % LIGHTS.length], noise: 6, random: seeded(31 + f) });
+        const found = findFace(image);
+        assert.equal(found.ok, true, 'face ' + f);
+        return faceColors(image, found, n);
+      });
+      assert.ok(read.every((r) => r.ok));
+      const named = nameColors(read.map((r) => r.cells), read.map((r) => r.burnt));
+      assert.equal(named.ok, true);
+      const as = new Map();
+      faces.flat().forEach((c, i) => {
+        const got = named.faces.flat()[i];
+        if (!as.has(got)) as.set(got, c);
+        assert.equal(as.get(got), c, 'sticker ' + i);
+      });
+      assert.equal(fitFaces(named.faces, n, { doubts: named.doubts.map((d) => [d.a, d.b]) }).ok, true);
+    });
+  }
+
+test('a mirror cube is still told from a cube in black, greys and white', () => {
+  // A mirror cube's one metal is brighter here, darker there; a grey cube runs from black to white.
+  assert.equal(greyish([{ ok: true, cells: Array.from({ length: 54 }, (_c, i) => [150 + (i % 7) * 8, 150 + (i % 7) * 8, 140 + (i % 7) * 8]) }]), false);
+  assert.equal(greyish([{ ok: true, cells: Array.from({ length: 54 }, (_c, i) => [20 + (i % 6) * 40, 20 + (i % 6) * 40, 20 + (i % 6) * 40]) }]), true);
 });
 
 test('a dark place on the table round a face is not taken for a black sticker', () => {

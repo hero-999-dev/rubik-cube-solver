@@ -230,9 +230,9 @@ test('nine stickers are found and measured in a drawn picture', () => {
   assert.equal(found.ok, true);
   ys.forEach(([y0, y1], r) => xs.forEach(([x0, x1], c) => {
     const cell = found.cells[r][c];
-    // The sticker with the shadow across it shows only its lit part: that height is left out
-    // rather than given short.
-    if (r === 2 && c === 0) assert.ok(Number.isNaN(cell.h) && cell.bh < 50, `${cell.h} ${cell.bh}`);
+    // The sticker with the shadow across it: of one tone with its lit part, it is measured whole;
+    // when only the lit part is seen, that height is left out rather than given short.
+    if (r === 2 && c === 0) assert.ok((Number.isNaN(cell.h) && cell.bh < 50) || Math.abs(cell.h - (y1 - y0)) <= 6, `${cell.h} ${cell.bh}`);
     else assert.ok(Math.abs(cell.h - (y1 - y0)) <= 6, `${r},${c}: ${cell.w}x${cell.h}`);
     assert.ok(Math.abs(cell.w - (x1 - x0)) <= 6, `${r},${c}: ${cell.w}x${cell.h}`);
   }));

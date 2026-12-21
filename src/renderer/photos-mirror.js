@@ -2,7 +2,7 @@
 import { FACES } from '../core/cube.js';
 import { readMirror, withMiddles } from '../core/mirror.js';
 import { findFace, findStickers } from '../core/stickers.js';
-import { faceColors, colourKinds } from '../core/colors.js';
+import { faceColors, colourKinds, greyish } from '../core/colors.js';
 import { t } from './i18n.js';
 import { $, view, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
@@ -95,7 +95,9 @@ export async function plainPhotos(photos) {
       const grid = findFace(image);
       read.push({ grid, colors: faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0) });
     }
-    if (read.filter((r) => r.colors.ok).length < 5 || colourKinds(read.map((r) => r.colors)) < 4) return false;
+    // a plain cube: five faces read at least, in four colours or more, or in greys from black to white
+    const colors = read.map((r) => r.colors);
+    if (read.filter((r) => r.colors.ok).length < 5 || (colourKinds(colors) < 4 && !greyish(colors))) return false;
     read.forEach((r, i) => { photos[i].grid = r.grid; photos[i].colors = r.colors; });
     return true;
   } catch {

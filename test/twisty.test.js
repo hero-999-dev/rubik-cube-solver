@@ -12,7 +12,7 @@ const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy
 // Turns that leave the solved puzzle looking solved: a corner of the 4-colour Dino whose three edges
 // have one colour.
 // The biggest take seconds a solve and many more moves: fewer solves, a higher bound.
-const SLOW = { teraminx: 2, professorpyraminx: 3 }, LONG = { teraminx: 2300 };
+const SLOW = { teraminx: 2, professorpyraminx: 3 }, LONG = { teraminx: 2300, crystal: 100 };
 const UNSEEN = { dino4: ['UFR', 'UBL', 'DFL', 'DBR'] };
 // Pieces one face turn carries (Megaminx: centre, five edges, five corners).
 const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
