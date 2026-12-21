@@ -574,21 +574,29 @@ export class CubeView {
     let down = null;
     // Capture phase: this has to switch the camera controls off before they see the same press.
     el.addEventListener('pointerdown', (e) => {
+      // A second finger never takes over what the first one is doing.
+      if (down && !e.isPrimary && e.pointerId !== down.id) return;
+      if (down && down.drag) this.endDrag(down.drag); // its end was never told
       this.controls.handleResize(); // the view may have moved on the page since the last resize
-      down = { x: e.clientX, y: e.clientY, button: e.button, hit: null, grab: false, drag: null };
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, hit: null, grab: false, drag: null };
       if (e.button !== 0) return;
       down.hit = pick(e);
-      if (!down.hit || this.dragging || this.turning || (this.canTurn && !this.canTurn())) return;
+      // The camera controls keep their own list of fingers: with one still down there (the rest of a
+      // pinch) no layer is taken; a first finger means that whatever the list still holds is gone.
+      const fingers = this.controls._pointers || [];
+      if (e.isPrimary) fingers.length = 0;
+      if (!down.hit || fingers.length || this.dragging || this.turning || (this.canTurn && !this.canTurn())) return;
       down.grab = true;
       this.controls.enabled = false;
       try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     }, true);
     el.addEventListener('pointermove', (e) => {
-      if (!down || !down.grab) return;
+      if (!down || !down.grab || e.pointerId !== down.id) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.drag) {
         if (Math.hypot(dx, dy) < 8) return;
         if (down.wait) return;
+        if (this.turning) { down.grab = false; return; } // a turn began since the press
         if (this.whole || (this.twistBusy && this.twistGoal === 1)) {
           // The layers turn to where they can be pulled; the pull starts with the next movement.
           const d = down;
@@ -604,6 +612,7 @@ export class CubeView {
     });
     const release = (e) => {
       const d = down;
+      if (d && e.pointerId !== d.id) return;
       down = null;
       this.controls.enabled = true;
       if (!d) return;

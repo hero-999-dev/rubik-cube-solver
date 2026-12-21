@@ -136,7 +136,7 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => (settings && !toolOf(settings.cli) ? [
-  'Bulmacanı fotoğraflarından kur ve çöz. 68 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanı fotoğraflarından kur ve çöz. 69 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   ['1 · «Fotoğraf ekle» ile her yüzden bir fotoğraf ekle: küpte altı, diğer bulmacalarda yüz sayısı kadar. Her yüzü tam karşıdan, bulmacadan farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir.',
     'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
     '2 · «Küpü kur»a bas.',
@@ -145,7 +145,7 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
     'Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
     'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],
 ] : [
-  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 68 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
+  'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 69 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   'Her yüz görünmeli: küpte her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz), diğer bulmacalarda her yüzden bir fotoğraf. Fotoğraflar başka bir bulmacayı gösteriyorsa o bulmaca kendiliğinden seçilir. Bulmaca ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
   'Katmanları fareyle de çevirebilirsin: bulmacanın üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
   ['Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',

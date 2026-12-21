@@ -28,13 +28,17 @@ export function solveTwisty(name, state) {
   // A turn of order two (the «/» of a Square-0) is its own way back.
   for (const m of moves) m.back = moves.find((o) => o.key === m.key && o.step === (stepOf(-m.step, turns[m.key].order) || m.step));
   const step = (s, m) => s.map((r, j) => (m.hit[kept[j]][r] ? pieces[kept[j]].canon[mul[m.g][r]] : r));
+  // A glued puzzle (Bicube): a turn only where no piece lies across its cut. A turn keeps every piece
+  // on its side of the cut, so the same test holds for the way back.
+  const open = (s, m) => !turns[m.key].split || s.every((r, j) => !turns[m.key].split[kept[j]][r]);
   const key = (s) => String.fromCharCode(...s);
 
   const start = kept.map((i) => pieces[i].canon[state[i]]);
   // Solved may be reached with the whole puzzle turned over; a piece none of these turns can move
   // says which of those ends are possible at all.
   const fixed = kept.map((i, j) => moves.every((m) => !m.hit[i][start[j]]));
-  const ends = group.map((_, g) => kept.map((i) => pieces[i].canon[g]))
+  // A glued puzzle is held one way up: only its own solved state, not one turned over.
+  const ends = (def.glued ? [group[0]] : group).map((_, g) => kept.map((i) => pieces[i].canon[g]))
     .filter((end) => end.every((r, j) => !fixed[j] || r === start[j]));
 
   // sides[0]: reached from the start; sides[1]: states the solved puzzle is reached from.
@@ -52,6 +56,7 @@ export function solveTwisty(name, state) {
     for (const s of fronts[w]) {
       const from = key(s), depth = mine.get(from)[2] + 1;
       for (const m of moves) {
+        if (!open(s, m)) continue;
         const t = step(s, w ? m.back : m);
         const k = key(t);
         if (mine.has(k)) continue;

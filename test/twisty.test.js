@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Twisty, TWISTY, stepOf } from '../src/core/twisty.js';
+import { Twisty, TWISTY, stepOf, firstBlocked } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
 const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26,
   minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, ivy: 10, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44,
-  crystal: 50, teraminx: 542, square0: 10, pyraminxduo: 8, masterskewb: 50, rex: 42 };
+  crystal: 50, teraminx: 542, square0: 10, pyraminxduo: 8, masterskewb: 50, rex: 42, bicube: 13 };
 const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24,
   minipyraminx: 12, masterpyraminx: 12, professorpyraminx: 12, ultimate: 12, dino4: 12, redi: 12, ivy: 12, fadi: 12, domino: 8, cuboid334: 8, cuboid344: 8,
-  crystal: 60, teraminx: 60, square0: 8, pyraminxduo: 12, masterskewb: 12, rex: 12 };
+  crystal: 60, teraminx: 60, square0: 8, pyraminxduo: 12, masterskewb: 12, rex: 12, bicube: 24 };
+// The faces a glued puzzle cannot turn when it is solved.
+const BLOCKED_AT_START = { bicube: ['L', 'D', 'B'] };
 // Turns that leave the solved puzzle looking solved: a corner of the 4-colour Dino whose three edges
 // have one colour.
 // The biggest take seconds a solve and many more moves: fewer solves, a higher bound.
@@ -23,7 +25,11 @@ for (const name of Object.keys(TWISTY)) {
     assert.equal(p.cubies.filter((c) => c.faces.some((f) => f.color)).length, PIECES[name]);
     assert.equal(p.built.group.length, GROUP[name]);
     assert.equal(p.isSolved(), true);
+    // A glued puzzle (Bicube) turns only some faces from solved; the others must be refused.
+    const shut = (m) => TWISTY[name].glued && !p.allowed(p.parse(m));
+    if (BLOCKED_AT_START[name]) assert.deepEqual([...new Set(p.moves().filter(shut).map((m) => p.parse(m).turn))], BLOCKED_AT_START[name]);
     for (const m of p.moves()) {
+      if (shut(m)) { assert.throws(() => p.apply(m)); continue; }
       const move = p.parse(m);
       assert.ok(p.affected(move).length > 0, m);
       p.applyParsed(move);
@@ -37,6 +43,7 @@ for (const name of Object.keys(TWISTY)) {
     if (TURNED[name]) for (const m of p.moves()) assert.equal(p.affected(p.parse(m)).filter((c) => c.faces.some((f) => f.color)).length, TURNED[name], m);
     // A full circle of any turn changes nothing.
     for (const [key, t] of Object.entries(p.built.turns)) {
+      if (TWISTY[name].glued && !p.allowed({ turn: key })) continue;
       const one = p.moveText(key, t.steps.includes(1) ? 1 : 2);
       const before = p.state.join();
       for (let i = 0; i < (t.steps.includes(1) ? t.order : 2); i++) p.apply(one);
@@ -134,4 +141,14 @@ test('a scramble never leaves a small puzzle solved', () => {
       assert.equal(p.apply(p.scramble(20).join(' ')).isSolved(), false, kind);
     }
   }
+});
+
+test('the first blocked turn of a run is named and the puzzle left as it was', () => {
+  const p = new Twisty('bicube'), before = p.state.join();
+  assert.equal(firstBlocked(p, ['L']), 'L');
+  assert.equal(firstBlocked(p, ['U', 'F', "R'"]), null);
+  assert.equal(firstBlocked(p, ['R', 'D']) === null, new Twisty('bicube').apply('R').allowed(p.parse('D')));
+  assert.equal(p.state.join(), before);
+  assert.equal(firstBlocked(new Twisty('megaminx'), ['U', 'R2']), null);
+  assert.equal(firstBlocked(new Twisty('square1'), ['(1,0)', '/']), '/');
 });

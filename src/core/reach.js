@@ -4,7 +4,7 @@
 // its top or bottom colour up or down (it has no other bounds: any order of its pieces can be
 // reached); every other puzzle as follows.
 //
-// Every coloured side of a piece is marked by one point, the middle of its sticker, together with
+// Every coloured side of a piece is marked by one point, a little out from the middle of its sticker, together with
 // the place the piece stands in. A turn moves those points as it moves the pieces; all the turns
 // together make a group of permutations of the points. A state can be reached when some element of
 // that group sends every point of the solved puzzle where the state sends it. A piece turned in a way
@@ -19,12 +19,16 @@
 import { TWISTY, Twisty } from './twisty.js';
 import { SHAPES } from './shapes.js';
 import { Cube } from './cube.js';
-import { solidOf } from './unfold.js';
+import { solidOf, CUBE_TURNS } from './unfold.js';
 import { isValid, toFaceLetters, reachable as cubeReachable } from './validate.js';
 
 const turn = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const times = (a, b) => [0, 3, 6].flatMap((r) => [0, 1, 2].map((c) => a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6]));
 const keyOf = (v) => v.map((x) => (Math.round(x * 1000) / 1000 || 0).toFixed(3)).join(',');
 const middleOf = (points) => [0, 1, 2].map((i) => points.reduce((s, p) => s + p[i], 0) / points.length);
+// The point that stands for a sticker: a little out from its middle, so a slanted side (Axis cube) whose
+// middle stays while it tips over counts as moved.
+const markOf = (f) => middleOf(f.points).map((v, i) => v + 0.41 * f.normal[i]);
 
 // The keys some numbers may be filed under. Two ways round to one point differ in their last digits,
 // and a coordinate at the edge of a rounding step would then make two points of one (a Pyraminx
@@ -53,6 +57,7 @@ export function reachOf(cube) {
   if (cube.twisty && TWISTY[name].square2) return SQUARE2;
   if (cube.twisty && TWISTY[name].square1) return SQUARE1;
   if (cube.twisty && TWISTY[name].layers) return layersOf(name);
+  if (cube.twisty && TWISTY[name].glued) return null; // a glued puzzle is not judged: most turns are blocked from solved
   if (!memo.has(name)) memo.set(name, TWISTY[name] && TWISTY[name].deep ? buildKinds(name) : build(name));
   return memo.get(name);
 }
@@ -69,6 +74,41 @@ export function reachable(cube) {
   }
   const r = reachOf(cube);
   return r ? r.test(cube) : null;
+}
+
+// A piece of a shape mod (a 3x3 inside) can stand turned in a way that shows no difference: a one-colour
+// edge of a Fisher cube the other way up. reachable() rightly lets that pass, but the 3x3 inside cannot be
+// solved from there, so a state put together by hand (paint, photos) is settled first: of the pieces whose
+// turning cannot be seen, at most one corner, one edge and one centre are turned until turns can make the
+// state, unseen turns and all. Returns whether the puzzle stands so now. Its colours never change; only
+// the arrow the 3D draws on a one-coloured triangle (shapes.js, marks) can point another way.
+// The 3x3 inside is the same for every shape, so all share one chain.
+let whole = null;
+const unseen = new Map();
+export function settle(cube) {
+  if (cube.twisty || cube.n !== 3 || !SHAPES[cube.kind]) return true;
+  const name = cube.kind;
+  if (!unseen.has(name)) {
+    const solid = solidOf(cube), kinds = new Map(); // stickers inside (1 to 3) → [piece, its unseen turns]
+    cube.cubies.forEach((c, i) => {
+      const seen = [c.home, ...solid.faces(c).filter((f) => f.color).map((f) => markOf(f))];
+      const turns = CUBE_TURNS.slice(1).filter((g) => seen.every((v) => turn(g, v).every((x, k) => Math.abs(x - v[k]) < 1e-4)));
+      if (turns.length > (kinds.get(c.stickers.length) || [0, []])[1].length) kinds.set(c.stickers.length, [i, turns]);
+    });
+    unseen.set(name, [...kinds.values()]);
+    whole ||= build(name, null, true);
+  }
+  const chain = whole, list = unseen.get(name);
+  const from = list.map(([i]) => cube.cubies[i].m);
+  const tryFrom = (k) => {
+    if (k === list.length) return chain.test(cube);
+    const c = cube.cubies[list[k][0]];
+    if (tryFrom(k + 1)) return true;
+    for (const g of list[k][1]) { c.m = times(from[k], g); if (tryFrom(k + 1)) return true; }
+    c.m = from[k];
+    return false;
+  };
+  return !!chain && tryFrom(0);
 }
 
 // A puzzle of a few rigid parts of layers (a Square-0, about eighty thousand states): its pieces
@@ -142,8 +182,10 @@ function buildKinds(name) {
   return { points: parts.reduce((sum, part) => sum + part.points, 0), test: (cube) => parts.every((part) => part.test(cube)) };
 }
 
-// only: the pieces judged (all when not given).
-function build(name, only = null) {
+// only: the pieces judged (all when not given). every: a turn of a piece that cannot be seen counts too
+// (each piece is marked by a point that no turn leaves in place, not by its stickers).
+const ANY = [0.31, 0.57, 0.83];
+function build(name, only = null, every = false) {
   const fresh = () => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
   const model = fresh();
   const solid = solidOf(model);
@@ -151,7 +193,7 @@ function build(name, only = null) {
   const at = new Map(homes.map((h, i) => [keysOf(h)[0], i]));
 
   // The middle of every sticker, piece by piece, where the solved puzzle has it.
-  const marks = model.cubies.map((c, i) => (only && !only.has(i) ? [] : solid.faces(c).filter((f) => f.color).map((f) => middleOf(f.points))));
+  const marks = model.cubies.map((c, i) => (every ? [ANY] : only && !only.has(i) ? [] : solid.faces(c).filter((f) => f.color).map((f) => markOf(f))));
 
   // Every turn (and turning the whole puzzle over) as the rotation it gives the piece in each place.
   const moveTexts = TWISTY[name]
@@ -171,7 +213,7 @@ function build(name, only = null) {
     }
   }
 
-  // The points: every place a sticker's middle can be brought to, found by turning from solved.
+  // The points: every place a sticker's mark can be brought to, found by turning from solved.
   const index = new Map(), points = [];
   const add = (pos, v) => {
     const p = lookUp(index, [...pos, ...v]);

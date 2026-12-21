@@ -1,6 +1,6 @@
 # Rubik Cube Solver
 
-A 3D solver for 68 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 69 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
@@ -8,7 +8,7 @@ or the copy on GitHub Pages, built from this repository:
 [hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **68 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, picture cube,
+- **69 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, Bicube, picture cube,
   Sudoku cube (read from photos of your own cube, whichever way its digits stand),
   Fisher, Fisher 4x4, Windmill, Ghost 3x3, Axis, Mastermorphix, Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
   Pyraminx (Mini, plain, Duo, Master, Professor), Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two

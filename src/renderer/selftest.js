@@ -1,14 +1,14 @@
 // The built-in check (main runs it with --selftest): every puzzle scrambled, solved and looked at.
 import { Cube, FACES, scramble } from '../core/cube.js';
 import { SHAPES } from '../core/shapes.js';
-import { TWISTY, Twisty } from '../core/twisty.js';
+import { TWISTY, Twisty, firstBlocked } from '../core/twisty.js';
 import { stickersNow } from '../core/picture.js';
 import { Vector3 } from 'three';
 import { LANGS, setLang } from './i18n.js';
 import { rcs, $, PUZZLES, view, puzzle, cube, solution, queue, lastNote, set, shown, learn } from './state.js';
 import { setView, setPuzzle } from './stage.js';
-import { pace, turn, randomMoves } from './moves.js';
-import { solve, stepForward } from './solve.js';
+import { pace, turn, undo, randomMoves } from './moves.js';
+import { solve, stepForward, stepBack } from './solve.js';
 import { send } from './chat.js';
 import { openMark } from './mark.js';
 import { pictureFromPhotos } from './photos-puzzle.js';
@@ -47,6 +47,22 @@ window.selftest = async (options = {}) => {
     report.solved[p] = { found, moves: count, solved: cube.isSolved() };
     // Enough to do it again by hand, and what the app said about it.
     if (!cube.isSolved()) Object.assign(report.solved[p], { mixed: mixed.join(' '), answer, note: lastNote });
+  }
+  // The keys of a locked puzzle: a locked one keeps the open solution and says why, one that turns is undone.
+  {
+    setPuzzle('bicube');
+    for (const m of ['U', 'F', "R'"]) turn(m, 0);
+    await queue;
+    await solve();
+    const press = async (text) => { [...$('turns').querySelectorAll('button')].find((b) => b.textContent === text).click(); await queue; };
+    const open = !!solution, before = cube.state.join();
+    const texts = cube.moves(), locked = texts.find((m) => firstBlocked(cube, [m])), free = texts.find((m) => !firstBlocked(cube, [m]));
+    await press(locked);
+    report.locked = { open, kept: !!solution && cube.state.join() === before, said: !$('blocked').hidden && $('blocked').textContent };
+    await press(free);
+    report.locked.turned = cube.state.join() !== before && !solution && $('blocked').hidden;
+    await undo('back');
+    report.locked.undone = cube.state.join() === before;
   }
   // A picture cube mixed, each face drawn as a photo taken straight on would show it, and read back
   // from those six photos and its six pictures as they are: the same tiles in the same places.
@@ -138,22 +154,44 @@ window.selftest = async (options = {}) => {
   await turn("U'", 150);
   report.animated = cube.facelets().join('') === new Cube(3).apply("R U'").facelets().join('');
 
+  // One step on and one back in a solution leaves the puzzle as it was, however it writes its turns.
+  report.stepped = {};
+  for (const [name, moves] of [['megaminx', "U2 R'"], ['square1', '/ (3,0) / (0,3) /'], ['clock', 'UR3+ DL2-']]) {
+    setPuzzle(name);
+    cube.apply(moves);
+    const now = () => cube.facelets().join(' ');
+    await solve();
+    const before = now();
+    let same = !!solution && solution.moves.length > 0;
+    const n = same ? Math.min(3, solution.moves.length) : 0;
+    for (let i = 0; i < n; i++) await stepForward(20);
+    same = same && now() !== before;
+    for (let i = 0; i < n; i++) await stepBack(20);
+    report.stepped[name] = same && now() === before;
+  }
+
   // Mouse: on the front face, right along the top row is U', up along the right column is R,
   // and on a 4x4 the pull takes the inner layer under the pointer alone.
-  const pull = async (size, from, by, expected) => {
+  // second: another finger comes down on the cube while the first one pulls, and leaves before it.
+  const pull = async (size, from, by, expected, second = false) => {
     setPuzzle(size);
     await new Promise((r) => setTimeout(r, 120));
     const el = $('stage').querySelector('canvas');
     const a = view.toClient(new Vector3(...from));
     const b = view.toClient(new Vector3(...from).add(new Vector3(...by)));
-    const fire = (type, k) => el.dispatchEvent(new PointerEvent(type, {
-      clientX: a.x + (b.x - a.x) * k, clientY: a.y + (b.y - a.y) * k,
-      button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true,
+    const fire = (type, k, id = 7) => el.dispatchEvent(new PointerEvent(type, {
+      clientX: a.x + (b.x - a.x) * k, clientY: a.y + (b.y - a.y) * k, pointerId: id, isPrimary: id === 7,
+      button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerType: second ? 'touch' : 'mouse', bubbles: true,
     }));
     fire('pointerdown', 0);
-    for (let i = 1; i <= 10; i++) fire('pointermove', i / 10);
+    for (let i = 1; i <= 10; i++) {
+      fire('pointermove', i / 10);
+      if (second && i === 6) fire('pointerdown', 0.2, 8);
+      if (second && i === 8) fire('pointerup', 0.2, 8);
+    }
     fire('pointerup', 1);
-    await view.dragDone;
+    await Promise.race([view.dragDone, new Promise((r) => setTimeout(r, 3000))]);
+    if (second && view.dragging) return false;
     const fresh = cube.twisty ? new Twisty(cube.kind) : new Cube(cube.n);
     return cube.facelets().join(' ') === fresh.apply(expected).facelets().join(' ');
   };
@@ -185,6 +223,7 @@ window.selftest = async (options = {}) => {
   report.net = await netSelfTest();
   report.dragged = {
     topRowRight: await pull('3x3', [0, 1, 1.5], [1.2, 0, 0], "U'"),
+    secondFinger: await pull('3x3', [1, 0, 1.5], [0, 1.2, 0], 'R', true),
     rightColumnUp: await pull('3x3', [1, 0, 1.5], [0, 1.2, 0], 'R'),
     innerLayer: await pull('4x4', [0.5, 0.5, 2], [0, 1.6, 0], '2R'),
     // The biggest cube: its pieces drawn as copies of one mesh, the fourth layer from the right still taken alone
@@ -234,7 +273,7 @@ window.selftest = async (options = {}) => {
     && Object.values(report.ways).every((w) => w.found && w.good)
     && report.picture.built && report.picture.off === 0
     && report.sudoku.built && report.sudoku.off === 0
-    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
+    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && Object.values(report.stepped).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
   // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
   // the texts that were found without their words.
   for (const lang of Object.keys(LANGS).filter((code) => code !== 'tr')) {
@@ -301,6 +340,7 @@ window.selftest = async (options = {}) => {
     { name: 'app-masterskewb', puzzle: 'masterskewb', moves: "UFR UBL'", view: 'both' },
     { name: 'app-rex', puzzle: 'rex', moves: '', view: 'both' },
     { name: 'app-rex-mixed', puzzle: 'rex', moves: "UFR DBL'", view: 'both' },
+    { name: 'app-bicube', puzzle: 'bicube', moves: "U F R'", view: 'both' },
     { name: 'app-ivy-mixed', puzzle: 'ivy', moves: "UFR DBR' UBL", view: 'both' },
     { name: 'app-clock', puzzle: 'clock', moves: '', view: 'both' },
     { name: 'app-clock-mixed', puzzle: 'clock', moves: 'UR3+ DL2- U4+ y2 ALL1-', view: 'both' },

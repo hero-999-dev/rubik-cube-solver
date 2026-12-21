@@ -1,6 +1,6 @@
 // Turns: the queue every turn goes through, the turn keys, scramble and reset, undo and redo.
 import { FACES, parseMove, scramble } from '../core/cube.js';
-import { levelOf } from '../core/twisty.js';
+import { levelOf, firstBlocked } from '../core/twisty.js';
 import { CLOCK_ORDER } from '../core/clock.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
@@ -73,6 +73,31 @@ export function turn(text, ms = pace() * 0.6) {
   return queue;
 }
 
+// A turn the user asked for on a twisty puzzle, by its key or by its letter. One the puzzle cannot make
+// where it stands (a Bicube's locked layer, a Square-1's «/» across a piece) changes nothing, the open
+// solution and the undo list included, and a short note says why.
+let blockedBack = null;
+export const blockedText = (move) => t('{move} şu an yapılamaz: bir parça bu katmanı kilitliyor.', { move });
+export function pressTurn(text, ms = pace() * 0.6) {
+  const target = cube;
+  if (!firstBlocked(target, [text])) closeSolution(); // at once, so no later step of it is queued
+  set.queue(queue.then(() => view.dragDone).then(() => {
+    if (cube !== target) return undefined;
+    const blocked = firstBlocked(target, [text]);
+    clearTimeout(blockedBack);
+    $('blocked').hidden = !blocked;
+    if (blocked) {
+      $('blocked').textContent = blockedText(blocked);
+      blockedBack = setTimeout(() => { $('blocked').hidden = true; }, 2500);
+      return undefined;
+    }
+    closeSolution();
+    remember();
+    return view.animate(target.parse(text), ms);
+  }).catch((err) => console.error(err)));
+  return queue;
+}
+
 export function userTurn(face, suffix) {
   const depth = $('layer-row').hidden ? 1 : Number($('layer').value);
   const text = 'MES'.includes(face) ? face : depth === 1 ? face : depth + face + ($('wide').checked ? 'w' : '');
@@ -117,14 +142,14 @@ export function buildTurnButtons() {
   if (cube.clock) {
     // Rubik's Clock: a column for each set of pins up (an hour and three, either way), then y2.
     $('turns').replaceChildren(...CLOCK_ORDER.map((key) => column([1, -1, 3, -3].map((step) => cube.moveText(key, step))
-      .map((text) => button(text, () => { closeSolution(); turn(text); })))), column([button('y2', () => { closeSolution(); turn('y2'); })]));
+      .map((text) => button(text, () => pressTurn(text))))), column([button('y2', () => pressTurn('y2'))]));
     $('turns').classList.add('long');
     return;
   }
   if (cube.twisty && cube.def.square1) {
     // Square-1: the top, the bottom (30° and 90° either way) and «/».
     $('turns').replaceChildren(...[['(1,0)', '(-1,0)', '(3,0)', '(-3,0)'], ['(0,1)', '(0,-1)', '(0,3)', '(0,-3)'], ['/']]
-      .map((texts) => column(texts.map((text) => button(text, () => { closeSolution(); turn(text); })))));
+      .map((texts) => column(texts.map((text) => button(text, () => pressTurn(text))))));
     return;
   }
   if (cube.twisty) {
@@ -136,7 +161,7 @@ export function buildTurnButtons() {
     $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
     $('turns').replaceChildren(...shown.map(([key, def]) => column(
       [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
-        .map(([, suffix]) => button(key + suffix, () => { closeSolution(); turn(key + suffix); })))));
+        .map(([, suffix]) => button(key + suffix, () => pressTurn(key + suffix))))));
     if (many) {
       const key = button((wide > 1 ? /^\d*/.exec(shown[0][0])[0] : '') + 'w', () => { wideTurns = wide < most ? wide + 1 : 0; buildTurnButtons(); });
       key.title = t('Dış yüzden seçilen katmana kadar hepsi birlikte döner');

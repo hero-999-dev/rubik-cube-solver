@@ -199,7 +199,16 @@ export function netOf(cube) {
   const at = homes.map((home) => cube.cubies.find((c) => near(where(c), home, 1e-4)));
   const stickers = [];
   const heights = [];
-  cube.cubies.forEach((slot, s) => {
+  // A glued puzzle (Bicube): its blocks do not keep to places of one shape, so every side of every
+  // piece is drawn where it now stands, with no place to paint.
+  if (cube.twisty && cube.def.glued)
+    cube.cubies.forEach((c) => facesOf(c).filter((f) => f.color).forEach((f) => {
+      const normal = turn(c.m, f.normal), k = faceOf(normal);
+      if (k < 0) return;
+      const own = f.sticker || inset(f.points, f.normal, 0.05) || f.points;
+      stickers.push({ points: own.map((p) => to(net.place[k](turn(c.m, p)))), color: f.color });
+    }));
+  else cube.cubies.forEach((slot, s) => {
     const occupant = at[s];
     if (!occupant) return;
     const shown = facesOf(occupant).filter((f) => f.color).map((f) => ({ f, n: turn(occupant.m, f.normal) }));
@@ -275,7 +284,7 @@ function square1Net(cube) {
 const times = (a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => a[3 * i] * b[j] + a[3 * i + 1] * b[3 + j] + a[3 * i + 2] * b[6 + j]));
 const flip = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]; // the inverse of a rotation
 // The 24 ways a cube can be turned: what the pieces of a shape mod (a 3x3 inside) can stand in.
-const CUBE_TURNS = (() => {
+export const CUBE_TURNS = (() => {
   const list = [[1, 0, 0, 0, 1, 0, 0, 0, 1]];
   for (let i = 0; i < list.length; i++)
     for (const g of [[1, 0, 0, 0, 0, -1, 0, 1, 0], [0, 0, 1, 0, 1, 0, -1, 0, 0]]) {
@@ -286,7 +295,8 @@ const CUBE_TURNS = (() => {
 })();
 
 // Whether the stickers of the net can be painted: not on a mirror puzzle, which has one colour.
-export const paintable = (cube) => { const solid = solidOf(cube); return !!solid && !solid.metal; };
+// Nor on a glued one (Bicube), whose stickers have no place of their own.
+export const paintable = (cube) => { const solid = solidOf(cube); return !!solid && !solid.metal && !(cube.twisty && cube.def.glued); };
 
 // The colours the puzzle's pieces carry, in the order first met.
 export function colorsOf(cube) {

@@ -4,7 +4,8 @@ import { FACES, parseMove, parseMoves } from '../core/cube.js';
 import { LANGS, getLang, t, maybe } from './i18n.js';
 import { rcs, $, PUZZLES, PUZZLE_LABEL, COLOR_NAME, view, puzzle, cube, queue, set, lastNote, photoFaced } from './state.js';
 import { setPuzzle } from './stage.js';
-import { rememberLater, turn, doScramble, doReset } from './moves.js';
+import { rememberLater, turn, blockedText, doScramble, doReset } from './moves.js';
+import { firstBlocked } from '../core/twisty.js';
 import { solve, closeSolution } from './solve.js';
 import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
@@ -271,6 +272,9 @@ async function runAction(a) {
     case 'moves': {
       const moves = parseMoves(String(a.moves || ''));
       for (const m of moves) cube.twisty ? cube.parse(m) : parseMove(m, cube.n); // refuse the whole list if one move is bad
+      await queue;
+      const blocked = cube.twisty ? firstBlocked(cube, moves) : null;
+      if (blocked) throw new Error(blockedText(blocked));
       closeSolution();
       rememberLater();
       for (const m of moves) turn(m);

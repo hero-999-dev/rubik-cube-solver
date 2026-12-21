@@ -468,6 +468,16 @@ export const TWISTY = {
     }])),
     solve: CORNERS.filter((c) => !(c[1] < 0 && c[2] < 0)).map(cornerName), loose: [],
   },
+  // A turn can be made only when no glued block lies across its cut; the search takes the turns
+  // that can be made at each state (solver/twisty.js).
+  bicube: {
+    label: 'Bicube', size: 3, look: 'o yüze bakarak', noPhotos: true,
+    planes: box(1.5, 1.5, 1.5), solids: bicubeSolids,
+    cuts: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((n) => ({ n, d: 0.5 })),
+    turns: Object.fromEntries([['R', 'Sağ katmanı'], ['L', 'Sol katmanı'], ['U', 'Üst katmanı'], ['D', 'Alt katmanı'],
+      ['F', 'Ön katmanı'], ['B', 'Arka katmanı']].map(([key, text], i) => [key, { cut: i, side: 1, order: 4, steps: [1, -1, 2], text }])),
+    blocked: ['R', 'L', 'U', 'D', 'F', 'B'], glued: true, solve: ['R', 'L', 'U', 'D', 'F', 'B'], loose: [],
+  },
   // Its edges do not part along the cuts, so a turning corner rises off the rest while it turns
   // (lift), as on the Kilominx.
   redi: {
@@ -672,6 +682,40 @@ export const stepOf = (k, order) => {
   const s = ((k % order) + order) % order;
   return s === 0 ? 0 : s * 2 <= order ? s : s - order;
 };
+
+// Bicube: a 3x3 with its pieces glued into blocks, as Meffert's toy (laid out as on Jaap's puzzle page):
+// seven corners each with an edge, four edges each with a middle, one edge with two middles; the UFR
+// corner is free. A face turns only when no block lies across its cut (blocked).
+const BICUBE = [
+  ['UFL', 'UF'], ['UBL', 'UB'], ['UBR', 'UR'], ['DBR', 'DR'], ['DFR', 'FR'], ['DFL', 'FL'], ['DBL', 'BL'],
+  ['U', 'UL'], ['R', 'BR'], ['F', 'DF'], ['L', 'DL'], ['D', 'B', 'DB'], ['UFR'],
+];
+// A piece of a 3x3 by its name ('UFR', 'DB', 'U') as the middle of its cell: x right, y up, z front.
+const placeOf = (name) => [...name].reduce((p, ch) => {
+  const k = 'RLUDFB'.indexOf(ch);
+  p[k >> 1] += k & 1 ? -1 : 1;
+  return p;
+}, [0, 0, 0]);
+function bicubeSolids() {
+  const outer = box(1.5, 1.5, 1.5);
+  return BICUBE.map((names) => {
+    const spots = names.map(placeOf);
+    const inside = (q) => spots.some((s) => s.every((v, k) => Math.abs(q[k] - v) < 0.5));
+    // Each cell of the block; the walls between two cells of one block are left out.
+    return spots.flatMap((s) => {
+      const sides = [0, 1, 2].flatMap((k) => [1, -1].filter((sign) => sign * s[k] < 1).map((sign) => {
+        const n = [0, 0, 0];
+        n[k] = sign;
+        return { n, d: sign * s[k] + 0.5, color: null };
+      }));
+      return cell([...outer, ...sides]).filter((f) => {
+        if (f.color) return true;
+        const mid = f.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / f.points.length), [0, 0, 0]);
+        return !inside(mid.map((v, k) => v + f.normal[k] * 0.25));
+      });
+    });
+  });
+}
 
 // Everything about a puzzle that does not change while it is played, worked out once:
 //   group: the rotations, mul[a][b]: index of group[a]·group[b]
@@ -884,6 +928,23 @@ export class Twisty {
       return out;
     }
     const keys = Object.keys(this.built.turns);
+    // A glued puzzle (Bicube) is scrambled by a walk over the turns that can be made where it stands.
+    if (this.def.glued) {
+      const copy = new Twisty(this.kind).setState(this.state), out = [];
+      let last = '';
+      while (out.length < length) {
+        const open = keys.filter((key) => copy.allowed({ turn: key }));
+        // the same face twice is one turn; it is turned again only when nothing else can turn
+        const ways = open.length > 1 ? open.filter((key) => key !== last) : open;
+        const key = ways[Math.floor(Math.random() * ways.length)];
+        const steps = this.built.turns[key].steps;
+        const text = key + SUFFIX[steps[Math.floor(Math.random() * steps.length)]];
+        copy.apply(text);
+        out.push(text);
+        last = key;
+      }
+      return copy.isSolved() ? this.scramble(length) : out;
+    }
     // A small puzzle (a Floppy has 192 states) can come out solved by chance: such a run is drawn again.
     for (let tries = 0; ; tries++) {
       const out = [];
@@ -950,4 +1011,17 @@ export class Twisty {
       return this.allowed(move) ? move : null;
     } catch { return null; }
   }
+}
+
+// The first of these turns the puzzle could not make one after the other from where it stands (a Bicube's
+// locked layer, a Square-1's «/» across a piece), or null. The puzzle itself is left as it is.
+export function firstBlocked(puzzle, texts) {
+  if (!puzzle.twisty || puzzle.clock) return null;
+  const copy = new Twisty(puzzle.kind).setState(puzzle.state);
+  for (const text of texts) {
+    const move = copy.parse(text);
+    if (!copy.allowed(move)) return text;
+    copy.applyParsed(move);
+  }
+  return null;
 }

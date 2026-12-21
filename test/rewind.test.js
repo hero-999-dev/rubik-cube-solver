@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Cube, scramble } from '../src/core/cube.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { undoMove, undoMoves } from '../src/core/rewind.js';
+import { inverse, puzzleOf, parseOn, LESSONS } from '../src/core/lessons/index.js';
 import { seeded } from './shots-kit.js';
 
 // Moves made on a puzzle, as applyParsed is given them.
@@ -13,6 +14,25 @@ const logged = (puzzle, text) => {
   puzzle.applyParsed = own;
   return log;
 };
+
+test('one step back in a solution: every move of every puzzle is undone by the text the player turns', () => {
+  const plain = ['R', "U'", 'F2', "2R'", 'Rw', '2Rw2'];
+  for (const name of [...Object.keys(LESSONS), 'clock']) {
+    const p = puzzleOf(name);
+    if (p.scramble) { const s = p.scramble(); if (typeof s === 'string') p.apply(s); }
+    const state = () => JSON.stringify(p.cubies ? p.cubies.map((c) => c.m || c.r) : p);
+    const list = p.clock || name === 'clock' ? ['UR3+', "DL2-", 'y2', 'ALL5+', 'UR6+'] : p.twisty ? p.moves().concat(p.moves().slice(0, 3).map((m) => (/^[A-Z]$/.test(m) ? m + '2' : m))) : plain.filter((m) => p.n > 3 || /^[RUF]/.test(m) && !/w/.test(m));
+    for (const m of list) {
+      const before = state();
+      let move;
+      try { move = parseOn(p, m); p.applyParsed(move); } catch { continue; } // locked here, or no such turn
+      const back = inverse(m, p.kind);
+      assert.equal(back.length, 1, name + ' ' + m);
+      p.applyParsed(parseOn(p, back[0]));
+      assert.equal(state(), before, name + ' ' + m + ' → ' + back[0]);
+    }
+  }
+});
 
 test('cubes of every size and kind: the way back solves them', () => {
   const rnd = seeded(5);

@@ -2,7 +2,7 @@
 import { cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { repaint, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
-import { reachable } from '../core/reach.js';
+import { reachable, settle } from '../core/reach.js';
 import { t } from './i18n.js';
 import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked } from './state.js';
 import { drawNet } from './stage.js';
@@ -16,7 +16,7 @@ const nudgePalette = () => {
 let noteBack = null;
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
 // puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
-const piecePaint = () => (cube.twisty && !cube.clock) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
+const piecePaint = () => (cube.twisty && !cube.clock && !cube.def.glued) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
   if (!sticker || sticker.color === paint) return;
@@ -33,6 +33,7 @@ const paintSticker = (sticker) => {
       noteBack = setTimeout(drawNet, 2500);
       return;
     }
+    settle(cube); // a piece turned unseen would leave the cube inside out of the solver's reach
     const after = keepOf(cube);
     putBack(before);
     remember();

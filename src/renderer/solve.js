@@ -1,10 +1,11 @@
 // Solving: the ways that fit the puzzle on screen, the answer, and the player that steps through it.
-import { Cube, DEFAULT_COLORS, invertMove } from '../core/cube.js';
+import { Cube, DEFAULT_COLORS } from '../core/cube.js';
 import { PATTERNS } from '../core/patterns.js';
 import { Twisty } from '../core/twisty.js';
 import { undoMoves } from '../core/rewind.js';
 import { shortPayload } from '../core/short.js';
 import { reachable } from '../core/reach.js';
+import { inverse } from '../core/lessons/index.js';
 import { t, maybe } from './i18n.js';
 import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, puzzle, cube, set, solution, playing, queue, timer, learn } from './state.js';
 import { remember, pace, turn } from './moves.js';
@@ -232,7 +233,8 @@ export function stepBack(ms) {
   if (!solution || solution.at === 0) return queue;
   const m = solution.moves[--solution.at];
   renderSolution();
-  return turn(invertMove(m), ms);
+  // As this puzzle writes it: a Megaminx's U2 is undone by U2', a Square-1's «/» by itself.
+  return turn(inverse(m, cube.kind)[0], ms);
 }
 export function jumpTo(at) {
   set.playing(false);

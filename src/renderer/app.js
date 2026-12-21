@@ -6,7 +6,7 @@ import { createTimer } from './timer.js';
 import { createLearn } from './learn.js';
 import { rcs, $, PUZZLE_LABEL, view, puzzle, cube, solution, playing, set, queue, testing, timer, learn, photoFaced } from './state.js';
 import { setView, freshPuzzle, setPuzzle } from './stage.js';
-import { remember, rememberLater, undo, pace, turn, userTurn, doScramble, doReset } from './moves.js';
+import { remember, undo, pace, pressTurn, userTurn, doScramble, doReset } from './moves.js';
 import { solve, closeSolution, renderSolution, stepForward, stepBack, jumpTo, togglePlay } from './solve.js';
 import { busy, send, growInput } from './chat.js';
 import { addFiles } from './tray.js';
@@ -100,7 +100,7 @@ window.addEventListener('keydown', (e) => {
   if (cube.twisty) {
     // Only the turns this puzzle has; a half-turn-only one takes the letter as that half turn.
     const move = [face + (e.shiftKey ? "'" : ''), face + '2'].find((m) => cube.moves().includes(m));
-    if (e.key.length === 1 && move) { closeSolution(); rememberLater(); turn(move); return; }
+    if (e.key.length === 1 && move) { pressTurn(move); return; }
   } else if (e.key.length === 1 && FACES.includes(face)) { userTurn(face, e.shiftKey ? "'" : ''); return; }
   if (!solution) return;
   if (e.key === 'ArrowRight') { set.playing(false); stepForward(pace()); }

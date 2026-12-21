@@ -70,7 +70,7 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
   for (const name of ALL) {
     const puzzle = make(name);
-    if (!paintable(puzzle)) { assert.ok(SHAPES[name] && SHAPES[name].metal, name); continue; }
+    if (!paintable(puzzle)) { assert.ok((SHAPES[name] && SHAPES[name].metal) || (TWISTY[name] && TWISTY[name].glued), name); continue; }
     const colours = colorsOf(puzzle), before = counts(netOf(puzzle));
     let painted = 0;
     // A Square-0 has few pieces that can stand in a place, so fewer of the tries take: it gets more.

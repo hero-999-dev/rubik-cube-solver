@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reachable, reachOf } from '../src/core/reach.js';
-import { repaint, netOf, colorsOf } from '../src/core/unfold.js';
+import { solveAny } from '../src/solver/index.js';
+import { reachable, reachOf, settle } from '../src/core/reach.js';
+import { repaint, netOf, colorsOf, paintable } from '../src/core/unfold.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { Cube } from '../src/core/cube.js';
@@ -21,6 +22,8 @@ const mix = (c) => {
 
 test('solved and turned puzzles can be reached', () => {
   for (const name of ALL) {
+    // A glued puzzle (Bicube) is not judged: no answer, so no warning either.
+    if (TWISTY[name] && TWISTY[name].glued) { assert.equal(reachable(mix(make(name))), null, name); continue; }
     assert.equal(reachable(make(name)), true, name);
     for (let k = 0; k < 3; k++) assert.equal(reachable(mix(make(name))), true, name);
   }
@@ -74,6 +77,25 @@ test('on the cubes of another shape the answer agrees with a plain cube', () => 
       if (!letters) continue;
       assert.equal(reachable(c), cubeReachable(letters, c.n), name);
     }
+  }
+});
+
+test('a shape puzzle whose pieces stand turned unseen is settled: the same look, and the solver solves it', () => {
+  const look = (c) => netOf(c).stickers.map((s) => s.color).join('');
+  for (const name of Object.keys(SHAPES).filter((k) => SHAPES[k].n === 3 && paintable(make(k)))) {
+    let took = 0;
+    for (let k = 0; k < 12; k++) {
+      const c = k % 2 ? mix(make(name)) : make(name);
+      const list = netOf(c).stickers, colours = colorsOf(c);
+      for (let j = 0; j < 3; j++) if (repaint(c, list[rnd(list.length)], colours[rnd(colours.length)], (x) => reachable(x) !== false) === true) took++;
+      const before = look(c);
+      assert.equal(settle(c), true, name);
+      assert.equal(look(c), before, name);
+      const r = solveAny({ n: 3, colors: c.facelets('face'), cubies: c.cubies.map((x) => x.m), twists: true });
+      assert.ok(r.ok, name + ' ' + r.error);
+      assert.ok(c.apply(r.moves.join(' ')).isSolved(), name);
+    }
+    assert.ok(took > 0, name + ' took no paint');
   }
 });
 

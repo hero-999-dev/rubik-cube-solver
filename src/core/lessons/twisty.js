@@ -161,6 +161,8 @@ const SETS = {
   redi: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
   ivy: { corners: (q) => size(q) === 3, leaves: (q) => size(q) === 1 },
   pyraminxduo: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1 },
+  // Bicube: the one free corner stands out at a corner of the cube; every block reaches further in.
+  bicube: { free: (q) => size(q) === 3 && far(q) > 1.6, blocks: (q) => !(size(q) === 3 && far(q) > 1.6) },
   // Master Skewb: the middle of a face lies nearer the centre than the four one-coloured pieces round it.
   masterskewb: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2, centres: (q) => size(q) === 1 && far(q) < 1.4, wings: (q) => size(q) === 1 && far(q) > 1.4 },
   // Rex: likewise the middle of a face and its four petals.
@@ -340,6 +342,12 @@ export const TWISTY_GOALS = {
   rediCorners: home('redi', ['corners']),
   ivyCorners: home('ivy', ['corners']),
   duoCorners: home('pyraminxduo', ['corners']),
+  // Four corners that share no edge always change places among themselves, three at a time by a turn;
+  // the later steps only swap them two and two. So all four at home or none: never just one.
+  msPlaces: (p) => p.kind === 'masterskewb' && [1, -1].every((side) => {
+    const four = set(p, 'corners').filter((i) => Math.sign(p.built.pieces[i].home.reduce((a, v) => a * v, 1)) === side);
+    return four.filter((i) => p.position(p.cubies[i]).every((v, k) => Math.abs(v - p.built.pieces[i].home[k]) < 1e-3)).length !== 1;
+  }),
   msEdges: home('masterskewb', ['edges']),
   msCentres: home('masterskewb', ['edges', 'centres']),
   msWings: home('masterskewb', ['edges', 'centres', 'wings']),
@@ -883,6 +891,17 @@ const IVY = {
 // Pyraminx Duo: as the Ivy, four corners that only turn in their places, then the four centres three
 // at a time (one corner, the next, both back).
 const DUO_CENTRES = "U L U' L'";
+// Bicube: most faces are locked by a glued block in most positions, so there are no algorithms to
+// learn; short scrambles are undone by hand, with the turns that can be made.
+const BICUBE_LESSON = {
+  method: 'bicube.method',
+  steps: [
+    intro('bicube', "U' R'", ['blocks', 'free']),
+    notation('bicube', [['U', 'U'], ['Ui', "U'"], ['R', 'R'], ['F', 'F']]),
+    { id: 'bicube.solve', goal: 'solved', keep: [], cases: [c('bicube.solve.two', 'R U'), c('bicube.solve.three', "R F' U'")] },
+  ],
+};
+
 const PYRAMINXDUO = {
   method: 'pyraminxduo.method',
   steps: [
@@ -909,16 +928,19 @@ const MASTERSKEWB = {
   steps: [
     intro('masterskewb', "UFR DBL' UBR DFL'", ['corners', 'edges', 'centres', 'wings']),
     notation('masterskewb', [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBR', 'UBR'], ['DFL', 'DFL']]),
-    { id: 'masterskewb.edges', focus: 'tw.masterskewb.edges', goal: 'msEdges', keep: [], cases: [
+    { id: 'masterskewb.places', focus: 'tw.masterskewb.corners', goal: 'msPlaces', keep: [], cases: [
+      c('masterskewb.places.clock', 'UFR'), c('masterskewb.places.anti', "UFR'"),
+    ] },
+    { id: 'masterskewb.edges', focus: 'tw.masterskewb.edges', goal: 'msEdges', keep: ['msPlaces'], cases: [
       c('masterskewb.edges.one', MS_PAIR), c('masterskewb.edges.two', `(${MS_PAIR})x2`),
     ] },
-    { id: 'masterskewb.centres', focus: 'tw.masterskewb.centres', goal: 'msCentres', keep: ['msEdges'], cases: [
+    { id: 'masterskewb.centres', focus: 'tw.masterskewb.centres', goal: 'msCentres', keep: ['msPlaces', 'msEdges'], cases: [
       c('masterskewb.centres.three', `(${MS_PAIR})x3`), c('masterskewb.centres.far', "(UFR DFL UFR' DFL')x2"),
     ] },
-    { id: 'masterskewb.wings', focus: 'tw.masterskewb.wings', goal: 'msWings', keep: ['msCentres'], cases: [
+    { id: 'masterskewb.wings', focus: 'tw.masterskewb.wings', goal: 'msWings', keep: ['msPlaces', 'msCentres'], cases: [
       c('masterskewb.wings.right', MS_WINGS), c('masterskewb.wings.left', "UFR DFL' UFR' DFL DFR' DFL' UFR DFL UFR' DFR"),
     ] },
-    { id: 'masterskewb.corners', goal: 'solved', keep: ['msWings'], cases: [
+    { id: 'masterskewb.corners', goal: 'solved', keep: ['msPlaces', 'msWings'], cases: [
       c('masterskewb.corners.right', "UFR DFL' UFR' DFL UBL DFL' UFR DFL UFR' UBL'"),
       c('masterskewb.corners.left', "UFR DFL' UFR' DFL UBL' DFL' UFR DFL UFR' UBL"),
     ] },
@@ -1138,7 +1160,7 @@ export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
-  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
+  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, bicube: BICUBE_LESSON, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
 };
 
