@@ -17,9 +17,15 @@ import { colorSet, colorSide, forgetColors, readGrid } from './photos-cube.js';
 // { id: the same for the guesses offered one after another, photos, n, chat, based: painted squares were
 // taken as known, touched: a square was painted since, offered: that the rest can be completed again was said }.
 let chat = {}; // the chat they were added in: a new one knows nothing of them
-let waiting = null; // the photos last read that no cube was found for, { photos, n }: one taken again is tried with them
+// Photos read before that are not those of the cube on screen, the newest first: { photos, n, base, held,
+// loose, newer }. newer: no cube was found for them and they came after the one on screen; the others are
+// of a cube that made way for one built from a photo that did not agree with it. A photo taken again may
+// belong to any of them.
+let left = [];
+const LEFT = 2; // how many of those are kept, as each takes time to compare
+const setAside = (set) => { left = [{ ...set, photos: set.photos.map((p) => ({ ...p })) }, ...left].slice(0, LEFT); };
 const fewNow = () => (cube.few && cube.few.chat === chat && cube.few.n === cube.n && cube.kind === 'nxn' ? cube.few : null);
-export const forgetFew = () => { chat = {}; waiting = null; };
+export const forgetFew = () => { chat = {}; left = []; };
 
 const wordsOf = (list) => list.map((i) => t('{n}. fotoğraf', { n: i + 1 })).join(', ');
 const buttonOn = (el, label, press) => {
@@ -93,33 +99,51 @@ export function fewFromPhotos(photos, quiet) {
       if (!quiet) note(unreadText(photos, lost));
       return 'unread';
     }
-    say(t('Parçalar yerleştiriliyor'));
-    // Further photos are taken as more of the same cube when they agree with those read before: the ones
-    // no cube was found for, or those of the cube on screen. If they do not, they are read alone and that is said.
-    const few = fewNow(), again = waiting && waiting.n === n && (good.length === 1 || good.length < waiting.photos.length) ? waiting : null;
-    const old = [again, few].find((set) => set && !set.photos.some((p) => good.includes(p))) || null;
-    const base = old && old === few && (old.touched || old.based) ? known() : null, held = base && marksNow(cube);
-    const measured = few || (colorSet && colorSide === n && !cube.isSolved());
-    const r = await ask({ step: old ? 'join' : 'complete', photos: good.map(viewOf), n, ...(old && { old: old.photos.map(viewOf), base, loose: placed() }) });
-    if (!r.ok) {
-      waiting = { photos: good, n };
-      if (!quiet) failed(good, r, n, good.map((p) => photos.indexOf(p)));
-      return false;
-    }
-    const joined = r.how === 'added' || r.how === 'replaced', more = lost.length ? [unreadText(photos, lost)] : [];
-    if (joined) more.push(r.how === 'replaced' ? t('Yeni fotoğraf, öncekilerden uymayan birinin yerine kullanıldı.')
-      : old === few ? t('Yeni fotoğraf ekrandaki küpün fotoğraflarına eklendi.') : t('Yeni fotoğraf, daha önce kurulamayan fotoğraflarla birlikte kullanıldı.'));
-    else if (old) more.push(r.how === 'many' ? t('Öncekilerle birlikte altıdan fazla fotoğraf oluyor; küp yalnızca yeni eklenen fotoğraflardan kuruldu.')
-      : r.how === 'time' ? t('Yeni fotoğrafın öncekilere uyup uymadığı zamanında anlaşılamadı; küp yalnızca yeni fotoğraftan kuruldu.')
-        : old === few ? t('Yeni fotoğraf ekrandaki küpe uymuyor; küp yalnızca yeni fotoğraftan kuruldu.')
-          : t('Yeni fotoğraf, daha önce kurulamayan fotoğraflara uymuyor; küp yalnızca yeni fotoğraftan kuruldu.'));
-    if (r.unfit) more.push(t('Boyanan kareler fotoğraflara uymadı ve kullanılmadı.'));
-    const changed = cube !== at || keepOf(cube).key !== stood;
-    if (changed) more.push(t('Fotoğraflar okunurken küp değişti; yerine fotoğraflardan kurulan küp geldi.'));
-    if (changed || (measured && !joined)) more.push(t('Ekrandaki önceki küp «Geri al» ile geri gelir.'));
-    shown(r, { photos: joined ? [...r.used.map((i) => old.photos[i]), ...good] : good, n, base: r.based ? base : null, held, more });
-    return lost.length ? 'part' : 'built';
+    const built = await build(good, n, { say, quiet, at, stood, numbers: good.map((p) => photos.indexOf(p)), missing: lost.length ? unreadText(photos, lost) : '' });
+    return built && (lost.length ? 'part' : 'built');
   });
+}
+
+// A cube from photos that were read, put on screen, or what is wrong with them said. They are taken as more
+// of the same cube when they agree with photos read before; if they agree with none they are used alone
+// and that is said. at, stood: the cube on screen when the work began and how it stood; numbers: which of
+// the photos sent each of them was; missing: what to say of those that could not be read.
+async function build(good, n, { say, quiet = false, at, stood, numbers, missing = '' }) {
+  say(t('Parçalar yerleştiriliyor'));
+  const now = fewNow(), few = now && now.n === n ? now : null, base = few && (few.touched || few.based) ? known() : null;
+  const screen = few && { photos: few.photos, n, base, held: base && marksNow(cube), loose: placed(), screen: true };
+  // As many new photos as before, or more, are the whole set taken again.
+  const newer = left.filter((s) => s.newer && (good.length === 1 || good.length < s.photos.length));
+  const sets = [...newer, screen, ...left.filter((s) => !s.newer)]
+    .filter((s) => s && s.n === n && !s.photos.some((p) => good.some((q) => q.blob === p.blob)));
+  const measured = few || (colorSet && colorSide === n && !cube.isSolved());
+  const r = await ask({ step: sets.length ? 'join' : 'complete', photos: good.map(viewOf), n,
+    ...(sets.length && { sets: sets.map((s) => ({ photos: s.photos.map(viewOf), base: s.base, loose: s.loose, screen: !!s.screen })) }) });
+  if (!r.ok) {
+    setAside({ photos: good, n, newer: true });
+    if (!quiet) failed(good, r, n, numbers, missing);
+    return false;
+  }
+  const old = sets[r.set], joined = r.how === 'added' || r.how === 'replaced', more = missing ? [missing] : [];
+  if (joined) more.push(r.how === 'replaced' ? t('Yeni fotoğraf, öncekilerden uymayan birinin yerine kullanıldı.')
+    : old.screen ? t('Yeni fotoğraf ekrandaki küpün fotoğraflarına eklendi.')
+      : old.newer ? t('Yeni fotoğraf, daha önce kurulamayan fotoğraflarla birlikte kullanıldı.') : t('Yeni fotoğraf, önceki küpün fotoğraflarıyla birlikte kullanıldı.'));
+  else if (old) more.push(r.how === 'many' ? t('Öncekilerle birlikte altıdan fazla fotoğraf oluyor; küp yalnızca yeni eklenen fotoğraflardan kuruldu.')
+    : r.how === 'time' ? t('Yeni fotoğrafın öncekilere uyup uymadığı zamanında anlaşılamadı; küp yalnızca yeni fotoğraftan kuruldu.')
+      : old.screen ? t('Yeni fotoğraf ekrandaki küpe uymuyor; küp yalnızca yeni fotoğraftan kuruldu.')
+        : t('Yeni fotoğraf, daha önce kurulamayan fotoğraflara uymuyor; küp yalnızca yeni fotoğraftan kuruldu.'));
+  if (r.unfit) more.push(t('Boyanan kareler fotoğraflara uymadı ve kullanılmadı.'));
+  const changed = cube !== at || keepOf(cube).key !== stood;
+  if (changed) more.push(t('Fotoğraflar okunurken küp değişti; yerine fotoğraflardan kurulan küp geldi.'));
+  if (changed || (measured && !(joined && old.screen))) more.push(t('Ekrandaki önceki küp «Geri al» ile geri gelir.'));
+  // The new photo may be the one read wrong: the photos it did not agree with wait for it to be taken again.
+  if (joined) left = [];
+  else {
+    left = left.map((s) => ({ ...s, newer: false }));
+    if (screen && sets.includes(screen)) setAside({ ...screen, screen: false, newer: false });
+  }
+  shown(r, { photos: joined ? [...r.used.map((i) => old.photos[i]), ...good] : good, n, base: r.based ? old.base : null, held: old && old.held, more, numbers });
+  return true;
 }
 
 function unreadText(photos, lost) {
@@ -132,18 +156,19 @@ function unreadText(photos, lost) {
 const mirrorText = () => t('Fotoğraf aynadaki gibi ters çevrilmiş olabilir (ön kamera bunu yapar); öyleyse eldeki küp bu değil. Arka kamerayla yeniden çek.');
 
 // The photos were read, but no cube has these colours. What was read is shown, to be set right.
-// numbers: which of the photos sent each of them was.
-function failed(photos, r, n, numbers) {
+// numbers: which of the photos sent each of them was; missing: what to say of those not read at all.
+function failed(photos, r, n, numbers, missing = '') {
+  const tell = (text) => note(missing ? text + '\n' + missing : text);
   if (r.problem === 'odd') {
-    note(t('Bu küpün renkleri alışılmış renklerden farklı; bu kadar az fotoğrafta hangi rengin ne olduğu anlaşılamıyor. Altı yüzün altı fotoğrafı birlikte eklenirse okunabilir.'));
+    tell(t('Bu küpün renkleri alışılmış renklerden farklı; bu kadar az fotoğrafta hangi rengin ne olduğu anlaşılamıyor. Altı yüzün altı fotoğrafı birlikte eklenirse okunabilir.'));
     return;
   }
   if (r.problem === 'sameface') {
-    note(t('{a} ile {b}: orta kareler aynı renkte görünüyor. Aynı yüz iki kez çekilmiş olabilir.',
+    tell(t('{a} ile {b}: orta kareler aynı renkte görünüyor. Aynı yüz iki kez çekilmiş olabilir.',
       { a: wordsOf([numbers[r.views[0]]]), b: wordsOf([numbers[r.views[1]]]) }));
     return;
   }
-  const said = note((r.problem === 'time' ? t('Fotoğraflara uyan küpler zamanında bulunamadı. Bir fotoğraf daha eklersen arama kısalır.')
+  const said = tell((r.problem === 'time' ? t('Fotoğraflara uyan küpler zamanında bulunamadı. Bir fotoğraf daha eklersen arama kısalır.')
     : t('Renkler okundu ama parçalar gerçek bir küpe uymuyor; birkaç kare yanlış okunmuş olabilir.'))
     + ' ' + t('Aşağıda her fotoğraftan okunan renkler var. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
     + (r.mirrored.length ? '\n' + mirrorText() : ''));
@@ -161,10 +186,9 @@ function failed(photos, r, n, numbers) {
       return { ...p, byHand, few: p.few.kind === 'face' ? { ...p.few, cells: cells(own[0].k) } : { ...p.few, faces: Object.fromEntries(own.map((x) => [x.f, cells(x.k)])) } };
     });
     whileWaiting(async (say) => {
-      say(t('Parçalar yerleştiriliyor'));
-      const again = await complete({ photos: fixed.map(viewOf), n });
-      if (again.ok) shown(again, { photos: fixed, n, numbers }); else { waiting = { photos: fixed, n }; failed(fixed, again, n, numbers); }
-      return again.ok;
+      await queue;
+      await view.dragDone;
+      return build(fixed, n, { say, at: cube, stood: keepOf(cube).key, numbers });
     });
   }));
   $('messages').scrollTop = $('messages').scrollHeight; // the grids came after the message was scrolled to
@@ -194,10 +218,10 @@ function shown(r, { photos, n, base = null, held = null, more = [], numbers = nu
   // Where the photos lie otherwise next to each other the doubted squares do too, so that such a cube
   // is offered only when none is doubted.
   const ways = r.list.map((colors, i) => ({ colors, unseen: r.unseen[i], loose: r.loose[i] })).filter((_way, i) => !d || r.layout[i] === r.layout[0]);
-  const mine = { id: {}, photos, n, chat, based: !!base, touched: false, offered: false }, loose = ways[0].loose.length;
+  // Copies: the chat forgets what it read in a photo when it is read as another puzzle.
+  const mine = { id: {}, photos: photos.map((p) => ({ ...p })), n, chat, based: !!base, touched: false, offered: false }, loose = ways[0].loose.length;
   putGuess(ways[0], doubt, mine);
   forgetColors(); // the photos of a set of six read earlier have nothing to do with this cube
-  waiting = null;
   const total = countText(r.total), one = r.exact && r.total === '1', painted = !!base || photos.some((p) => p.byHand);
   const strange = r.scheme === 'other' || r.mirrored.length > 0; // the colours do not lie as on a usual cube
   const sure = !hidden && !d && one && !strange;

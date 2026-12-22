@@ -22,7 +22,7 @@ const REACH = 5;     // "beside": within this many pixels
 const FOUR = 0.8;    // a patch fills at least this share of the four-sided outline drawn round it
 const SIZES = [2, 3, 4, 5];
 const FACES = ['U', 'R', 'F'];
-const BUDGET = 3000; // how long (ms) a cube is looked for; a wall of coloured tiles would keep the search busy for far longer
+const BUDGET = 9000; // how long (ms) a cube is looked for: a plain photo takes 2 to 3 s on a computer, more on a phone; a wall of coloured tiles would keep the search busy for far longer
 
 // ---------- the picture ----------
 

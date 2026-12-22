@@ -136,7 +136,9 @@ export function doScramble() {
   closeSolution();
   rememberLater();
   // A cube mixed at random or put back is no longer the one the photos were guessed as.
-  set.queue(queue.then(() => { clearMarks(cube); cube.few = null; view.sync(); }));
+  // One put up while this waited is another cube, and its turns below are not made on it either.
+  const target = cube;
+  set.queue(queue.then(() => { if (cube !== target) return; clearMarks(cube); cube.few = null; view.sync(); }));
   const moves = randomMoves();
   hurry(moves.slice(0, -SEEN));
   for (const m of moves.slice(-SEEN)) turn(m, 70);

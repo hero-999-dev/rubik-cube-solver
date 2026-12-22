@@ -115,6 +115,22 @@ export async function fewSelfTest() {
   await go();
   out.opposite = !countMarks(cube).guess && same(truth, cube.facelets(), 3);
 
+  // The opposite corner read wrong at first: taken again, it still goes with the photo before it. The
+  // reading stays with the cube when the chat forgets what it read in the photo.
+  setPuzzle('3x3');
+  await corner(truth, 3, 1);
+  const first = pending[0];
+  await go();
+  first.few = null;
+  const wrong = [...truth];
+  wrong[27] = truth.find((c) => c !== truth[27] && c !== truth[31] && c !== truth[35]);
+  await corner(wrong, 3, -1);
+  await go();
+  out.misread = countMarks(cube).guess > 0 || said().querySelectorAll('button').length > 0;
+  await corner(truth, 3, -1);
+  await go();
+  out.retaken = !countMarks(cube).guess && same(truth, cube.facelets(), 3);
+
   setPuzzle('3x3');
   for (const f of [0, 1, 2]) await face(truth, 3, f);
   await go();

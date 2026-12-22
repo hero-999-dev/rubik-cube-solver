@@ -3200,6 +3200,15 @@ export const WORDS = {
     'Escolha uma cor embaixo e clique no quadrado: clique também se a cor estiver certa, e a marca some.',
     'Scegli un colore in basso e fai clic sulla casella: fallo anche se il colore è giusto, e il segno sparisce.',
     'Unten eine Farbe wählen und das Feld anklicken: auch wenn die Farbe stimmt, dann verschwindet das Zeichen.'],
+  'Yeni fotoğraf, önceki küpün fotoğraflarıyla birlikte kullanıldı.': [
+    'The new photo was used together with the photos of the cube before.',
+    'Nowe zdjęcie zostało użyte razem ze zdjęciami poprzedniej kostki.',
+    'La nouvelle photo a été utilisée avec les photos du cube précédent.',
+    'La foto nueva se usó junto con las fotos del cubo anterior.',
+    'A nova foto foi usada junto com as fotos do cubo anterior.',
+    'La nuova foto è stata usata insieme alle foto del cubo precedente.',
+    'Das neue Foto wurde zusammen mit den Fotos des vorigen Würfels verwendet.',
+  ],
   'Yeni fotoğraf ekrandaki küpün fotoğraflarına eklendi.': [
     'The new photo was added to the photos of the cube on screen.',
     'Nowe zdjęcie dołączono do zdjęć kostki na ekranie.',

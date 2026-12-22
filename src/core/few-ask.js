@@ -184,6 +184,19 @@ export function join({ old, photos, base = null, loose = false, n, options = {} 
   return best || { ...complete({ photos, n, options }), how, used: [], based: false, unfit: false };
 }
 
+// The same with more than one set of photos worked on before: sets: [{ photos, base, loose, screen }], tried in
+// that order. Returns what join gives for the first set the new photos agree with, set being its number;
+// if they agree with none, for the set of the cube on screen, or else the last one.
+export function joinAny({ sets, photos, n, options = {} }) {
+  let last = null;
+  for (const [set, { photos: old, base = null, loose = false, screen }] of sets.entries()) {
+    const r = { ...join({ old, photos, base, loose, n, options }), set };
+    if (r.ok && (r.how === 'added' || r.how === 'replaced')) return r;
+    if (!last || !sets[last.set].screen || screen) last = r;
+  }
+  return last;
+}
+
 // The counts are BigInts, which not every way between the processes carries.
 const plain = (v) => (typeof v === 'bigint' ? String(v) : Array.isArray(v) ? v.map(plain)
   : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v);
@@ -191,6 +204,6 @@ const plain = (v) => (typeof v === 'bigint' ? String(v) : Array.isArray(v) ? v.m
 export function fewFrom(payload) {
   if (payload.step === 'read') return readPhoto(payload);
   if (payload.step === 'complete') return complete(payload);
-  if (payload.step === 'join') return join(payload);
+  if (payload.step === 'join') return joinAny(payload);
   return { ok: false, error: 'unknown step' };
 }

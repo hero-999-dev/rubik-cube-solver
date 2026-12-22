@@ -131,7 +131,7 @@ const flip = ({ data, width: w, height: h }) => {
 };
 // A face as it is when every square was set by hand.
 const byHand = (cells, face = '') => ({ kind: 'face', face, cells: cells.map((name) => ({ name, doubt: 0, next: name })) });
-const join = (rest) => fewFrom({ step: 'join', ...rest });
+const join = ({ old, base, loose, ...rest }) => fewFrom({ step: 'join', sets: [{ photos: old, base, loose }], ...rest });
 
 test('the corner of a larger cube is not taken for a face of the size chosen', () => {
   for (const n of [3, 4]) for (let seed = 1; seed < 4; seed++) {
@@ -169,6 +169,22 @@ test('squares seen whose place is a guess are named', () => {
     assert.ok(turns.some((k) => { const held = rehold(whole(faces), n, k); return sure.every((c, i) => !c || c === held[i]); }), n + ' ' + shown + ' ' + seed);
   }
   assert.ok(some > 0);
+});
+
+test('a photo taken again joins the set it belongs to, not only the one it was taken again for', () => {
+  for (const n of [3, 2]) {
+    const faces = deal(n, 21), round = turnedRound(faces, n), spoilt = { ...round, U: [...round.U] };
+    spoilt.U[0] = Object.keys(PAINT).find((c) => c !== round.U[0] && c !== round.U[n * n - 1]);
+    const [near, far, wrong] = [faces, round, spoilt].map((f) => read(photo(n, f).image, n));
+    const sets = [{ photos: [wrong] }, { photos: [near], screen: true }];
+    const r = fewFrom({ step: 'join', sets, photos: [far], n });
+    assert.deepEqual([r.how, r.set, r.total], ['added', 1, '1'], n + 'x' + n);
+    assert.ok(sameCube(r.likely.colors, whole(faces), n));
+    // Agreeing with none, it is said of the cube on screen, wherever that stands in the list.
+    const other = read(photo(n, turnedRound(deal(n, 12), n)).image, n);
+    const alone = fewFrom({ step: 'join', sets: [sets[1], sets[0]], photos: [other], n });
+    assert.deepEqual([alone.how, alone.set], ['apart', 0]);
+  }
 });
 
 test('a photo added later joins the ones before, takes the place of a wrong one, or stands alone', () => {
