@@ -5,6 +5,8 @@ import { hexOf } from './view3d.js';
 import { t, getLang } from './i18n.js';
 import { unfolds, netOf } from '../core/unfold.js';
 import { stickersNow } from '../core/picture.js';
+import { marksNow } from '../core/marks.js';
+import { signOf, inkOn } from './guess3d.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const AT = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
@@ -104,7 +106,8 @@ export class NetView {
     // A picture cube shows, in every square, the tile that stands there, turned as it stands.
     const shown = cube.pictures && cube.kind === 'super' ? stickersNow(cube) : null;
     const tiles = shown && tilesOf(cube.pictures);
-    const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), getLang(),
+    const marks = cube.kind === 'nxn' ? marksNow(cube) : [];
+    const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), marks.join(), getLang(),
       shown ? tiles.id + shown.map((s) => s.face + s.cell + s.turn).join('') : ''].join('|');
     if (key === this.drawn) return;
     this.drawn = key;
@@ -192,8 +195,12 @@ export class NetView {
             }
             el('rect', {
               x: x0 + c * 10 + 0.5, y: y0 + r * 10 + 0.5, width: 9, height: 9, rx: 1.3,
-              fill: hex(hexOf(color)), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : ''), 'data-i': i,
+              fill: hex(hexOf(color)), class: 'cell' + (cube.kind === 'nxn' ? ' piece' : '') + (marks[i] ? ' ' + marks[i] : ''), 'data-i': i,
             });
+            if (marks[i]) el('text', {
+              x: x0 + c * 10 + 5, y: y0 + r * 10 + 7.2, 'text-anchor': 'middle', 'font-size': 6.4, 'font-weight': 700,
+              fill: inkOn(hexOf(color)), class: 'sign',
+            }, signOf(marks[i]));
           }
       });
     }

@@ -573,6 +573,22 @@ export const TWISTY = {
     },
     solve: ['R', 'L', 'U', 'Uw', 'D', 'Dw', 'F', 'Fw', 'B', 'Bw'], loose: [],
   },
+  // The middle of each face never leaves its place: only the outer layers and the ones under them turn.
+  cuboid355: {
+    label: '3x5x5', size: 4.4, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'], noPhotos: true,
+    planes: box(1.5, 2.5, 2.5),
+    cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 },
+      { n: [0, 1, 0], d: 1.5 }, { n: [0, 1, 0], d: 0.5 }, { n: [0, 1, 0], d: -0.5 }, { n: [0, 1, 0], d: -1.5 },
+      { n: [0, 0, 1], d: 1.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }, { n: [0, 0, 1], d: -1.5 }],
+    turns: {
+      R: quarter(0, 1, 'Sağ katmanı'), L: quarter(1, -1, 'Sol katmanı'),
+      U: half(2, 1, 'Üst katmanı'), Uw: { ...half(3, 1, 'Üst iki katmanı'), level: 1 },
+      D: half(5, -1, 'Alt katmanı'), Dw: { ...half(4, -1, 'Alt iki katmanı'), level: 1 },
+      F: half(6, 1, 'Ön katmanı'), Fw: { ...half(7, 1, 'Ön iki katmanı'), level: 1 },
+      B: half(9, -1, 'Arka katmanı'), Bw: { ...half(8, -1, 'Arka iki katmanı'), level: 1 },
+    },
+    solve: ['R', 'L', 'U', 'Uw', 'D', 'Dw', 'F', 'Fw', 'B', 'Bw'], loose: [],
+  },
   // The three below are far too big for the shortest-way search: big: true puts their pieces right
   // three at a time (solver/twisty.js).
   fto: {

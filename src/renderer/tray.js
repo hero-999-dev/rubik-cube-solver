@@ -113,7 +113,8 @@ export function renderTray() {
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : digits ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })
     : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other })
-      : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length });
+      : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length })
+        + ((puzzle === '2x2' || puzzle === '3x3') && pending.length < 6 ? ' · ' + t('az fotoğrafla küp tahmin edilir') : '');
   tray.replaceChildren(...pending.map((p, i) => {
     const item = document.createElement('div');
     item.className = 'item';

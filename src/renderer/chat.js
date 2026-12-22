@@ -11,6 +11,8 @@ import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
 import { mirrorSet, forgetMirror, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
 import { colorSet, colorSide, forgetColors, cubeFromPhotos, sixOfMany, otherCube } from './photos-cube.js';
+import { fewFromPhotos, forgetFew } from './photos-few.js';
+import { countMarks } from '../core/marks.js';
 import { readsOwn, suggestPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
 import { hasAi, showChoice } from './settings.js';
 import { fromPhotos } from './picker.js';
@@ -53,6 +55,9 @@ function appState() {
   const state = { puzzle, solved: cube.isSolved() && !cube.pasted, faces: null, note: lastNote, language: LANGS[getLang()] };
   state.ways = [...$('method').options].map((o) => o.value);
   if (cube.twisty) state.turns = cube.moves();
+  // Squares no photo showed, and squares read with doubt, while any are left on the cube.
+  const marks = countMarks(cube);
+  if (marks.guess || marks.doubt) state.guessed = marks;
   if (cube.kind === 'nxn' && cube.n <= 5) {
     const f = cube.facelets(), n = cube.n;
     state.faces = {};
@@ -115,11 +120,12 @@ export function forgetSent() {
   lastPhotos = [];
   forgetColors();
   forgetMirror();
+  forgetFew();
 }
 
 // What was read of a photo as one puzzle's face is of no use to another. Corners set by hand and
 // the marks stay.
-export const unread = (p) => Object.assign(p, { grid: null, colors: null, side: 0, found: null, shot: null, sought: false, none: null, sure: false });
+export const unread = (p) => Object.assign(p, { few: null, grid: null, colors: null, side: 0, found: null, shot: null, sought: false, none: null, sure: false });
 
 // A button under a message that reads photos as the puzzle kind. waiting: they are still in the
 // tray, and what the tray holds when the button is pressed is read. sure: they are
@@ -221,6 +227,8 @@ export async function send() {
   // them. Those of another puzzle wait for the button, as no AI reads them.
   const own = readsOwn(), mirror = cube.kind === 'mirror', plain = cube.kind === 'nxn';
   const need = own || 6, all = photos === sent, aiReads = (like) => ai && /^\d+x/.test(like);
+  // A plain 2x2 or 3x3 is built from fewer photos too, what they do not show as a guess.
+  const fewer = plain && cube.n <= 3 && all && photos.length > 0 && photos.length < need;
   if (photos.length && !fromPhotos(puzzle) && !ai) {
     note(t('{name} fotoğraftan kurulamıyor. Fotoğraftaki bulmacayı «Fotoğraftaki bulmaca» kutusundan seç; fotoğraflar aşağıda bekliyor.', { name: nameOf(puzzle) }));
     await others({ waiting: true });
@@ -237,7 +245,7 @@ export async function send() {
   const few = () => note((own ? t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need, n: photos.length })
     : t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length }))
     + '\n' + t(photos.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
-  if (ai && all && photos.length > 1 && (photos.length !== need || !fromPhotos(puzzle)) && !sent.some((p) => p.sure)) {
+  if (ai && all && !fewer && photos.length > 1 && (photos.length !== need || !fromPhotos(puzzle)) && !sent.some((p) => p.sure)) {
     hint = await suggestPuzzle(sent);
     if (hint && !aiReads(hint)) {
       if (own && photos.length < need) few();
@@ -246,7 +254,7 @@ export async function send() {
     }
   }
   // With no AI only a photo of each face together can be read: others stay in the tray to be made that many.
-  if (photos.length && photos.length !== need && !ai) {
+  if (photos.length && photos.length !== need && !ai && !fewer) {
     few();
     await others({ waiting: true });
     return;
@@ -261,6 +269,26 @@ export async function send() {
   if (chosen) note(chosen.said);
   if (hint) offer(hint, { given: lastSent });
 
+  if (fewer) {
+    const built = await fewFromPhotos(photos, ai);
+    if (built === 'built' || built === 'part') {
+      // Photos that could not be read next to some that were: they may show another puzzle altogether.
+      if (built === 'part') await others({ given: lastSent, built: true });
+      if (!text) return;
+      photos = [];
+    } else {
+      const like = photos.length > 1 || !ai ? await others({ given: lastSent, text }) : null;
+      if (!ai && built === 'unread') {
+        // They can be read again as another puzzle, or be taken out for new ones.
+        photos.forEach((p) => { p.shown = true; }); // its picture stands in a message
+        pending.unshift(...photos);
+        renderTray();
+        note(t('Okunamayan fotoğraflar aşağıda bekliyor; yenilerini eklemeden önce × ile çıkar.'));
+      }
+      if (!ai || (like && !aiReads(like))) return;
+      note(t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.'));
+    }
+  }
   if (photos.length === need && (own || plain || mirror)) {
     const given = lastSent, again = { given, text };
     const coloured = mirror ? await plainPhotos(photos) : null;

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('rcs', {
   stopSolve: () => ipcRenderer.invoke('solve-stop'), // nobody waits for the solve any more
   repair: (payload) => ipcRenderer.invoke('repair', payload),
   fit: (payload) => ipcRenderer.invoke('fit', payload),
+  few: (payload) => ipcRenderer.invoke('few', payload),
   short: (payload) => ipcRenderer.invoke('short', payload),
   getSettings: () => ipcRenderer.invoke('settings-get'),
   setSettings: (next) => ipcRenderer.invoke('settings-set', next),

@@ -4,10 +4,10 @@ import { Twisty, TWISTY, stepOf, firstBlocked } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 
 const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26,
-  minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, ivy: 10, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44,
+  minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, ivy: 10, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44, cuboid355: 66,
   crystal: 50, teraminx: 542, square0: 10, pyraminxduo: 8, masterskewb: 50, rex: 42, bicube: 13 };
 const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24,
-  minipyraminx: 12, masterpyraminx: 12, professorpyraminx: 12, ultimate: 12, dino4: 12, redi: 12, ivy: 12, fadi: 12, domino: 8, cuboid334: 8, cuboid344: 8,
+  minipyraminx: 12, masterpyraminx: 12, professorpyraminx: 12, ultimate: 12, dino4: 12, redi: 12, ivy: 12, fadi: 12, domino: 8, cuboid334: 8, cuboid344: 8, cuboid355: 8,
   crystal: 60, teraminx: 60, square0: 8, pyraminxduo: 12, masterskewb: 12, rex: 12, bicube: 24 };
 // The faces a glued puzzle cannot turn when it is solved.
 const BLOCKED_AT_START = { bicube: ['L', 'D', 'B'] };

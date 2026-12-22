@@ -1,6 +1,6 @@
 # Rubik Cube Solver
 
-A 3D solver for 69 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 70 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
@@ -8,11 +8,11 @@ or the copy on GitHub Pages, built from this repository:
 [hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **69 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, Bicube, picture cube,
+- **70 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, Bicube, picture cube,
   Sudoku cube (read from photos of your own cube, whichever way its digits stand),
   Fisher, Fisher 4x4, Windmill, Ghost 3x3, Axis, Mastermorphix, Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
   Pyraminx (Mini, plain, Duo, Master, Professor), Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
-  colourings), Redi, Rex, Ivy, Fadi (Mosaic), 2x2x3, Floppy, 2x3x3, 3x3x4, 3x4x4, FTO, Megaminx, Pyraminx
+  colourings), Redi, Rex, Ivy, Fadi (Mosaic), 2x2x3, Floppy, 2x3x3, 3x3x4, 3x4x4, 3x5x5, FTO, Megaminx, Pyraminx
   Crystal, Gigaminx, Teraminx, Kilominx, Square-0, Square-1, Square-2 and Rubik's Clock (both
   sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
@@ -20,6 +20,11 @@ or the copy on GitHub Pages, built from this repository:
   if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
   than the puzzle has faces are fine: photos of the same face are found and one is kept for each
   face (not for the mirror cube and the Square-1, which need the exact number).
+- **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six
+  faces. With less, even one angled photo, the app fills in the squares no photo shows with a cube
+  that fits and marks them with `?` (and squares it read with doubt with `!`). That is a guess: the
+  solution solves the cube on screen, and your own only if the guess is right. Add another photo,
+  or paint the squares you know and let the rest be guessed again.
 - **Picture cube (new, still rough):** a 3x3 with a picture on each face, read from six photos of
   the mixed cube and, if you have them, photos of the solved pictures. Each face is cut from your
   photo and shown on the cube; where a face is not found, drag its four corners yourself. Photos

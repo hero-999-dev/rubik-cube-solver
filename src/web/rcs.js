@@ -40,6 +40,7 @@
     stopSolve: async () => (await main).abandon(),
     repair: (payload) => call('repair', payload),
     fit: (payload) => call('fit', payload),
+    few: (payload) => call('few', payload),
     short,
     getSettings: settings,
     setSettings: settings,

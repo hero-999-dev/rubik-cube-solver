@@ -215,6 +215,7 @@ ipcMain.handle('solve', (_e, payload) => solverCall('solve', payload));
 ipcMain.handle('solve-stop', async () => { (await laneOf('main')).abandon(); });
 ipcMain.handle('repair', (_e, payload) => solverCall('repair', payload));
 ipcMain.handle('fit', (_e, payload) => solverCall('fit', payload));
+ipcMain.handle('few', (_e, payload) => solverCall('few', payload));
 ipcMain.handle('short', (_e, payload) => solverCall('short', payload, 'short'));
 ipcMain.handle('settings-get', async () => readSettings(await tools()));
 ipcMain.handle('settings-set', async (_e, next) => writeSettings(next, await tools()));

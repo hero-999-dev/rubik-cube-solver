@@ -26,7 +26,7 @@ export const PUZZLE_GROUPS = [
   ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube']],
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
-  ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344']],
+  ['Küboidler', ['floppy', 'tower', 'domino', 'cuboid334', 'cuboid344', 'cuboid355']],
   ['Pyraminx ailesi', ['minipyraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx']],
   ['Skewb ailesi', ['masterskewb', 'diamond', 'ultimate']],
   ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto']],

@@ -14,6 +14,7 @@ import { openMark } from './mark.js';
 import { pictureFromPhotos } from './photos-puzzle.js';
 import { settings, fillModels, fillSettings, relabel, ready } from './settings.js';
 import { netSelfTest, mirrorSelfTest, colorSelfTest, sudokuSelfTest, droppedTest } from './selftest-photos.js';
+import { fewSelfTest } from './selftest-few.js';
 import { timerSelfTest, learnSelfTest } from './selftest-tools.js';
 
 // ---------- built-in check (main runs it with --selftest) ----------
@@ -264,6 +265,7 @@ window.selftest = async (options = {}) => {
   $('speed').value = speed;
   report.mirrorPhotos = await mirrorSelfTest();
   report.colorPhotos = await colorSelfTest();
+  report.fewPhotos = await fewSelfTest();
   if (options.photos) report.dropped = await droppedTest(options.photos);
   report.timer = await timerSelfTest();
   report.learn = await learnSelfTest();
@@ -273,7 +275,7 @@ window.selftest = async (options = {}) => {
     && Object.values(report.ways).every((w) => w.found && w.good)
     && report.picture.built && report.picture.off === 0
     && report.sudoku.built && report.sudoku.off === 0
-    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && Object.values(report.stepped).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
+    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && Object.values(report.stepped).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.fewPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
   // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
   // the texts that were found without their words.
   for (const lang of Object.keys(LANGS).filter((code) => code !== 'tr')) {
@@ -349,6 +351,7 @@ window.selftest = async (options = {}) => {
     { name: 'app-domino', puzzle: 'domino', moves: 'U R2 D F2', view: 'both' },
     { name: 'app-cuboid334', puzzle: 'cuboid334', moves: 'Uw R2 D F2', view: 'both' },
     { name: 'app-cuboid344', puzzle: 'cuboid344', moves: "R U2 L' Uw2", view: 'both' },
+    { name: 'app-cuboid355', puzzle: 'cuboid355', moves: "R Uw2 L' Fw2", view: 'both' },
     { name: 'app-crystal', puzzle: 'crystal', moves: "R U F'", view: 'both' },
     { name: 'app-teraminx', puzzle: 'teraminx', moves: "R Uw F' 3DRw", view: 'both' },
     { name: 'app-square0', puzzle: 'square0', moves: "/ U' /", view: 'both' },

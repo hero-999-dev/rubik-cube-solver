@@ -19,6 +19,7 @@ function buildPrompt({ text, photos, state, marks, attached, guide, remind }) {
     if (state.ways) lines.push('ways: ' + state.ways.join(' '));
     if (state.turns) lines.push('turns this puzzle has (the only names a moves action may use here): ' + state.turns.join(' '));
     if (state.faces) lines.push('faces: ' + Object.entries(state.faces).map(([f, rows]) => f + '=' + rows.join('/')).join(' '));
+    if (state.guessed) lines.push('guess: the cube on screen was built from too few photos and is not known to be the user\'s; squares guessed: ' + state.guessed.guess + ', squares read with doubt: ' + state.guessed.doubt);
     if (state.note) lines.push('last event: ' + state.note);
     parts.push('<app_state>\n' + lines.join('\n') + '\n</app_state>');
   }

@@ -19,6 +19,7 @@ import { buildMethods, closeSolution, cameByTurns } from './solve.js';
 import { pending, unread } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
+import { showLegend } from './guess.js';
 
 // ---------- the cube laid flat ----------
 
@@ -58,6 +59,7 @@ function reachNote() {
 }
 
 export function drawNet() {
+  showLegend();
   const can = hasNet(cube), mode = can ? shown : '3d';
   $('stage').dataset.view = mode;
   for (const b of $('views').children) {

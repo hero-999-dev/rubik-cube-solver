@@ -195,11 +195,16 @@ progress { accent-color: var(--accent); }
 #stage[data-view=both] #net { flex: none; width: 50%; border-left: 1px solid var(--line); background: var(--panel); }
 #net-note { min-height: 18px; }
 #blocked { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: var(--fs-small); pointer-events: none; }
-#blocked[hidden] { display: none; }
+#blocked[hidden], #guess-note[hidden] { display: none; }
+#guess-note { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 4; width: max-content; max-width: calc(100% - 28px); padding: 5px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); font-size: var(--fs-small); text-align: center; pointer-events: none; }
+#stage:has(#guess-note:not([hidden])) #net { padding-bottom: 96px; }
 #net-svg { flex: 1; min-height: 0; width: 100%; }
 #net-svg .cell { stroke: #0b0c10; stroke-width: .5; }
 #net-svg .cell.piece { cursor: pointer; }
 #net-svg .cell.piece:hover { stroke: #fff; stroke-width: .9; }
+#net-svg .cell.guess { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 1.6 1; }
+#net-svg .cell.doubt { stroke: var(--accent); stroke-width: 1; }
+#net-svg .sign { font-family: var(--sans); pointer-events: none; }
 #net-svg .cell.ring { stroke: var(--accent); stroke-width: 1.6; }
 #net-svg .face-box { fill: rgba(255, 255, 255, .03); stroke: var(--line); stroke-width: .4; }
 #net-svg .face-name { fill: var(--muted); font-family: var(--sans); }
@@ -410,7 +415,7 @@ button.danger:hover { background: #d64535; }
 /* Open, the timer takes the place of the solution and the turn keys; the stage above it shows its
    scrambled puzzle, smaller, with nothing on it to paint or to switch. */
 #timer[hidden] { display: none; }
-html[data-mode=timer] :is(#solution, #controls, #views, #net, #tip, #hold) { display: none; }
+html[data-mode=timer] :is(#solution, #controls, #views, #net, #tip, #hold, #guess-note) { display: none; }
 html[data-mode=timer] #stage { flex: 0 0 auto; height: clamp(170px, 32vh, 320px); border-bottom: 1px solid var(--line); }
 #timer {
   flex: 1; min-height: 0; display: grid; gap: 0;
@@ -482,7 +487,7 @@ html.timing #t-time { font-size: clamp(56px, 17cqi, 220px); }
 #l-guide { display: flex; flex-wrap: wrap; gap: 6px; }
 #l-guide button { padding: 3px 10px; font-size: var(--fs-small); }
 #learn.guided #l-case-text strong { color: var(--text); }
-html[data-mode=learn] :is(#solution, #controls, #views, #net, #tip, #hold) { display: none; }
+html[data-mode=learn] :is(#solution, #controls, #views, #net, #tip, #hold, #guess-note) { display: none; }
 html[data-mode=learn] #stage { flex: 1 1 46%; min-height: 200px; border-bottom: 1px solid var(--line); }
 #learn { flex: 1 1 54%; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
 #l-head { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }

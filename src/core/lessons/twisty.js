@@ -182,6 +182,12 @@ const SETS = {
     slice: (q) => size(q) === 2 && Math.abs(q.home[0]) < 0.5, edges: (q) => size(q) === 2 && Math.abs(q.home[0]) > 0.5,
     centresSlice: (q) => size(q) === 1 || (size(q) === 2 && Math.abs(q.home[0]) < 0.5), noEdges: (q) => !(size(q) === 2 && Math.abs(q.home[0]) > 0.5),
   },
+  // 3x5x5: likewise, with three edges side by side instead of two.
+  cuboid355: {
+    centres: (q) => size(q) === 1, corners: (q) => size(q) === 3,
+    slice: (q) => size(q) === 2 && Math.abs(q.home[0]) < 0.5, edges: (q) => size(q) === 2 && Math.abs(q.home[0]) > 0.5,
+    centresSlice: (q) => size(q) === 1 || (size(q) === 2 && Math.abs(q.home[0]) < 0.5), noEdges: (q) => !(size(q) === 2 && Math.abs(q.home[0]) > 0.5),
+  },
   crystal: {
     corners: (q) => size(q) === 3, edges: (q) => size(q) === 2,
     first: (q) => size(q) === 3 && has(q, 'E'), lower: (q) => size(q) === 3 && !has(q, 'W'), top: (q) => size(q) === 3 && has(q, 'W'),
@@ -379,6 +385,9 @@ export const TWISTY_GOALS = {
   c344Centres: all('cuboid344', ['centres']),
   c344Slice: all('cuboid344', ['centres', 'slice']),
   c344Corners: all('cuboid344', ['centres', 'slice', 'corners']),
+  c355Centres: all('cuboid355', ['centres']),
+  c355Slice: all('cuboid355', ['centres', 'slice']),
+  c355Corners: all('cuboid355', ['centres', 'slice', 'corners']),
   // Square-0 is a cube again once every block is in its own layer (a block in the other layer stands mirrored).
   sq0Split: (p) => p.kind === 'square0' && set(p, 'blocks').every((i) => p.position(p.cubies[i])[1] * p.built.pieces[i].home[1] > 0),
   sq0Mid: (p) => TWISTY_GOALS.sq0Split(p) && home('square0', ['middle'])(p),
@@ -407,6 +416,7 @@ const GOAL_SETS = {
   teraCentres: ['centres'], teraEdges: ['centres', 'edges'], dominoCorners: ['centres', 'corners'],
   c334Inner: ['inner'], c334Centres: ['inner', 'centres'], c334Corners: ['inner', 'centres', 'corners'],
   c344Centres: ['centres'], c344Slice: ['centres', 'slice'], c344Corners: ['centres', 'slice', 'corners'],
+  c355Centres: ['centres'], c355Slice: ['centres', 'slice'], c355Corners: ['centres', 'slice', 'corners'],
   sq0Bottom: ['middle', 'bottom'],
 };
 export function inPlace(p, goal) {
@@ -1066,6 +1076,30 @@ const CUBOID344 = {
   ],
 };
 
+// 3x5x5: as the 3x4x4. A face of it also has pieces beside its middle, and an edge its own middle.
+const C355_MIDDLES = 'Uw2 R2 Uw2 F2 Uw2 R2 Uw2 F2';
+const CUBOID355 = {
+  method: 'cuboid355.method',
+  steps: [
+    intro('cuboid355', "R Uw2 F2 D2 L' U2", ['centres', 'slice', 'corners', 'edges']),
+    notation('cuboid355', [['R', 'R'], ['Ri', "R'"], ['U2', 'U2'], ['Uw2', 'Uw2']]),
+    { id: 'cuboid355.centres', focus: 'tw.cuboid355.centres', goal: 'c355Centres', keep: [], cases: [
+      c('cuboid344.centres.outer', 'U2 F2 Uw2 F2 U2 Uw2'), c('cuboid344.centres.side', "U2 R Uw2 L' Uw2 L Uw2 R' U2 Uw2"),
+      c('cuboid355.centres.beside', 'Uw2 R2 Uw2 Fw2 Uw2 R2 Uw2 Fw2'),
+    ] },
+    { id: 'cuboid355.slice', focus: 'tw.cuboid355.centresSlice', goal: 'c355Slice', keep: ['c355Centres'], cases: [
+      c('cuboid355.slice.two', 'U2', 'R'), c('cuboid344.slice.three', 'R2 F2 R2 U2 R2 F2 R2 U2', 'R'),
+    ] },
+    { id: 'cuboid355.corners', focus: 'tw.cuboid355.noEdges', goal: 'c355Corners', keep: ['c355Slice'], cases: [
+      c('cuboid344.corners.turn', 'R', C355_MIDDLES), c('cuboid344.corners.three', "R D2 R' U2 R D2 R' U2", C355_MIDDLES),
+    ] },
+    { id: 'cuboid355.edges', goal: 'solved', keep: ['c355Corners'], cases: [
+      c('cuboid344.edges.three', "R U2 R' U2 Uw2 R U2 R' U2 Uw2"), c('cuboid355.edges.middle', C355_MIDDLES),
+      c('cuboid355.edges.swap', C334_OUTER),
+    ] },
+  ],
+};
+
 // Pyraminx Crystal: its corners are a Kilominx (the same steps and cases); the edges then go round
 // three at a time by a sequence that moves nothing else.
 const CRYSTAL_EDGES = "DR U DR' U'";
@@ -1160,7 +1194,7 @@ export const TWISTY_LESSONS = {
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
-  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, bicube: BICUBE_LESSON, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344,
+  ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, bicube: BICUBE_LESSON, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, cuboid344: CUBOID344, cuboid355: CUBOID355,
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
 };
 

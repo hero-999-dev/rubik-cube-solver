@@ -2,6 +2,7 @@
 import { FACES, parseMove, scramble } from '../core/cube.js';
 import { levelOf, firstBlocked } from '../core/twisty.js';
 import { CLOCK_ORDER } from '../core/clock.js';
+import { clearMarks } from '../core/marks.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
@@ -14,8 +15,9 @@ import { describe, closeSolution, applyRun } from './solve.js';
 const UNDO_MOST = 200;
 const undoLists = { back: [], ahead: [] };
 export const keepOf = (c) => ({
-  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color).join('')).join('|'),
-  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color) })),
+  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color + (st.mark || '')).join('')).join('|'),
+  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color), marks: p.stickers.map((st) => st.mark) })),
+  few: c.few, // the photos a guess was made from (photos-few.js): they are those of the cube as it stood
 });
 function showUndo() {
   $('undo').disabled = !undoLists.back.length;
@@ -38,8 +40,12 @@ export function putBack(k) {
   if (cube.twisty) cube.setState(k.pieces.map((p) => p.r));
   else cube.cubies.forEach((p, i) => {
     p.m = k.pieces[i].m.slice();
-    p.stickers.forEach((st, j) => { st.color = k.pieces[i].colors[j]; });
+    p.stickers.forEach((st, j) => {
+      st.color = k.pieces[i].colors[j];
+      if (k.pieces[i].marks[j]) st.mark = k.pieces[i].marks[j]; else delete st.mark;
+    });
   });
+  cube.few = k.few;
   set.picked(null);
   view.sync();
 }
@@ -129,6 +135,8 @@ export const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : sc
 export function doScramble() {
   closeSolution();
   rememberLater();
+  // A cube mixed at random or put back is no longer the one the photos were guessed as.
+  set.queue(queue.then(() => { clearMarks(cube); cube.few = null; view.sync(); }));
   const moves = randomMoves();
   hurry(moves.slice(0, -SEEN));
   for (const m of moves.slice(-SEEN)) turn(m, 70);
@@ -139,7 +147,7 @@ export function doReset() {
   closeSolution();
   round++;
   rememberLater();
-  set.queue(queue.then(() => view.dragDone).then(() => { cube.reset(); view.sync(); view.resetCamera(); }));
+  set.queue(queue.then(() => view.dragDone).then(() => { cube.reset(); clearMarks(cube); cube.few = null; view.sync(); view.resetCamera(); }));
   return queue;
 }
 

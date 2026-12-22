@@ -185,7 +185,11 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
       : t('Renkler okundu ama parçalar gerçek bir küpe uymuyor; birkaç kare yanlış okunmuş olabilir.'))
       + ' ' + t('Aşağıda her fotoğraftan okunan renkler var. Fotoğrafıyla tutmayan kareye tıkla (renk sırayla değişir), sonra «Yeniden kur»a bas; ya da o fotoğrafı yeniden çek.')
       + (doubt.length ? ' ' + t('Çerçeveli kareler birbirine uymayan parçalarda: önce onlara bak.') : ''));
-    if (!quiet) el.append(...readGrid(photos, read.faces, n, doubt));
+    if (!quiet) el.append(...readGrid(photos.map((_p, i) => t('{n}. fotoğraf', { n: i + 1 })), read.faces, n, doubt, async (now) => {
+      if (busy) return;
+      setBusy(true);
+      try { await cubeFromColors(photos, now); } finally { setBusy(false); }
+    }));
     return false;
   }
   const shown = puzzle;
@@ -252,15 +256,15 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
 }
 
 // The colours read, photo by photo and as the photos show them. A square clicked takes the next
-// colour; the button builds the cube again from what stands there. n: squares along a side;
-// doubt: the squares to frame, as 'photo,cell'.
-function readGrid(photos, faces, n, doubt = []) {
+// colour; the button builds the cube again from what stands there: rebuild(faces) does it. titles: what
+// each face is called; n: squares along a side; doubt: the squares to frame, as 'face,cell'.
+export function readGrid(titles, faces, n, doubt, rebuild) {
   const now = faces.map((face) => face.slice());
   const box = document.createElement('div');
   box.className = 'reads';
   now.forEach((face, p) => {
     const figure = document.createElement('figure'), title = document.createElement('figcaption'), grid = document.createElement('div');
-    title.textContent = t('{n}. fotoğraf', { n: p + 1 });
+    title.textContent = titles[p];
     grid.className = 'face';
     grid.style.setProperty('--n', n);
     grid.style.setProperty('--cell', Math.max(11, Math.min(18, Math.floor(150 / n))) + 'px');
@@ -287,10 +291,6 @@ function readGrid(photos, faces, n, doubt = []) {
   const again = document.createElement('button');
   again.type = 'button';
   again.textContent = t('Yeniden kur');
-  again.addEventListener('click', async () => {
-    if (busy) return;
-    setBusy(true);
-    try { await cubeFromColors(photos, now.map((face) => face.slice())); } finally { setBusy(false); }
-  });
+  again.addEventListener('click', () => rebuild(now.map((face) => face.slice())));
   return [box, again];
 }

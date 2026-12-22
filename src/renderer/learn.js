@@ -14,6 +14,7 @@
 import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys, canGuide, guided, puzzleOf, play as playOn } from '../core/lessons/index.js';
 import { lessonText } from '../core/lessons/words.js';
 import { scramble } from '../core/cube.js';
+import { countMarks } from '../core/marks.js';
 import { t, getLang, missingIn } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -236,6 +237,7 @@ export function createLearn(host) {
     const solved = mixed.isSolved();
     g = {
       name, from, wait: !solved, failed: false, solved,
+      marks: from === 'mine' ? countMarks(host.cube()) : null, // how much of the cube is a guess: it may not be the one in hand
       pages: [{ start: from === 'mine' ? stateOf(mixed) : stateOf(puzzleOf(name)), moves: mix.map((move) => ({ move, group: 'mix' })), parts: [] }],
     };
     gAt = 0;
@@ -268,12 +270,13 @@ export function createLearn(host) {
     const page = pages[gAt];
     const total = g && g.wait ? '…' : pages.length;
     $('l-count').textContent = t('Adım {n} / {total}', { n: gAt + 1, total });
-    $('l-title').textContent = !page ? '' : gAt ? titleOf(page.step) : g.from === 'mine' ? t('Senin küpün') : t('Küpünü karıştır');
+    const warning = g && g.marks ? host.warning(g.marks) : '';
+    $('l-title').textContent = !page ? '' : gAt ? titleOf(page.step) : g.from === 'mine' ? (warning ? t('Çözücüdeki küp') : t('Senin küpün')) : t('Küpünü karıştır');
     const intro = g && g.from === 'mine'
       ? t('Çözücüdeki küpü birlikte, adım adım çözeceğiz: her adımda ne yapıldığını ve neden yapıldığını göreceksin.')
       : t('Bir küp al: onu birlikte, adım adım çözeceğiz. Her adımda ne yapıldığını ve neden yapıldığını göreceksin.');
     const words = !page ? '' : gAt ? say(page.step + '.text')
-      : intro + '\n\n' + t('Hamleleri sen de elindeki küpte yap: ekrandaki küp hep seninkiyle aynı kalır. Bir hamleyi kaçırırsan «↶ Önceki hamle» onu geri alır; «Yeni karıştırma» baştan başlatır.');
+      : intro + '\n\n' + (warning || t('Hamleleri sen de elindeki küpte yap: ekrandaki küp hep seninkiyle aynı kalır. Bir hamleyi kaçırırsan «↶ Önceki hamle» onu geri alır; «Yeni karıştırma» baştan başlatır.'));
     $('l-text').replaceChildren(...rich(words));
     $('l-text').scrollTop = 0;
     $('l-body').scrollTop = 0;

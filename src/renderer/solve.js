@@ -10,6 +10,7 @@ import { t, maybe } from './i18n.js';
 import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, puzzle, cube, set, solution, playing, queue, timer, learn } from './state.js';
 import { remember, pace, turn, hurry, SEEN } from './moves.js';
 import { note } from './chat.js';
+import { guessWarning } from './guess.js';
 
 // ---------- solving ----------
 
@@ -143,7 +144,7 @@ async function findAnswer(choice, mine) {
   const method = pattern ? 'short' : picked;
   // A cube that only shows faces cut from photos is not one that was read: there is nothing to solve yet.
   if (cube.pasted) { note(t('Küpte şimdilik fotoğraflardan kesilen yüzler duruyor ({n}/6); çözüm bulunamaz. Altı yüz de eklenip okununca küp gerçek dizilimiyle kurulur ve çözülebilir.', { n: cube.pasted })); return false; }
-  if (cube.isSolved() && !pattern) { note(t('Küp zaten çözülmüş.')); return false; }
+  if (cube.isSolved() && !pattern) { note([t('Küp zaten çözülmüş.'), guessWarning()].filter(Boolean).join(' ')); return false; }
   // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
   if (!pattern && !cameByTurns() && reachable(cube) === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
   // A big cube is solved by following its pieces. One that was painted or built from photos has
@@ -202,7 +203,7 @@ async function findAnswer(choice, mine) {
     ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
   // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
   const teachable = !pattern && learn.has();
-  const said = note(t('Hazır: {n} hamle.', { n: r.moves.length }) + stages
+  const said = note([t('Hazır: {n} hamle.', { n: r.moves.length }), guessWarning()].filter(Boolean).join(' ') + stages
     + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
     + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
     + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })

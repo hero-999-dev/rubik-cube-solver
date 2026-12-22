@@ -4,6 +4,7 @@ import { FACES, parseMove, scramble } from '../core/cube.js';
 import { maybe } from './i18n.js';
 import { createTimer } from './timer.js';
 import { createLearn } from './learn.js';
+import { guessWarning } from './guess.js';
 import { rcs, $, PUZZLE_LABEL, view, puzzle, cube, solution, playing, set, queue, testing, timer, learn, photoFaced } from './state.js';
 import { setView, freshPuzzle, setPuzzle } from './stage.js';
 import { remember, undo, pace, pressTurn, userTurn, doScramble, doReset } from './moves.js';
@@ -150,6 +151,7 @@ set.timer(createTimer({
 set.learn(createLearn({
   puzzle: () => (photoFaced() ? 'super' : puzzle), // a picture cube and a Sudoku cube are taught as the super cube they are
   cube: () => cube,
+  warning: guessWarning,
   puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
   view,
   show: showOnStage,

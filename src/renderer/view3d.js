@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 import { buildClock, alignClock, animateClock } from './clock3d.js';
+import { markedMaterial } from './guess3d.js';
 import { poseWhole, easeWhole } from './whole3d.js';
 
 export const COLOR_HEX = {
@@ -467,8 +468,8 @@ export class CubeView {
     const dim = (cubie) => !!this.focus && !this.focus(cubie);
     for (const mesh of this.stickerMeshes) {
       const { ci, si } = mesh.userData;
-      const cubie = this.cube.cubies[ci];
-      mesh.material = dim(cubie) ? this.dimmed : mesh.userData.skin || this.material(cubie.stickers[si].color);
+      const cubie = this.cube.cubies[ci], { color, mark } = cubie.stickers[si];
+      mesh.material = dim(cubie) ? this.dimmed : mesh.userData.skin || (mark ? markedMaterial(color, mark) : this.material(color));
     }
     for (const { mesh, cubie, color } of this.shapeStickers) mesh.material = dim(cubie) ? this.dimmed : this.material(color);
     for (const { mesh, cubie, metal } of this.plates) mesh.material = dim(cubie) ? this.dimmed : metal || this.mirror;

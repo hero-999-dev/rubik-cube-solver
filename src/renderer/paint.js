@@ -8,6 +8,7 @@ import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked }
 import { drawNet } from './stage.js';
 import { keepOf, remember, putBack } from './moves.js';
 import { closeSolution } from './solve.js';
+import { offerRest } from './photos-few.js';
 
 const nudgePalette = () => {
   $('palette').classList.remove('nudge');
@@ -54,16 +55,24 @@ const paintSticker = (sticker) => {
     closeSolution();
   }));
 };
+// One square of a plain cube takes the colour chosen. A square marked as a guess or as doubted loses
+// its mark; clicked with the colour it has, that colour is confirmed (and a solution stays right).
+const paintSquare = (sticker) => {
+  const same = sticker.color === paint;
+  if (same && !sticker.mark) return;
+  if (!same) closeSolution();
+  remember();
+  sticker.color = paint;
+  delete sticker.mark;
+  view.sync();
+  offerRest();
+};
 net.onPick = (i) => {
   if (piecePaint()) { paintSticker(net.flat && net.flat.stickers[i]); return; }
   if (cube.kind === 'nxn') {
     if (!paint) { nudgePalette(); return; }
     const at = stickerAt(cube)[i];
-    if (!at || cube.cubies[at.ci].stickers[at.si].color === paint) return;
-    closeSolution();
-    remember();
-    cube.cubies[at.ci].stickers[at.si].color = paint;
-    view.sync();
+    if (at) paintSquare(cube.cubies[at.ci].stickers[at.si]);
     return;
   }
   if (cube.kind !== 'mirror' || i % 9 === 4) return;
@@ -128,9 +137,5 @@ view.onPieceClick = (ci, normal) => {
 };
 view.onStickerClick = (ci, si) => {
   if (!paint || cube.kind !== 'nxn' || view.cube !== cube) return;
-  if (cube.cubies[ci].stickers[si].color === paint) return;
-  closeSolution();
-  remember();
-  cube.cubies[ci].stickers[si].color = paint;
-  view.sync();
+  paintSquare(cube.cubies[ci].stickers[si]);
 };
