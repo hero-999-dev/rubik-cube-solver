@@ -8,7 +8,7 @@ import { rcs, $, PUZZLE_LABEL, view, puzzle, cube, solution, playing, set, queue
 import { setView, freshPuzzle, setPuzzle } from './stage.js';
 import { remember, undo, pace, pressTurn, userTurn, doScramble, doReset } from './moves.js';
 import { solve, closeSolution, renderSolution, stepForward, stepBack, jumpTo, togglePlay, stopPlay } from './solve.js';
-import { busy, send, growInput } from './chat.js';
+import { busy, send, growInput, forgetSent } from './chat.js';
 import { addFiles } from './tray.js';
 import { puzzleMenu } from './picker.js';
 import { welcome } from './settings.js';
@@ -83,6 +83,7 @@ for (const b of $('views').children) b.addEventListener('click', () => setView(b
 $('new-chat').addEventListener('click', async () => {
   if (busy) return;
   await rcs.newChat();
+  forgetSent();
   $('messages').replaceChildren();
   welcome();
 });

@@ -335,12 +335,15 @@ export function colorsOf(cube) {
 // turned, then by turning one more piece where it stands, then by sending the piece that was there
 // on to a third piece's place and that one to the free place. When nothing keeps it in reach the
 // change is not made and 'unsolvable' comes back ('unsure' when find could not tell) — unless the
-// puzzle was out of reach already (read wrong from photos), when the plain change is made. Returns true when something changed, false
-// when the puzzle has no such piece.
+// puzzle was out of reach already (read wrong from photos), when the plain change is made. Returns true
+// when something changed, false when the puzzle has no such piece.
 // pins: the places painted before ({ slot, dir, color }); a change that keeps them all is looked for
-// first, so that a puzzle can be entered colour by colour. find(pins, last), when given, brings the puzzle to
-// a state in reach that shows them (reachWith in core/reach.js), for when none of the changes above does;
-// last: this is the last thing tried. It returns true, false (there is none) or null (not known).
+// first, so that a puzzle can be entered colour by colour; when none is found, few of them give way.
+// find(pins, ms), when given, brings the puzzle to a state in reach that shows them (reachWith in
+// core/reach.js), for when none of the changes above does; ms: the time it may take (none given: its
+// own). It returns true, false (there is none) or null (not known).
+const LAST = 3000; // ms for the search before a colour is refused
+const SPARE = 300; // ms for looking which change loses the fewest places, and as long again for the search
 export function repaint(cube, sticker, color, ok = null, { pins = [], find = null } = {}) {
   const solid = solidOf(cube);
   if (!solid || solid.metal || !sticker || !sticker.slot || sticker.color === color) return false;
@@ -409,15 +412,15 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
     if (hs.length) plans.push({ p, g, moves: [[p, g], [here, hs[0]]], from: to, hs });
   }
   let unsure = false;
-  const search = (last) => {
+  const search = (ms) => {
     if (!find || !wasOk || !options.length) return false;
-    const got = find([...kept.map((k) => k.pin), { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side }], last);
+    const got = find([...kept.map((k) => k.pin), { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side }], ms);
     if (got && shows()) return true;
     unsure = got === null;
     undo();
     return false;
   };
-  const mend = () => {
+  const mend = (attempt) => {
     for (const plan of plans) if (attempt(plan.moves)) return true;
     if (!ok) return false;
     for (const plan of plans.slice(0, 4)) {
@@ -439,13 +442,35 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
     }
     return false;
   };
-  if (mend()) return true;
+  if (mend(attempt)) return true;
   if (kept.length) {
-    if (search(false)) return true;
+    if (search()) return true;
+    // Some place painted before has to give way: of the changes above the one that loses the fewest is
+    // taken, unless all but a single one of those it loses can be kept by the search.
+    const all = kept, began = performance.now();
+    let least = null;
+    mend((moves) => {
+      apply(moves);
+      const lost = all.filter(({ pin, asked }) => !seen(pin.slot, asked));
+      if ((!least || lost.length < least.lost.length) && shows()) {
+        if (!ok || ok(cube)) least = { moves, lost };
+        else fallback = fallback || moves;
+      }
+      undo();
+      return !!least && (least.lost.length < 2 || performance.now() - began > SPARE);
+    });
+    if (least) {
+      for (const one of least.lost.length > 1 ? least.lost : []) {
+        if (performance.now() - began > 2 * SPARE) break;
+        kept = all.filter((k) => k !== one);
+        if (search(SPARE)) return true;
+      }
+      apply(least.moves);
+      return true;
+    }
     kept = [];
-    if (mend()) return true;
   }
-  if (search(true)) return true;
+  if (search(LAST)) return true;
   if (fallback && !wasOk) { apply(fallback); return true; }
   return fallback ? (unsure ? 'unsure' : 'unsolvable') : false;
 }

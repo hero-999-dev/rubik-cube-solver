@@ -119,6 +119,59 @@ test('a wrong colour put on a corner gives way, and a place shown or not is told
   assert.ok(!showing(cube, pin(list[0], 'Y')));
 });
 
+test('when the search finds nothing, the change that loses the fewest painted places is taken', () => {
+  const ok = (c) => reachable(c) !== false;
+  for (const kind of ['skewb', 'pyraminx']) {
+    const start = () => new Twisty(kind).apply(new Twisty(kind).scramble().join(' '));
+    for (let round = 0; round < 5; round++) {
+      const cube = start(), before = cube.state.slice();
+      const list = netOf(cube).stickers.filter((s) => s.slot && s.color !== 'X');
+      const s = list[round], color = colorsOf(cube).find((c) => c !== s.color);
+      const pins = list.filter((x) => x !== s).map((x) => ({ slot: x.slot, dir: x.dir, color: x.color }));
+      const lost = () => pins.filter((p) => !showing(cube, p)).length;
+      // Nothing painted before: the first change that comes is made.
+      const plain = repaint(cube, s, color, ok);
+      const any = lost();
+      cube.setState(before);
+      const done = repaint(cube, s, color, ok, { pins, find: () => null });
+      if (plain !== true) continue;
+      assert.equal(done, true, kind);
+      assert.ok(showing(cube, { slot: s.slot, dir: s.dir, color }), kind);
+      assert.ok(ok(cube), kind);
+      assert.ok(lost() <= any, `${kind}: ${lost()} lost, ${any} by the first change`);
+    }
+  }
+});
+
+test('a puzzle out of reach already still takes the plain change after an earlier paint', () => {
+  const ok = (c) => reachable(c) !== false;
+  let tried = 0;
+  for (const kind of ['pyraminx', 'skewb']) {
+    // One piece turned in place: no turns get there.
+    const solved = new Twisty(kind), broken = solved.cubies.map((_, i) => i).flatMap((i) => solved.built.group.map((_, r) => {
+      const c = new Twisty(kind), s = c.state;
+      s[i] = r;
+      return c.setState(s);
+    })).find((c) => !ok(c));
+    assert.ok(broken, kind);
+    const list = netOf(broken).stickers.filter((s) => s.slot && s.color !== 'X'), state = broken.state.slice();
+    // Every pair of neighbours in the list: enough to meet the changes that lose the one before.
+    for (let k = 1; k < list.length; k++) {
+      const first = list[k - 1], s = list[k];
+      for (const color of colorsOf(broken)) {
+        if (color === s.color) continue;
+        broken.setState(state.slice());
+        if (repaint(broken, s, color, ok) !== true) continue; // no piece shows it there
+        broken.setState(state.slice());
+        const pins = [{ slot: first.slot, dir: first.dir, color: first.color }];
+        assert.equal(repaint(broken, s, color, ok, { pins, find: (l, ms) => reachWith(broken, l, ms) }), true, kind);
+        tried++;
+      }
+    }
+  }
+  assert.ok(tried > 50);
+});
+
 test('a search cut short does not say there is no such state', () => {
   const cube = new Twisty('masterskewb'), s = netOf(cube).stickers[0];
   assert.equal(reachWith(cube, [{ slot: s.slot, dir: s.dir, color: s.color === 'W' ? 'Y' : 'W' }], 0), null);

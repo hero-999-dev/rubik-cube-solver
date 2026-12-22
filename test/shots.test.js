@@ -153,3 +153,13 @@ test('a diamond and an FTO are told apart, and a kind with another count of face
   assert.equal(photoKinds(photosOf('fto', 13).images, ['diamond', 'fto']).kinds[0].kind, 'fto');
   assert.equal(photoKinds(photosOf('fto', 13).images, ['skewb']).kinds[0].fit, -Infinity);
 });
+
+test('too few photos of a Megaminx still look like it, and photos of another puzzle do not', () => {
+  const kinds = ['floppy', 'square1', 'tower', 'dino', 'skewb', '2x2', '3x3', 'megaminx'];
+  const mega = photosOf('megaminx', 5).images;
+  assert.equal(photoKinds(mega.slice(0, 11), kinds, true, 'megaminx').kinds[0].kind, 'megaminx');
+  assert.equal(photoKinds(mega.slice(0, 6), kinds, false, 'megaminx').kinds[0].kind, 'megaminx');
+  assert.equal(photoKinds(photosOf('skewb', 5).images, kinds, false, 'megaminx').kinds[0].kind, 'skewb');
+  // Without part, a puzzle with more faces than there are photos is not weighed.
+  assert.equal(photoKinds(mega.slice(0, 6), ['megaminx']).kinds[0].fit, -Infinity);
+});

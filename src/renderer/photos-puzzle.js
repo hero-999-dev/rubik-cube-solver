@@ -7,11 +7,14 @@ import { readPictureCube, picturesFrom, shotFace, markedFace, findPictureFace, c
 import { slotTurns, sameFace, tilesTurned, samePicture, levelled, groupsOf } from '../core/pick.js';
 import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
 import { t } from './i18n.js';
-import { $, view, puzzle, cube } from './state.js';
+import { $, view, puzzle, cube, photoFaced } from './state.js';
 import { setPictureSet, setSudokuSet, setPuzzle } from './stage.js';
 import { setBusy, busy, addMessage, note } from './chat.js';
 import { setLostFaces, lostFaces } from './mark.js';
 import { pixels, goOn, cap } from './photos-mirror.js';
+import { otherCube } from './photos-cube.js';
+import { findFace } from '../core/stickers.js';
+import { sideOf } from '../core/colors.js';
 
 // ---------- other puzzles from photos ----------
 
@@ -21,22 +24,26 @@ export function readsOwn() {
   return canRead(puzzle) ? photoModel(puzzle).planes.length : 0;
 }
 
-// The puzzle photos sent show, when it is clearly not the one on screen, or null. The puzzles weighed
-// are those the app reads with as many faces as there are photos (and the plain cubes, for six);
-// stickers of one colour or two all over are a mirror cube's. A plain cube's photos fit a Super 3x3
-// and a Void cube much as well: among cubes the reading itself tells them apart, so a cube on screen
-// is kept when the photos show a cube.
+// The puzzle photos look like that could not be read as the one chosen, or null: only offered, the
+// user picks it or not. Weighed are the puzzles the app reads with as many faces as there are photos
+// (and the plain cubes, for six); stickers of one colour or two all over are a mirror cube's.
 // More photos than six may be several photos of the faces of a puzzle with fewer faces than there
 // are photos: those puzzles are weighed too (loosely, see photoKinds), the Square-1 left out, whose
 // faces are read together.
-export async function guessPuzzle(photos) {
-  const n = photos.length;
-  const cubes = n >= 6 ? ['2x2', '3x3', '4x4', '5x5', 'void', 'super'] : [];
-  if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(cube.n + 'x' + cube.n);
+export async function suggestPuzzle(photos) {
+  const n = photos.length, chosen = puzzle, isCube = (k) => !TWISTY[k];
+  const plain = cube.kind === 'nxn' ? otherCube(photos, cube.n) : null;
+  if (plain === 'mirror') return plain;
+  const faced = photoFaced(); // six flat faces of three by three are a picture cube's own: no reason to offer a 3x3
+  const cubes = n >= 6 ? ['2x2', '3x3', '4x4', '5x5'] : [];
+  if (n >= 6 && isCube(chosen) && canRead(chosen)) cubes.push(chosen); // void and super
+  if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(chosen);
   const faces = (k) => photoModel(k).planes.length;
   const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (faces(k) === n || (n > 6 && k !== 'square1' && faces(k) < n))), ...cubes];
-  const isCube = (k) => !TWISTY[k];
-  if (!kinds.length || (kinds.length === 1 && kinds[0] === puzzle)) return null;
+  if (!kinds.some((k) => k !== chosen)) return plain;
+  // Too few photos of the puzzle chosen are still photos of it: it is weighed by those there are.
+  const part = readsOwn() > n ? chosen : '';
+  if (part) kinds.push(part);
   setBusy(true);
   $('send').disabled = true;
   const wait = addMessage('ai wait', '');
@@ -50,24 +57,25 @@ export async function guessPuzzle(photos) {
       await new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
       images.push(await pixels(p.blob));
     }
-    // A big cube on screen that the photos fit well stays: weighing every other puzzle against the
-    // hundreds of stickers such photos show would take long, and a cube found among them would be kept anyway.
-    if (n === 6 && cube.kind === 'nxn' && cube.n > 5 && photoKinds(images, [puzzle]).kinds[0].fit >= 0.6) return null;
-    const r = photoKinds(images, kinds, n > 6);
-    if (r.mirror) return isCube(puzzle) || n > 6 ? null : 'mirror';
+    // A big cube chosen that the photos fit well: weighing every puzzle against the hundreds of
+    // stickers such photos show would take long, and find nothing better.
+    if (n === 6 && cube.kind === 'nxn' && cube.n > 5 && photoKinds(images, [chosen]).kinds[0].fit >= 0.6) return plain;
+    const r = photoKinds(images, kinds, n > 6, part);
+    if (r.mirror) return plain || (n === 6 && chosen !== 'mirror' && !faced ? 'mirror' : null);
     const best = r.kinds[0];
-    if (best.fit < 0.45) return null; // nothing fits well enough to go by
-    const fitOf = (k) => (r.kinds.find((x) => x.kind === k) || { fit: -Infinity }).fit;
+    if (best.fit < 0.45) return plain; // nothing fits well enough to go by
     if (isCube(best.kind)) {
-      if (isCube(puzzle)) return null;
-      // A plain cube first among cubes that fit about as well.
-      const plain = r.kinds.find((x) => isCube(x.kind) && /x/.test(x.kind) && x.fit >= best.fit - 0.06);
-      return (plain || best).kind;
+      // A cube: its size is counted, else the size that fits best. The cube chosen was read already.
+      if (cube.kind === 'nxn' || faced) return plain;
+      const side = sideOf(images.map((image) => findFace(image)));
+      // A void or a super cube looks like a plain cube of its own size: only another size is offered.
+      if (isCube(chosen) && canRead(chosen) && (!side || side === cube.n)) return null;
+      return side ? side + 'x' + side : (r.kinds.find((x) => /x/.test(x.kind) && isCube(x.kind)) || {}).kind || null;
     }
-    const here = isCube(puzzle) ? Math.max(...cubes.map(fitOf)) : fitOf(puzzle);
-    return best.kind !== puzzle && best.fit > here + 0.05 ? best.kind : null;
+    const here = Math.max(-Infinity, ...r.kinds.filter((x) => (isCube(chosen) ? isCube(x.kind) : x.kind === chosen)).map((x) => x.fit));
+    return best.kind !== chosen && best.fit > here + 0.05 ? best.kind : plain;
   } catch {
-    return null;
+    return plain;
   } finally {
     wait.remove();
     setBusy(false);
@@ -356,7 +364,7 @@ export async function puzzleFromPhotos(photos, quiet) {
   label.className = 'dots';
   wait.append(label);
   const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
-  const fail = (text) => { note(quiet ? t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.') : text); return false; };
+  const fail = (text) => { if (!quiet) note(text); return false; }; // the AI is asked next: chat.js says so
   const name = (i) => t('{n}. fotoğraf', { n: i + 1 });
   const how = ' ' + t('Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.');
   try {

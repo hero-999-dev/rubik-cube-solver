@@ -15,7 +15,8 @@ const nudgePalette = () => {
 };
 let noteBack = null;
 // The places painted one after another on the puzzle as it stands (or clicked with the colour they
-// have): the next colour keeps them if a way to is found in time; one that had to give way is let go. Any other change (a turn, undo, another puzzle) begins the list anew.
+// have): the next colour keeps them if a way to is found in time; one that had to give way is let go.
+// Any other change (a turn, undo, another puzzle) begins the list anew.
 let pinned = { cube: null, at: '', list: [] };
 const standing = (c) => JSON.stringify(c.cubies.map((q) => (c.twisty ? q.r : q.m)));
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
@@ -33,8 +34,7 @@ const paintSticker = (sticker) => {
     const keep = () => { pinned = { cube, at: standing(cube), list: [...pins.filter((p) => apart(p) && showing(cube, p)), one] }; };
     if (showing(cube, one)) { keep(); return; }
     const before = keepOf(cube);
-    // The last search decides whether the colour is refused, so it may take longer.
-    const find = (list, last) => reachWith(cube, list, last ? 3000 : undefined);
+    const find = (list, ms) => reachWith(cube, list, ms);
     const done = repaint(cube, { ...sticker, color: '' }, color, (c) => reachable(c) !== false, { pins, find });
     if (done !== true) {
       $('net-note').textContent = done === 'unsolvable'
@@ -59,9 +59,9 @@ net.onPick = (i) => {
   if (cube.kind === 'nxn') {
     if (!paint) { nudgePalette(); return; }
     const at = stickerAt(cube)[i];
-    if (!at) return;
+    if (!at || cube.cubies[at.ci].stickers[at.si].color === paint) return;
     closeSolution();
-    if (cube.cubies[at.ci].stickers[at.si].color !== paint) remember();
+    remember();
     cube.cubies[at.ci].stickers[at.si].color = paint;
     view.sync();
     return;
@@ -128,8 +128,9 @@ view.onPieceClick = (ci, normal) => {
 };
 view.onStickerClick = (ci, si) => {
   if (!paint || cube.kind !== 'nxn' || view.cube !== cube) return;
+  if (cube.cubies[ci].stickers[si].color === paint) return;
   closeSolution();
-  if (cube.cubies[ci].stickers[si].color !== paint) remember();
+  remember();
   cube.cubies[ci].stickers[si].color = paint;
   view.sync();
 };

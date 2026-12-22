@@ -2,7 +2,7 @@
 import { FACES } from '../core/cube.js';
 import { readMirror, withMiddles } from '../core/mirror.js';
 import { findFace, findStickers } from '../core/stickers.js';
-import { faceColors, colourKinds, greyish } from '../core/colors.js';
+import { faceColors, colourKinds, greyish, sideOf } from '../core/colors.js';
 import { t } from './i18n.js';
 import { $, view, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
@@ -13,6 +13,7 @@ import { FACE_TR, setBusy, addMessage, note } from './chat.js';
 // ---------- mirror cube from photos ----------
 
 export let mirrorSet = null; // the six photos last measured, when each has its face: one taken again can take its place
+export const forgetMirror = () => { mirrorSet = null; };
 export const SPOT = [['sol üst', 'üst orta', 'sağ üst'], ['sol orta', 'orta', 'sağ orta'], ['sol alt', 'alt orta', 'sağ alt']];
 
 export async function pixels(blob) {
@@ -76,11 +77,12 @@ export async function mirrorFromPhotos(photos) {
   }
 }
 
-// Whether six photos sent while the mirror cube is chosen show a plain cube instead: five or more
-// read as a plain cube's faces, in four kinds of colour or more. What was read is kept on the photos
-// only when they are, for cubeFromPhotos to go on with.
-export async function plainPhotos(photos) {
-  if (photos.some((p) => p.found)) return false; // measured as a mirror cube's before
+// The plain cube six photos show that were sent while the mirror cube is chosen ('3x3'), or null:
+// five or more read as a plain cube's faces, in four kinds of colour or more. It is asked before
+// they are measured: a plain cube measures as a mirror cube whose pieces are all of one size.
+// greys: a cube in greys counts too.
+export async function plainPhotos(photos, greys = true) {
+  if (photos.some((p) => p.found || p.sure)) return null; // measured as a mirror cube's before
   setBusy(true);
   const wait = addMessage('ai wait', '');
   const label = document.createElement('span');
@@ -97,11 +99,11 @@ export async function plainPhotos(photos) {
     }
     // a plain cube: five faces read at least, in four colours or more, or in greys from black to white
     const colors = read.map((r) => r.colors);
-    if (read.filter((r) => r.colors.ok).length < 5 || (colourKinds(colors) < 4 && !greyish(colors))) return false;
-    read.forEach((r, i) => { photos[i].grid = r.grid; photos[i].colors = r.colors; });
-    return true;
+    if (read.filter((r) => r.colors.ok).length < 5 || (colourKinds(colors) < 4 && !(greys && greyish(colors)))) return null;
+    const side = sideOf(read.map((r) => r.grid), 3) || 3;
+    return side + 'x' + side;
   } catch {
-    return false;
+    return null;
   } finally {
     wait.remove();
     setBusy(false);

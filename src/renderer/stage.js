@@ -11,12 +11,12 @@ import { hasNet, slotOf, slotFacelets } from './net.js';
 import { paintable } from '../core/unfold.js';
 import { reachable } from '../core/reach.js';
 import { t } from './i18n.js';
-import { rcs, $, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, learn } from './state.js';
+import { rcs, $, puzzle, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, learn } from './state.js';
 import { showPalette } from './paint.js';
 import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
 import { buildMethods, closeSolution, cameByTurns } from './solve.js';
-import { pending } from './chat.js';
+import { pending, unread } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
 
@@ -105,6 +105,7 @@ export const freshPuzzle = (name) => {
 // made: a cube kept by undo, put back as it is (and not kept again).
 export function setPuzzle(name, made) {
   if (cube && !made) remember();
+  if (name !== puzzle) pending.forEach(unread);
   set.puzzle(name);
   set.cube(made || freshPuzzle(name));
   set.queue(Promise.resolve());

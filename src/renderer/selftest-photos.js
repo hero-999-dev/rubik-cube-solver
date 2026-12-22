@@ -12,7 +12,7 @@ import { rcs, $, COLOR_NAME, view, net, puzzle, cube, solution, paint, set, queu
 import { setView, setPuzzle } from './stage.js';
 import { undo, turn } from './moves.js';
 import { stateKey, solve, stepForward } from './solve.js';
-import { pending, lastPhotos, send } from './chat.js';
+import { pending, lastPhotos, busy, send } from './chat.js';
 import { addFiles, renderTray } from './tray.js';
 import { mirrorSet, mirrorFromPhotos } from './photos-mirror.js';
 import { colorSet, cubeFromColors } from './photos-cube.js';
@@ -173,6 +173,21 @@ export async function mirrorSelfTest() {
 // clicking them. Then a 4x4 and a 2x2 the same way: the size is seen in the pictures, and the 4x4,
 // known by its colours alone, is solved.
 export let shotPhotos = [];
+const pickKind = (name) => {
+  $('photo-kind').value = name;
+  $('photo-kind').dispatchEvent(new Event('change'));
+};
+// Presses the button under the last message that reads the photos as the puzzle name; true when it was there.
+async function readAs(name) {
+  const last = $('messages').lastElementChild;
+  const button = [...last.querySelectorAll(':scope > button')].find((b) => b.textContent === t('{name} olarak oku', { name }));
+  if (!button) return false;
+  const said = $('messages').children.length;
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  for (let k = 0; k < 1200 && (busy || $('messages').children.length < said + 2); k++) await new Promise((resolve) => setTimeout(resolve, 50));
+  return true;
+}
 export async function colorSelfTest() {
   const truth = new Cube(3).apply(scramble(3, 25).join(' ')).facelets();
   const shown = (f, turns, colors = truth) => rotateFace(colors.slice(f * colors.length / 6, (f + 1) * colors.length / 6), Math.sqrt(colors.length / 6), turns);
@@ -215,7 +230,33 @@ export async function colorSelfTest() {
   renderTray();
   out.counted = !$('off-build').disabled && $('off-note').textContent.includes('6/6');
   shotPhotos = pending.map((p) => p.blob);
+  // The box names the puzzle on screen. The photos of a 3x3 are read as the 2x2 chosen and the 3x3
+  // is only offered; picked in the box afterwards, it is read from the same photos.
+  out.box = !$('photo-kind-row').hidden && $('photo-kind').value === '2x2';
   await send();
+  out.strict = puzzle === '2x2';
+  out.offered = await readAs('3x3');
+  out.offeredBuilt = puzzle === '3x3' && $('photo-kind').value === '3x3' && cube.facelets().join('') === truth.join('');
+  // Four faces are wanted and six photos wait: pressed twice, the button does not double them.
+  pickKind('pyraminx');
+  const again = $('messages').lastElementChild.querySelector(':scope > button');
+  for (let k = 0; k < 2 && again; k++) {
+    const said = $('messages').children.length;
+    again.click();
+    for (let i = 0; i < 1200 && (busy || $('messages').children.length === said); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  out.once = !!again && puzzle === 'pyraminx' && pending.length === 6;
+  // Photos waiting are read afresh as the next puzzle.
+  pending.forEach((p) => { p.grid = { ok: false }; });
+  pickKind('picture');
+  out.afresh = pending.length === 6 && pending.every((p) => !p.grid);
+  pending.splice(0, pending.length);
+  renderTray();
+  pickKind('4x4');
+  const picked = puzzle === '4x4';
+  pickKind('3x3');
+  out.again = picked && puzzle === '3x3' && cube.isSolved() && await readAs('3x3');
   out.marked = puzzle === '3x3' && cube.facelets().join('') === truth.join('');
   const photos = colorSet;
 
@@ -268,6 +309,7 @@ export async function colorSelfTest() {
 
   const big = new Cube(4).apply(scramble(4).join(' ')).facelets();
   for (let f = 0; f < 6; f++) await add(f, (f * 3 + 1) % 4, 0.78 + 0.04 * f, FACES[f], big);
+  pickKind('4x4');
   await send();
   out.four = puzzle === '4x4' && cube.facelets().join('') === big.join('');
   const way = out.four && await solve();
@@ -281,6 +323,7 @@ export async function colorSelfTest() {
   out.fifteen = puzzle === '15x15' && cube.facelets().join('') === huge.join('');
   const small = new Cube(2).apply(scramble(2).join(' ')).facelets();
   for (const f of [0, 4, 2, 5, 1, 3]) await add(f, (f + 1) % 4, 0.98 - 0.03 * f, '', small);
+  pickKind('2x2');
   await send();
   out.two = puzzle === '2x2' && !cube.isSolved() && isValid(cube.facelets(), 2);
   // A 2x2 whose six faces fit two cubes: the one that was not built first is a press away.
@@ -314,6 +357,7 @@ export async function droppedTest(list) {
   await addFiles(files);
   const waiting = pending.length;
   await send();
+  await readAs('3x3'); // a plain cube's photos: offered, as the mirror cube was chosen
   const out = { waiting, said: $('messages').lastElementChild.textContent, kind: cube.kind, layers: cube.layers, letters: cube.facelets('face').join('') };
   out.built = !cube.isSolved();
   // A cube read from photos is drawn in the colours they show: the swatches carry them too.

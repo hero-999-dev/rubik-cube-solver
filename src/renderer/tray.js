@@ -2,6 +2,7 @@
 import { t } from './i18n.js';
 import { $, puzzle } from './state.js';
 import { pending, FACE_TR, note } from './chat.js';
+import { showPhotoKind } from './picker.js';
 import { openMark, pasteFaces, readWhenAll } from './mark.js';
 import { readsOwn } from './photos-puzzle.js';
 
@@ -103,6 +104,7 @@ export async function addFiles(files) {
 export function renderTray() {
   const tray = $('tray');
   tray.hidden = pending.length === 0;
+  showPhotoKind();
   $('off-build').disabled = pending.length === 0;
   const other = readsOwn(), pictured = puzzle === 'picture', digits = puzzle === 'sudoku';
   const mixedCount = pictured ? pending.filter((p) => !p.solved).length : pending.length;

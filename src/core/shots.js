@@ -934,8 +934,9 @@ function readSquare1(images, { upright = false } = {}) {
 // colour or two all over, as a mirror cube's are.
 // A kind with another number of faces than there are photos does not fit (-Infinity), unless
 // loose: a kind with fewer faces is then weighed too, several photos showing a face of it, each
-// photo lying over the kind of face it fits best.
-export function photoKinds(images, kinds, loose = false) {
+// photo lying over the kind of face it fits best. part: one kind weighed in that way though it has
+// more faces than there are photos (some of its faces are still to be photographed).
+export function photoKinds(images, kinds, loose = false, part = '') {
   const seen = images.map((img) => findBlobs(img));
   // one colour or two: a mirror cube, unless the greys run from black to white (a cube in greys)
   const faces = seen.map((sn) => ({ ok: true, cells: sn.blobs.map((b) => b.rgb) }));
@@ -953,9 +954,9 @@ export function photoKinds(images, kinds, loose = false) {
       if (kind === 'square1') classes.splice(0, classes.length, ...square1Faces());
     }
     const faces = classes.reduce((n, c) => n + c.count, 0);
-    if (faces !== images.length && !(loose && faces < images.length)) return { kind, fit: -Infinity };
+    if (faces !== images.length && !(loose && faces < images.length) && !(kind === part && faces > images.length)) return { kind, fit: -Infinity };
     const table = seen.map((sn) => classes.map((c) => Math.max(...c.faces.map((f) => faceFit(sn, f)))));
-    if (faces < images.length) return { kind, fit: table.reduce((sum, row) => sum + Math.max(...row), 0) / images.length };
+    if (faces !== images.length) return { kind, fit: table.reduce((sum, row) => sum + Math.max(...row), 0) / images.length };
     return { kind, fit: bestShare(table, classes.map((c) => c.count)) / images.length };
   });
   return { mirror, kinds: out.sort((a, b) => b.fit - a.fit) };

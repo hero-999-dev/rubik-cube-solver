@@ -14,11 +14,13 @@ import { SPOT, pixels, goOn, photoWords, cap } from './photos-mirror.js';
 
 // ---------- a plain cube from photos ----------
 
+export let colorSide = 0; // the size of the cube those photos were read as
 export let colorSet = null; // the six photos last read, when each has its face: one taken again can take its place
+export const forgetColors = () => { colorSet = null; };
 const PAINT = Object.keys(COLOR_NAME);
 
 // A plain cube of any size is read by the app itself as well, with no AI: the stickers of each
-// face are found, how many stand along a side says the size, their colours are sorted into six
+// face are found, as many along a side as the cube chosen has, their colours are sorted into six
 // kinds of equally many, and the faces turned until the pieces are those of a real cube.
 // photos: six { blob, face }. quiet: there is an AI to pass the photos on to, so a reading that
 // failed is not gone into. True when the cube was built.
@@ -31,7 +33,7 @@ export async function cubeFromPhotos(photos, quiet) {
   wait.append(label);
   const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
   try {
-    if (cube.kind !== 'nxn') setPuzzle('3x3');
+    const n = cube.n; // the cube chosen, whatever is chosen while the photos are read
     for (let i = 0; i < photos.length; i++) {
       // A photo read before (the others of a set, when one was taken again) keeps its colours.
       if (photos[i].colors) continue;
@@ -41,10 +43,10 @@ export async function cubeFromPhotos(photos, quiet) {
       const grid = findFace(image);
       photos[i].grid = grid;
       photos[i].colors = faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0);
+      photos[i].side = photos[i].colors.ok ? photos[i].colors.n : grid.ok ? Math.max(grid.rows, grid.cols) : 0;
     }
-    // The cube has the size most photos show. A photo that showed another (a row lost, something
-    // beside the cube taken for one) is read once more as a face of that size.
-    const n = sideOf(photos.map((p) => (p.colors.ok ? { ok: true, rows: p.colors.n, cols: p.colors.n } : p.grid)), cube.n) || cube.n;
+    // The photos are read as the cube chosen. One that showed another size (a row lost, something
+    // beside the cube taken for one) is read once more as a face of the size chosen.
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
       if ((p.colors.ok && p.colors.n === n) || !p.grid || !p.grid.ok) continue;
@@ -52,11 +54,6 @@ export async function cubeFromPhotos(photos, quiet) {
       await drawn();
       p.colors = faceColors(await pixels(p.blob), p.grid, n);
     }
-    // Three faces read or more, all in one colour or two: a mirror cube, taken while a plain cube
-    // was chosen (three faces of a plain cube show three colours even when it is solved). Not when
-    // all six faces were read and their greys run from black to white: a cube in greys.
-    const read = photos.filter((p) => p.colors.ok).length, colors = photos.map((p) => p.colors);
-    if (read >= 3 && colourKinds(colors) <= 2 && !(read === 6 && greyish(colors))) return 'mirror';
     label.textContent = t('Parçalar yerleştiriliyor');
     await drawn();
     return await cubeFromColors(photos, null, quiet, n);
@@ -68,6 +65,17 @@ export async function cubeFromPhotos(photos, quiet) {
     setBusy(false);
     $('send').disabled = false;
   }
+}
+
+// The puzzle these photos, read as a plain cube, look like when it is not the cube of side n: a cube
+// of the size more than half of them showed at first, a mirror cube when three faces or more were read, all in
+// one colour or two (three faces of a plain cube show three colours even when it is solved; not when
+// six faces' greys run from black to white: a cube in greys). Else null.
+export function otherCube(photos, n) {
+  const ok = photos.filter((p) => p.colors && p.colors.ok).length, colors = photos.map((p) => p.colors).filter(Boolean);
+  if (ok >= 3 && photos.length === 6 && colourKinds(colors) <= 2 && !(ok === 6 && greyish(colors))) return 'mirror';
+  const side = sideOf(photos.map((p) => ({ ok: p.side > 0, rows: p.side, cols: p.side })), n);
+  return side && side !== n && photos.filter((p) => p.side === side).length * 2 > photos.length ? side + 'x' + side : null;
 }
 
 // More than six photos of a plain cube: every photo is read, photos of the same face are told by
@@ -83,6 +91,7 @@ export async function sixOfMany(photos, quiet) {
   wait.append(label);
   const drawn = () => new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
   try {
+    const n = cube.n; // the cube chosen
     for (let i = 0; i < photos.length; i++) {
       if (photos[i].colors) continue;
       label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
@@ -91,9 +100,8 @@ export async function sixOfMany(photos, quiet) {
       const grid = findFace(image);
       photos[i].grid = grid;
       photos[i].colors = faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0);
+      photos[i].side = photos[i].colors.ok ? photos[i].colors.n : grid.ok ? Math.max(grid.rows, grid.cols) : 0;
     }
-    const likely = cube.kind === 'nxn' ? cube.n : 3;
-    const n = sideOf(photos.map((p) => (p.colors.ok ? { ok: true, rows: p.colors.n, cols: p.colors.n } : p.grid)), likely) || likely;
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
       if ((p.colors.ok && p.colors.n === n) || !p.grid || !p.grid.ok) continue;
@@ -152,8 +160,10 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
   const marked = marks.every(Boolean) && new Set(marks).size === 6;
   const { how, again, name } = photoWords(photos, marked);
   colorSet = marked && !quiet ? photos : null;
-  const fail = (text) => note(quiet ? t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.') : text);
-  const lost = photos.map((p, i) => (p.colors.ok && p.colors.n === n ? -1 : i)).filter((i) => i >= 0);
+  colorSide = n;
+  const fail = (text) => (quiet ? null : note(text)); // the AI is asked next: chat.js says so
+  // Colours set right by hand need no reading (the photos may have been read as another puzzle since).
+  const lost = given ? [] : photos.map((p, i) => (p.colors.ok && p.colors.n === n ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) {
     fail(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
     return false;
@@ -179,13 +189,14 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
     return false;
   }
   const shown = puzzle;
+  // The cube is drawn in the colours its photos show (colours given by hand keep the usual ones).
+  const look = given ? null : seenColors(photos.map((p) => p.colors.shown || p.colors.cells), read.faces);
   // The cubes the photos fit, the one built first. way: one of them, put on screen.
   const fitting = [r, ...(r.others || [])];
   const put = (way) => {
     setPuzzle(n + 'x' + n);
     cube.setFacelets(way.colors);
-    // The cube is drawn in the colours its photos show (colours given by hand keep the usual ones).
-    showColors(given ? null : seenColors(photos.map((p) => p.colors.shown || p.colors.cells), read.faces));
+    showColors(look);
     view.recolor();
     showPalette();
     drawNet();
@@ -193,6 +204,7 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
     // From here on every photo has a face, the one it has on the cube built.
     way.order.forEach((k, f) => { photos[at[k]].face = FACES[f]; });
     colorSet = photos;
+    colorSide = n;
   };
   put(r);
   const nth = (f) => t('{n}. fotoğraf', { n: photos.findIndex((p) => p.face === f) + 1 });

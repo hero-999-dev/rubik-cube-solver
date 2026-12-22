@@ -3,32 +3,17 @@
 // the solver runs in a module worker the way src/solver/worker.cjs runs in the desktop app.
 (() => {
   // Two workers of the same file: one for the solvers, one for the short search, so neither waits.
-  const lane = () => {
+  const maker = import(new URL('../solver/lane.js', document.baseURI));
+  const lane = async () => (await maker).makeLane((answer, gone) => {
     const worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' });
-    const waiting = new Map();
-    let next = 1;
-    let broken = '';
-    const stop = (error) => {
-      broken = error;
-      for (const done of waiting.values()) done({ ok: false, error });
-      waiting.clear();
-    };
-    worker.addEventListener('message', ({ data }) => {
-      const done = waiting.get(data.id);
-      waiting.delete(data.id);
-      if (done) done(data.result);
-    });
-    worker.addEventListener('error', (e) => stop(e.message || 'solver stopped'));
-    return (cmd, payload) => new Promise((resolve) => {
-      if (broken) return resolve({ ok: false, error: broken });
-      const id = next++;
-      waiting.set(id, resolve);
-      worker.postMessage({ id, cmd, payload });
-    });
-  };
-  const call = lane();
+    worker.addEventListener('message', ({ data }) => answer(data.id, data.result));
+    worker.addEventListener('error', (e) => { worker.terminate(); gone(e.message || 'solver stopped'); });
+    return { post: (message) => worker.postMessage(message), close: () => worker.terminate() };
+  });
+  const main = lane();
+  const call = async (cmd, payload) => (await main).call(cmd, payload);
   let shortLane = null;
-  const short = (payload) => (shortLane || (shortLane = lane()))('short', payload);
+  const short = async (payload) => (await (shortLane || (shortLane = lane()))).call('short', payload);
   const settings = async () => ({ cli: '', model: '', effort: '', choices: {}, clis: [], web: true });
 
   document.documentElement.classList.add('web');
@@ -52,6 +37,7 @@
     cancelChat: async () => {},
     newChat: async () => {},
     solve: (payload) => call('solve', payload),
+    stopSolve: async () => (await main).abandon(),
     repair: (payload) => call('repair', payload),
     fit: (payload) => call('fit', payload),
     short,

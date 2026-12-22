@@ -16,7 +16,8 @@ or the copy on GitHub Pages, built from this repository:
   Crystal, Gigaminx, Teraminx, Kilominx, Square-0, Square-1, Square-2 and Rubik's Clock (both
   sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
-  itself. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
+  itself, as the puzzle named in the box in the chat (the one on screen until you pick another);
+  if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
   than the puzzle has faces are fine: photos of the same face are found and one is kept for each
   face (not for the mirror cube and the Square-1, which need the exact number).
 - **Picture cube (new, still rough):** a 3x3 with a picture on each face, read from six photos of

@@ -9,10 +9,11 @@ import { firstBlocked } from '../core/twisty.js';
 import { solve, closeSolution } from './solve.js';
 import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
-import { mirrorSet, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
-import { colorSet, cubeFromPhotos, sixOfMany } from './photos-cube.js';
-import { readsOwn, guessPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
+import { mirrorSet, forgetMirror, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
+import { colorSet, colorSide, forgetColors, cubeFromPhotos, sixOfMany, otherCube } from './photos-cube.js';
+import { readsOwn, suggestPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
 import { hasAi, showChoice } from './settings.js';
+import { fromPhotos } from './picker.js';
 
 // ---------- chat ----------
 
@@ -20,7 +21,7 @@ export const pending = []; // photos waiting to be sent: { blob, url, face: the 
 export const FACE_TR = { U: 'Üst', F: 'Ön', R: 'Sağ', B: 'Arka', L: 'Sol', D: 'Alt' };
 export let lastPhotos = []; // the photos of the last message that had any
 export let busy = false;
-export const setBusy = (v) => { busy = v; };
+export const setBusy = (v) => { busy = v; $('photo-kind').disabled = v; };
 
 export function addMessage(kind, text, urls) {
   const el = document.createElement('div');
@@ -101,14 +102,86 @@ function localCommand(text) {
   return commandOf(bare.toLocaleLowerCase('tr')) || commandOf(bare.toLowerCase());
 }
 
+// ---------- photos read as another puzzle ----------
+
+const nameOf = (kind) => maybe(PUZZLE_LABEL[kind] || kind);
+let lastSent = null; // the photos last read, the faces they were marked as and whether as solved: { photos, faces, solved }
+let offered = null; // the message that offers to read them again
+
+// A new chat: nothing of the photos of the one before is kept.
+export function forgetSent() {
+  lastSent = null;
+  offered = null;
+  lastPhotos = [];
+  forgetColors();
+  forgetMirror();
+}
+
+// What was read of a photo as one puzzle's face is of no use to another. Corners set by hand and
+// the marks stay.
+export const unread = (p) => Object.assign(p, { grid: null, colors: null, side: 0, found: null, shot: null, sought: false, none: null, sure: false });
+
+// A button under a message that reads photos as the puzzle kind. waiting: they are still in the
+// tray, and what the tray holds when the button is pressed is read. sure: they are
+// read as that puzzle though they look like another, which is not offered again.
+function readAsButton(el, label, kind, { given = null, text = '', waiting = false, sure = false }) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', async () => {
+    if (busy || (waiting && !pending.length)) return;
+    // Photos added since then wait until these are read.
+    const later = waiting ? [] : pending.splice(0, pending.length).filter((p) => !given.photos.includes(p));
+    if (!waiting) {
+      pending.push(...given.photos);
+      given.photos.forEach((p, i) => { p.face = given.faces[i]; p.shown = true; }); // its picture stands in a message
+    }
+    if (puzzle !== kind) setPuzzle(kind); // first: it takes the marks below off again
+    for (const p of pending) Object.assign(unread(p), { solved: false, auto: false, sure });
+    if (kind === 'picture' && given && given.solved) given.photos.forEach((p, i) => { p.solved = given.solved[i]; });
+    renderTray();
+    if (text && !$('input').value) $('input').value = text;
+    await send();
+    if (later.length) {
+      pending.push(...later);
+      renderTray();
+    }
+  });
+  el.append(button);
+}
+
+// Another puzzle picked in the chat's box after photos were read: they need not be sent again.
+export function offerLast() {
+  if (offered) offered.remove();
+  offered = null;
+  if (busy || pending.length || !lastSent || !fromPhotos(puzzle)) return;
+  offered = addMessage('app', t('Son gönderilen {n} fotoğraf bu bulmaca olarak yeniden okunabilir.', { n: lastSent.photos.length }));
+  readAsButton(offered, t('{name} olarak oku', { name: nameOf(puzzle) }), puzzle, { given: lastSent });
+}
+
 export async function send() {
   if (busy) return;
+  const ai = await hasAi();
   await Promise.all(pending.map((p) => p.ready)); // a photo being turned is sent as it ends up
   if (busy) return;
   const text = $('composer').hidden ? '' : $('input').value.trim(); // no AI, no text box: photos alone are sent
   if (!text && !pending.length) return;
   const sent = pending.slice();
   let photos = sent;
+  // The photos are read as the puzzle chosen, at the left or in the box above the buttons, and as no
+  // other. Another puzzle they look like is offered with a button, never taken by itself.
+  const was = puzzle;
+  const offer = (like, options) => {
+    const el = note(t('Seçili bulmaca {was}, ama fotoğraflar {now} gibi görünüyor.', { was: nameOf(was), now: nameOf(like) }));
+    readAsButton(el, t('{name} olarak oku', { name: nameOf(like) }), like, options);
+    if (!options.built && (ai || like === 'mirror' || was === 'mirror')) readAsButton(el, t('Yine de {name} olarak oku', { name: nameOf(was) }), was, { ...options, sure: true });
+  };
+  // Looks for another puzzle the photos sent may show, and offers it. True when there is one.
+  const others = async (options) => {
+    const like = sent.some((p) => p.sure) ? null : await suggestPuzzle(sent);
+    if (like) offer(like, options);
+    return like;
+  };
   // A picture cube is read from photos of the six faces of the mixed cube, with or without its solved
   // pictures; a Sudoku cube from photos of its six faces mixed, and nothing else. More photos than six
   // may come: the six faces are picked among them when they are read.
@@ -120,6 +193,7 @@ export async function send() {
         ? digits ? t('Sudoku küpünü kurmak için altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: mixedOnes }) : t('Resimli küpü kurmak için karışık küpün altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf «Karışık küp» olarak işaretli.', { n: mixedOnes })
         : t('En çok altı çözülmüş resim eklenebilir. Şu an {n} tane var.', { n: shown }))
         + '\n' + t(shown > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+      if (!shown) await others({ waiting: true });
       return;
     }
     pending.splice(0, sent.length);
@@ -127,47 +201,54 @@ export async function send() {
     $('input').value = '';
     growInput();
     addMessage('user', text, sent.map((p) => p.url));
-    await readPictures(sent);
+    lastSent = { photos: sent, faces: sent.map((p) => p.face), solved: sent.map((p) => !!p.solved) };
+    if (await readPictures(sent) !== false || shown) return; // built, or corners are being set by hand
+    // Six flat faces in the colours of a plain cube, or another puzzle's stickers.
+    const like = puzzle === was && sent.length === 6 && !sent[0].sure ? await plainPhotos(sent, !digits) : null;
+    if (like) offer(like, { waiting: true });
+    else await others({ waiting: true });
     return;
   }
   // Photos taken again take the place of the ones marked as the same faces: the mirror cube's
   // among the six last measured, a plain cube's among the six last read.
-  const kept = cube.kind === 'mirror' ? mirrorSet : cube.kind === 'nxn' ? colorSet : null;
+  const kept = cube.kind === 'mirror' ? mirrorSet : cube.kind === 'nxn' && colorSide === cube.n ? colorSet : null;
   if (kept && photos.length > 0 && photos.length < 6
-    && photos.every((p) => p.face) && new Set(photos.map((p) => p.face)).size === photos.length) {
+    && photos.every((p) => p.face && kept.some((old) => old.face === p.face)) && new Set(photos.map((p) => p.face)).size === photos.length) {
     const fresh = photos;
     photos = kept.map((old) => fresh.find((p) => p.face === old.face) || old);
   }
-  // More photos than the puzzle has faces: every photo is read, and one photo is kept for each face.
-  // A mirror cube's faces are all of one colour and a Square-1's are read together: not those.
-  const fresh = photos === sent && photos.length > 1 && !photos.some((p) => p.found || p.colors);
-  const many = () => photos === sent && photos.length > (readsOwn() || 6) && cube.kind !== 'mirror' && puzzle !== 'square1';
-  const pick = (quiet) => (readsOwn() ? facesOfMany(photos, quiet) : sixOfMany(photos, quiet));
-  // The puzzle on screen comes first: when a photo of each of its faces is among them, the photos
-  // show that puzzle (how many they are then says nothing: eight photos of a Pyraminx are not the
-  // eight faces of an FTO).
-  let chosen = many() ? await pick(true) : null;
-  // Photos of another puzzle than the one on screen: the puzzle they show is read instead.
-  const other = fresh && !chosen ? await guessPuzzle(photos) : null;
-  const was = puzzle;
-  if (other) setPuzzle(other);
-  // A puzzle other than a cube is read from as many photos as it has faces.
-  const own = readsOwn();
-  if (!chosen && many()) {
-    const ai = await hasAi();
-    chosen = await pick(ai);
-    if (!chosen && !ai) return;
-  }
-  if (chosen) photos = chosen.photos;
-  if (own && photos.length && photos.length !== own && !(await hasAi())) {
-    note(t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need: own, n: photos.length })
-      + '\n' + t(photos.length > own ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+  // An AI tool reads plain cubes: photos that look like one go on to it when the app could not read
+  // them. Those of another puzzle wait for the button, as no AI reads them.
+  const own = readsOwn(), mirror = cube.kind === 'mirror', plain = cube.kind === 'nxn';
+  const need = own || 6, all = photos === sent, aiReads = (like) => ai && /^\d+x/.test(like);
+  if (photos.length && !fromPhotos(puzzle) && !ai) {
+    note(t('{name} fotoğraftan kurulamıyor. Fotoğraftaki bulmacayı «Fotoğraftaki bulmaca» kutusundan seç; fotoğraflar aşağıda bekliyor.', { name: nameOf(puzzle) }));
+    await others({ waiting: true });
     return;
   }
-  // With no AI only six photos together can be read: others stay in the tray to be made six.
-  if (!own && photos.length && photos.length !== 6 && !(await hasAi())) {
-    note(t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length })
-      + '\n' + t(photos.length > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+  // More photos than the puzzle has faces: every photo is read, and one photo is kept for each face.
+  // A mirror cube's faces are all of one colour and a Square-1's are read together: not those.
+  let chosen = null, hint = null;
+  if (all && photos.length > need && (own || plain) && puzzle !== 'square1') {
+    chosen = await (own ? facesOfMany(photos, ai) : sixOfMany(photos, ai));
+    if (chosen) photos = chosen.photos;
+    else if (!ai) { await others({ waiting: true }); return; }
+  }
+  const few = () => note((own ? t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need, n: photos.length })
+    : t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length }))
+    + '\n' + t(photos.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+  if (ai && all && photos.length > 1 && (photos.length !== need || !fromPhotos(puzzle)) && !sent.some((p) => p.sure)) {
+    hint = await suggestPuzzle(sent);
+    if (hint && !aiReads(hint)) {
+      if (own && photos.length < need) few();
+      offer(hint, { waiting: true });
+      return;
+    }
+  }
+  // With no AI only a photo of each face together can be read: others stay in the tray to be made that many.
+  if (photos.length && photos.length !== need && !ai) {
+    few();
+    await others({ waiting: true });
     return;
   }
   pending.splice(0, sent.length);
@@ -176,38 +257,34 @@ export async function send() {
   growInput();
   addMessage('user', text, (chosen ? photos : sent).map((p) => p.url));
   if (photos.length) lastPhotos = photos;
-  if (other) note(t('Bu fotoğraflarda {was} değil {now} var; {now} seçildi.', { was: maybe(PUZZLE_LABEL[was] || was), now: maybe(PUZZLE_LABEL[other] || other) }));
+  if (sent.length) lastSent = { photos, faces: photos.map((p) => p.face) };
   if (chosen) note(chosen.said);
+  if (hint) offer(hint, { given: lastSent });
 
-  if (own && photos.length === own) {
-    const ai = await hasAi();
-    if (await puzzleFromPhotos(photos, ai)) {
+  if (photos.length === need && (own || plain || mirror)) {
+    const given = lastSent, again = { given, text };
+    const coloured = mirror ? await plainPhotos(photos) : null;
+    if (coloured) {
+      offer(coloured, again);
+      return;
+    }
+    const n = cube.n;
+    const built = own ? await puzzleFromPhotos(photos, ai) : mirror ? await mirrorFromPhotos(photos) : await cubeFromPhotos(photos, ai);
+    if (built) {
+      // Built as chosen, though most photos showed a cube of another size.
+      const like = plain && all ? otherCube(photos, n) : null;
+      if (like) offer(like, { given, built: true });
       if (!text) return;
       photos = [];
-    } else if (!ai) return;
-  }
-  const plain = photos.length === 6 && cube.kind === 'mirror' && await plainPhotos(photos);
-  if (plain) note(t('Fotoğraflardaki küp renkli, ayna küp değil; normal küp olarak kuruluyor.'));
-  if (photos.length === 6 && cube.kind === 'mirror' && !plain) {
-    if (!(await mirrorFromPhotos(photos)) || !text) return;
-    photos = [];
-  } else if (!own && photos.length === 6 && (cube.kind === 'nxn' || plain || !(await hasAi()))) {
-    // Six photos of a plain cube are read by the app first. What it cannot read goes to the AI, if there is one.
-    const ai = await hasAi();
-    const got = await cubeFromPhotos(photos, ai);
-    if (got === 'mirror') {
-      setPuzzle('mirror');
-      note(t('Fotoğraflardaki küp tek renkli; ayna küp olarak kuruluyor.'));
-      if (!(await mirrorFromPhotos(photos)) || !text) return;
-      photos = [];
-    } else if (got) {
-      if (!text) return;
-      photos = [];
-    } else if (!ai) return;
+    } else {
+      const like = all ? await others(again) : null;
+      if (mirror || !ai || (like && !aiReads(like))) return;
+      note(t('Fotoğraflar ölçülerek okunamadı; yapay zekâya soruluyor.'));
+    }
   }
   const local = photos.length ? null : localCommand(text);
   if (local) { await local(); return; }
-  if (!(await hasAi())) {
+  if (!ai) {
     note(t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length }));
     return;
   }
@@ -297,8 +374,9 @@ async function loadFromFaces(name, faces) {
       return cells;
     });
   });
-  const r = await rcs.repair({ n, faces: lists });
+  const r = await rcs.repair({ n, faces: lists }), before = puzzle;
   setPuzzle(n + 'x' + n);
+  if (before !== puzzle) note(t('Fotoğraflarda {name} küp var; o küpe geçildi.', { name: puzzle }));
   cube.setFacelets(r.colors);
   view.sync();
   const check = ' ' + t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.');

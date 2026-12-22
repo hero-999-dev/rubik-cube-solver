@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('rcs', {
   cancelChat: () => ipcRenderer.invoke('chat-cancel'),
   newChat: () => ipcRenderer.invoke('chat-new'),
   solve: (payload) => ipcRenderer.invoke('solve', payload),
+  stopSolve: () => ipcRenderer.invoke('solve-stop'), // nobody waits for the solve any more
   repair: (payload) => ipcRenderer.invoke('repair', payload),
   fit: (payload) => ipcRenderer.invoke('fit', payload),
   short: (payload) => ipcRenderer.invoke('short', payload),

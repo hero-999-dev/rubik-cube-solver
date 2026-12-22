@@ -245,14 +245,15 @@ export function readWhenAll() {
 
 // A picture cube's photos read, or a Sudoku cube's. When they are not, they wait in the tray again, and the photos in
 // which no face was found are shown one by one for setting its corners by hand; with the last one
-// set, and the tray as it was, the photos are read once more.
+// set, and the tray as it was, the photos are read once more. False when nothing more can be done
+// with them as the puzzle chosen.
 export async function readPictures(sent) {
-  if (await (puzzle === 'sudoku' ? sudokuFromPhotos : pictureFromPhotos)(sent)) return;
+  if (await (puzzle === 'sudoku' ? sudokuFromPhotos : pictureFromPhotos)(sent)) return true;
   for (const p of sent) p.shown = true; // its picture stands in a message
   pending.unshift(...sent.filter((p) => !pending.includes(p)));
   renderTray();
   const lost = lostFaces;
-  if (!lost.length) return;
+  if (!lost.length) return false;
   // More mixed photos than six: the faces are picked among them, and not every photo has to show one.
   const many = sent.filter((p) => !p.solved).length > 6;
   openMark(lost, (all) => {

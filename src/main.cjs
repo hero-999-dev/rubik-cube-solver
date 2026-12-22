@@ -98,29 +98,17 @@ function writeSettings(next, list) {
 // ---- solver processes ----
 // Two of the same: 'main' for the solvers, 'short' for the short search, so neither waits.
 const lanes = {};
-let nextId = 1;
-const waiting = new Map();
-function solverCall(cmd, payload, lane = 'main') {
-  if (!lanes[lane]) {
+const laneMaker = import('./solver/lane.js');
+async function laneOf(name) {
+  const { makeLane } = await laneMaker;
+  return lanes[name] || (lanes[name] = makeLane((answer, gone) => {
     const proc = utilityProcess.fork(path.join(__dirname, 'solver', 'worker.cjs'));
-    lanes[lane] = proc;
-    proc.on('message', ({ id, result }) => {
-      const done = waiting.get(id);
-      waiting.delete(id);
-      if (done) done(result);
-    });
-    proc.on('exit', () => {
-      lanes[lane] = null;
-      for (const [id, done] of waiting) if (done.lane === lane) { waiting.delete(id); done({ ok: false, error: 'solver stopped' }); }
-    });
-  }
-  return new Promise((resolve) => {
-    const id = nextId++;
-    resolve.lane = lane;
-    waiting.set(id, resolve);
-    lanes[lane].postMessage({ id, cmd, payload });
-  });
+    proc.on('message', ({ id, result }) => answer(id, result));
+    proc.on('exit', () => gone('solver stopped'));
+    return { post: (message) => proc.postMessage(message), close: () => proc.kill() };
+  }));
 }
+const solverCall = async (cmd, payload, lane = 'main') => (await laneOf(lane)).call(cmd, payload);
 
 // ---- chat ----
 // The app keeps no chat history: what a conversation leaves on disk (its photos, the last message, and
@@ -224,6 +212,7 @@ function stopChat() {
 }
 ipcMain.handle('chat-new', () => { forgetChat('new'); });
 ipcMain.handle('solve', (_e, payload) => solverCall('solve', payload));
+ipcMain.handle('solve-stop', async () => { (await laneOf('main')).abandon(); });
 ipcMain.handle('repair', (_e, payload) => solverCall('repair', payload));
 ipcMain.handle('fit', (_e, payload) => solverCall('fit', payload));
 ipcMain.handle('short', (_e, payload) => solverCall('short', payload, 'short'));

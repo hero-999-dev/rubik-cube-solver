@@ -45,6 +45,7 @@ export function putBack(k) {
 }
 // way 'back' undoes the last change, 'ahead' puts back the last one undone.
 export function undo(way) {
+  if ($('photo-kind').disabled) return queue; // photos are being read as the puzzle on screen
   set.queue(queue.then(() => view.dragDone).then(() => {
     const from = undoLists[way], to = undoLists[way === 'back' ? 'ahead' : 'back'];
     const k = from.pop();

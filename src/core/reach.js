@@ -409,7 +409,7 @@ function build(name, only = null, every = false, crowds = [], order = null, unti
       return ways.sort((a, b) => b.first - a.first);
     });
     const chosen = [];
-    let left = NODES, late = false;
+    let left = 0, late = false;
     const go = (k, undone) => {
       if (k === list.length) return true;
       for (const w of list[k]) {
@@ -421,7 +421,18 @@ function build(name, only = null, every = false, crowds = [], order = null, unti
       }
       return false;
     };
-    if (!go(0, chain.start())) return late ? null : false;
+    // A search that went a wrong way early seldom comes back from it: after NODES tries it begins again
+    // with the ways in another order, for as long as there is time.
+    let seed = 1;
+    const any = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    for (;;) {
+      left = NODES;
+      late = false;
+      if (go(0, chain.start())) break;
+      if (!late) return false;
+      if (performance.now() > end) return null;
+      for (const ways of list) for (let i = ways.length - 1; i > 0; i--) { const j = any(i + 1); [ways[i], ways[j]] = [ways[j], ways[i]]; }
+    }
     if (cube.twisty) {
       const next = cube.state;
       for (const w of chosen) next[w.i] = group.indexOf(w.g);

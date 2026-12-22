@@ -106,15 +106,17 @@ const wayBack = () => {
 // without one the list's own choice is taken.
 // One press at a time, but only for the puzzle as it stands: any change to it (closeSolution) lets the
 // button go. A way asked for by name (from the chat) is taken at any time. Only the answer asked for
-// last is shown.
+// last is shown; the solver is told to let go of the others (solver/lane.js).
 let busy = null, asks = 0;
 export function nameSolve() {
   $('solve').disabled = !!busy;
   $('solve').textContent = t(busy ? 'Çözülüyor…' : 'Çöz');
 }
 function freeSolve() { busy = null; nameSolve(); }
+const letGo = () => { if (busy.begun && rcs.stopSolve) rcs.stopSolve(); };
 export async function solve(choice) {
   if (busy && typeof choice !== 'string') return false;
+  if (busy) letGo();
   const mine = busy = { run: ++asks, begun: false };
   nameSolve();
   try {
@@ -167,6 +169,7 @@ async function findAnswer(choice, mine) {
   const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short && !cube.clock
     ? rcs.short({ ...shortPayload(cube), options: { ms: 1000 } }) : null;
   let r = asking ? await asking : null;
+  const stopped = !!r && r.error === 'stopped'; // the puzzle was touched meanwhile, though it may stand as before
   const found = looking ? await looking : null;
   const near = found && found.moves;
   const rewound = !!(back && back.length && (!r || !r.ok || back.length < r.moves.length) && !(near && near.length < back.length));
@@ -177,7 +180,7 @@ async function findAnswer(choice, mine) {
   await queue;
   await view.dragDone;
   if (mine.run !== asks) return false; // asked again since: that answer is the one to show
-  if (cube !== asked || stateKey() !== before) {
+  if (stopped || cube !== asked || stateKey() !== before) {
     note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.'));
     return false;
   }
@@ -232,7 +235,7 @@ function stageOf(step) {
 const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
 
 export function closeSolution() {
-  if (busy && busy.begun) freeSolve();
+  if (busy && busy.begun) { letGo(); freeSolve(); }
   set.playing(false);
   set.solution(null);
   $('solution').hidden = true;
