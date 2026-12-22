@@ -3475,6 +3475,14 @@ export const WORDS = {
     'A nova foto não combina com as anteriores, para as quais nenhum cubo havia sido encontrado; o cubo foi montado só com a nova foto.',
     'La nuova foto non corrisponde alle precedenti, per le quali non era stato trovato alcun cubo; il cubo è stato costruito solo dalla nuova foto.',
     'Das neue Foto passt nicht zu den früheren, zu denen kein Würfel gefunden worden war; der Würfel wurde nur aus dem neuen Foto gebaut.'],
+  'Yeni fotoğraf önceki küpün fotoğraflarına uymuyor; küp yalnızca yeni fotoğraftan kuruldu.': [
+    'The new photo does not fit the photos of the cube before; the cube was built from the new photo alone.',
+    'Nowe zdjęcie nie pasuje do zdjęć poprzedniej kostki; kostkę zbudowano tylko z nowego zdjęcia.',
+    'La nouvelle photo ne correspond pas à celles du cube précédent ; le cube a été construit à partir de la seule nouvelle photo.',
+    'La foto nueva no encaja con las fotos del cubo anterior; el cubo se ha montado solo con la foto nueva.',
+    'A nova foto não combina com as fotos do cubo anterior; o cubo foi montado só com a nova foto.',
+    'La nuova foto non corrisponde a quelle del cubo precedente; il cubo è stato costruito solo dalla nuova foto.',
+    'Das neue Foto passt nicht zu den Fotos des vorigen Würfels; der Würfel wurde nur aus dem neuen Foto gebaut.'],
   'Boyanan kareler fotoğraflara uymadı ve kullanılmadı.': [
     'The painted squares did not fit the photos and were not used.',
     'Pomalowane pola nie pasowały do zdjęć i nie zostały użyte.',

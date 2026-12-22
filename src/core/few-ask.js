@@ -127,15 +127,15 @@ export function complete({ photos = [], base = null, n, options = {} }) {
     // The doubted squares left open: more of the cube is a guess then, but one there can be.
     if (!r.ok && r.problem !== 'time' && photos.some((p) => cellsOf(p).some((c) => c && c.doubt > DOUBT))) {
       const open = [...first, ...viewsOf(photos, true, marked)], again = ask(open);
-      if (again.ok) return { views: open, r: again };
+      if (again.ok) return { views: open, r: again, opened: true };
     }
     return { views, r };
   };
-  let { views, r } = attempt(true), unmarked = false;
+  let { views, r, opened = false } = attempt(true), unmarked = false;
   // One face chosen wrong makes the colours lie as on no usual cube, or fit none at all.
   if (allMarked(photos) && (r.ok ? r.scheme === 'other' : r.problem !== 'time')) {
     const free = attempt(false);
-    if (free.r.ok ? free.r.scheme === 'usual' : !r.ok && free.r.problem === 'sameface') { ({ views, r } = free); unmarked = r.ok; }
+    if (free.r.ok ? free.r.scheme === 'usual' : !r.ok && free.r.problem === 'sameface') { ({ views, r, opened = false } = free); unmarked = r.ok; }
   }
   const cells = photos.map((p) => (p.kind === 'corner' ? p.faces : { F: p.cells }));
   const mirrored = photos.flatMap((p, i) => (p.scheme === 'mirror' ? [i] : []));
@@ -151,8 +151,11 @@ export function complete({ photos = [], base = null, n, options = {} }) {
       doubt[square] = c.next === r.likely.colors[square] ? c.name : c.next;
     });
   });
-  return plain({ ...r, seen, doubt, cells, unmarked, mirrored });
+  return plain({ ...r, seen, doubt, cells, unmarked, mirrored, opened });
 }
+// Which of two answers says more: the one fewer cubes fit, or else the one with more squares seen.
+const unseen = (r) => r.seen.filter((s) => !s).length;
+const closer = (a, b) => (BigInt(a.total) === BigInt(b.total) ? unseen(a) < unseen(b) : BigInt(a.total) < BigInt(b.total));
 const cellsOf = (p) => (p.kind === 'corner' ? Object.values(p.faces).flat() : p.cells || []);
 
 // More photos of a cube worked on before. old: the photos it had; photos: the new ones; base: the squares
@@ -161,9 +164,10 @@ const cellsOf = (p) => (p.kind === 'corner' ? Object.values(p.faces).flat() : p.
 // how: 'added' to the old ones, 'replaced' one of them that did not fit, or the new photos were taken
 // alone, as they did not agree ('apart'), came to more than six with the old ones ('many') or could not be
 // compared in time ('time'); used: the old photos (their numbers) the cube was made from; based: whether
-// the squares painted were kept, unfit: they did not fit the photos.
+// the squares painted were kept, unfit: they did not fit the photos; opened: they agree only with the
+// doubted squares left open.
 export function join({ old, photos, base = null, loose = false, n, options = {} }) {
-  let how = 'many';
+  let how = 'many', added = null;
   const every = old.map((_p, i) => i);
   if (old.length + photos.length <= 6) {
     if (base) {
@@ -171,30 +175,37 @@ export function join({ old, photos, base = null, loose = false, n, options = {} 
       if (r.ok) return { ...r, how: 'added', used: every, based: true, unfit: false };
     }
     const r = complete({ photos: [...old, ...photos], n, options });
-    if (r.ok) return { ...r, how: 'added', used: every, based: false, unfit: !!base };
+    if (r.ok) added = { ...r, how: 'added', used: every, based: false, unfit: !!base };
+    // Agreeing only with doubted squares left open, one of the old photos may still be the one read wrong.
+    if (added && !r.opened) return added;
     how = r.problem === 'time' ? 'time' : 'apart';
   }
   // One photo taken again, as the first was read wrong: it stands where the old one stood. Of the old
-  // photos the one is left out without which the fewest cubes fit.
+  // photos the one is left out without which the fewest cubes fit; if they do agree with it, only when
+  // the rest says more without it.
   let best = null;
   if (photos.length === 1 && old.length > 1) for (const out of every) {
     const used = every.filter((i) => i !== out), r = complete({ photos: [...used.map((i) => old[i]), ...photos], n, options: { repair: false, ms: 2000, ...options } });
-    if (r.ok && r.scheme === 'usual' && (!best || BigInt(r.total) < BigInt(best.total))) best = { ...r, how: 'replaced', used, based: false, unfit: !!base };
+    if (r.ok && r.scheme === 'usual' && (!best || closer(r, best)) && (!added || closer(r, added))) best = { ...r, how: 'replaced', used, based: false, unfit: !!base };
   }
-  return best || { ...complete({ photos, n, options }), how, used: [], based: false, unfit: false };
+  return best || added || { ...complete({ photos, n, options }), how, used: [], based: false, unfit: false };
 }
 
 // The same with more than one set of photos worked on before: sets: [{ photos, base, loose, screen }], tried in
-// that order. Returns what join gives for the first set the new photos agree with, set being its number;
-// if they agree with none, for the set of the cube on screen, or else the last one.
+// that order. Returns what join gives for the first set the new photos agree with as read, set being its
+// number; if they agree with some only with doubted squares left open or a photo left out, for the one
+// of those that says most; if with none, for the set of the cube on screen, or else the last one.
 export function joinAny({ sets, photos, n, options = {} }) {
-  let last = null;
+  let last = null, best = null;
   for (const [set, { photos: old, base = null, loose = false, screen }] of sets.entries()) {
     const r = { ...join({ old, photos, base, loose, n, options }), set };
-    if (r.ok && (r.how === 'added' || r.how === 'replaced')) return r;
+    if (r.ok && (r.how === 'added' || r.how === 'replaced')) {
+      if (r.how === 'added' && !r.opened) return r;
+      if (!best || closer(r, best)) best = r;
+    }
     if (!last || !sets[last.set].screen || screen) last = r;
   }
-  return last;
+  return best || last;
 }
 
 // The counts are BigInts, which not every way between the processes carries.

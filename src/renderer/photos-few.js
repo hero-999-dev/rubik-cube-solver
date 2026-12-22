@@ -23,7 +23,12 @@ let chat = {}; // the chat they were added in: a new one knows nothing of them
 // belong to any of them.
 let left = [];
 const LEFT = 2; // how many of those are kept, as each takes time to compare
-const setAside = (set) => { left = [{ ...set, photos: set.photos.map((p) => ({ ...p })) }, ...left].slice(0, LEFT); };
+const setAside = (set) => {
+  // The same photos put aside before, with other squares, make way for these.
+  const rest = left.filter((s) => s.n !== set.n || !s.photos.every((p) => set.photos.some((q) => q.blob === p.blob)));
+  left = [{ ...set, photos: set.photos.map((p) => ({ ...p })) }, ...rest].slice(0, LEFT);
+};
+export const dropLeft = () => { left = []; }; // the cube is mixed or put back: what comes next is another one
 const fewNow = () => (cube.few && cube.few.chat === chat && cube.few.n === cube.n && cube.kind === 'nxn' ? cube.few : null);
 export const forgetFew = () => { chat = {}; left = []; };
 
@@ -131,16 +136,17 @@ async function build(good, n, { say, quiet = false, at, stood, numbers, missing 
   else if (old) more.push(r.how === 'many' ? t('Öncekilerle birlikte altıdan fazla fotoğraf oluyor; küp yalnızca yeni eklenen fotoğraflardan kuruldu.')
     : r.how === 'time' ? t('Yeni fotoğrafın öncekilere uyup uymadığı zamanında anlaşılamadı; küp yalnızca yeni fotoğraftan kuruldu.')
       : old.screen ? t('Yeni fotoğraf ekrandaki küpe uymuyor; küp yalnızca yeni fotoğraftan kuruldu.')
-        : t('Yeni fotoğraf, daha önce kurulamayan fotoğraflara uymuyor; küp yalnızca yeni fotoğraftan kuruldu.'));
+        : old.newer ? t('Yeni fotoğraf, daha önce kurulamayan fotoğraflara uymuyor; küp yalnızca yeni fotoğraftan kuruldu.')
+          : t('Yeni fotoğraf önceki küpün fotoğraflarına uymuyor; küp yalnızca yeni fotoğraftan kuruldu.'));
   if (r.unfit) more.push(t('Boyanan kareler fotoğraflara uymadı ve kullanılmadı.'));
   const changed = cube !== at || keepOf(cube).key !== stood;
   if (changed) more.push(t('Fotoğraflar okunurken küp değişti; yerine fotoğraflardan kurulan küp geldi.'));
   if (changed || (measured && !(joined && old.screen))) more.push(t('Ekrandaki önceki küp «Geri al» ile geri gelir.'));
   // The new photo may be the one read wrong: the photos it did not agree with wait for it to be taken again.
-  if (joined) left = [];
+  if (joined && r.total === '1') left = [];
   else {
-    left = left.map((s) => ({ ...s, newer: false }));
-    if (screen && sets.includes(screen)) setAside({ ...screen, screen: false, newer: false });
+    left = left.filter((s) => !joined || s !== old).map((s) => ({ ...s, newer: false }));
+    if (screen && sets.includes(screen) && !(joined && old === screen)) setAside({ ...screen, screen: false, newer: false });
   }
   shown(r, { photos: joined ? [...r.used.map((i) => old.photos[i]), ...good] : good, n, base: r.based ? old.base : null, held: old && old.held, more, numbers });
   return true;
@@ -157,7 +163,8 @@ const mirrorText = () => t('Fotoğraf aynadaki gibi ters çevrilmiş olabilir (�
 
 // The photos were read, but no cube has these colours. What was read is shown, to be set right.
 // numbers: which of the photos sent each of them was; missing: what to say of those not read at all.
-function failed(photos, r, n, numbers, missing = '') {
+function failed(sent, r, n, numbers, missing = '') {
+  const photos = sent.map((p) => ({ ...p })); // the chat may forget what it read in them
   const tell = (text) => note(missing ? text + '\n' + missing : text);
   if (r.problem === 'odd') {
     tell(t('Bu küpün renkleri alışılmış renklerden farklı; bu kadar az fotoğrafta hangi rengin ne olduğu anlaşılamıyor. Altı yüzün altı fotoğrafı birlikte eklenirse okunabilir.'));

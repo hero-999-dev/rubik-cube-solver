@@ -187,6 +187,23 @@ test('a photo taken again joins the set it belongs to, not only the one it was t
   }
 });
 
+test('a photo that agrees with a wrong one only through its doubts goes with the right one', () => {
+  for (const n of [3, 2]) {
+    const faces = deal(n, 21), round = turnedRound(faces, n), spoilt = { ...round, U: [...round.U] };
+    spoilt.U[0] = Object.keys(PAINT).find((c) => c !== round.U[0] && c !== round.U[n * n - 1]);
+    const [near, far, wrong] = [faces, round, spoilt].map((f) => read(photo(n, f).image, n));
+    const doubted = (p, face, at) => ({ ...p, faces: { ...p.faces, [face]: p.faces[face].map((c, i) => (i === at ? { ...c, doubt: 0.5 } : c)) } });
+    // The right photo waits behind the cube built from the wrong one.
+    const sets = [{ photos: [wrong], screen: true }, { photos: [near] }];
+    const r = fewFrom({ step: 'join', sets, photos: [doubted(far, 'U', 0)], n });
+    assert.deepEqual([r.how, r.set, r.total], ['added', 1, '1'], n + 'x' + n);
+    assert.ok(sameCube(r.likely.colors, whole(faces), n));
+    // The wrong one was added to the right one, as its wrong square was doubted.
+    const old = [doubted(near, 'F', 0), doubted(wrong, 'U', 0)], again = join({ old, photos: [far], n });
+    assert.deepEqual([again.how, again.used, again.total, again.seen.every(Boolean)], ['replaced', [0], '1', true], n + 'x' + n);
+  }
+});
+
 test('a photo added later joins the ones before, takes the place of a wrong one, or stands alone', () => {
   const n = 3, faces = deal(n, 11), [near, far] = [faces, turnedRound(faces, n)].map((f) => read(photo(n, f).image, n));
   const added = join({ old: [near], photos: [far], n });

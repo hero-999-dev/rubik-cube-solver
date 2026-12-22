@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
 import { describe, closeSolution, applyRun } from './solve.js';
+import { dropLeft } from './photos-few.js';
 
 // ---------- undo ----------
 // Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
@@ -135,6 +136,7 @@ export const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : sc
 export function doScramble() {
   closeSolution();
   rememberLater();
+  dropLeft();
   // A cube mixed at random or put back is no longer the one the photos were guessed as.
   // One put up while this waited is another cube, and its turns below are not made on it either.
   const target = cube;
@@ -149,7 +151,9 @@ export function doReset() {
   closeSolution();
   round++;
   rememberLater();
-  set.queue(queue.then(() => view.dragDone).then(() => { cube.reset(); clearMarks(cube); cube.few = null; view.sync(); view.resetCamera(); }));
+  dropLeft();
+  const target = cube; // as in doScramble
+  set.queue(queue.then(() => view.dragDone).then(() => { if (cube !== target) return; cube.reset(); clearMarks(cube); cube.few = null; view.sync(); view.resetCamera(); }));
   return queue;
 }
 
