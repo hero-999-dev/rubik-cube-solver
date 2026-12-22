@@ -5,7 +5,7 @@ import { rcs, $, THEMES, setTheme, PUZZLE_LABEL, solution, timer, learn } from '
 import { drawNet, layerHelp } from './stage.js';
 import { namePalette } from './paint.js';
 import { buildTurnButtons } from './moves.js';
-import { buildMethods, holdText, renderSolution } from './solve.js';
+import { buildMethods, holdText, renderSolution, nameSolve } from './solve.js';
 import { addMessage, growInput } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
@@ -209,6 +209,7 @@ export function welcome() {
 // chat stays as it was said, but for the greeting.
 export function relabel() {
   translatePage(document);
+  nameSolve();
   layerHelp();
   for (const b of $('puzzles').querySelectorAll('button')) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
   for (const h of $('puzzles').querySelectorAll('.group')) h.textContent = t(h.dataset.group);

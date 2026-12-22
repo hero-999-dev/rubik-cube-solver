@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { netOf, unfold, unfolds, solidOf, repaint, colorsOf, paintable } from '../src/core/unfold.js';
+import { netOf, unfold, unfolds, solidOf, repaint, showing, colorsOf, paintable, netStickerOf } from '../src/core/unfold.js';
+import { reachable, reachWith } from '../src/core/reach.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { Cube } from '../src/core/cube.js';
@@ -83,5 +84,52 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
       if (!(SHAPES[name] && !SHAPES[name].metal)) assert.deepEqual(counts(netOf(puzzle)), before, name);
     }
     assert.ok(painted > 0 || name === 'floppy', name + ' took no paint');
+  }
+});
+
+test('a scramble is entered colour by colour, each keeping the ones before', () => {
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-4);
+  const sameAt = (a, b) => near(a.slot, b.slot) && near(a.dir, b.dir);
+  for (const [name, mix] of [['skewb', "R L' U B R' U'"], ['pyraminxduo', "U R L' U'"], ['ultimate', null]]) {
+    const goal = new Twisty(name), cube = new Twisty(name), pins = [];
+    const turns = mix && goal.moves().filter((m) => !m.endsWith("'"));
+    goal.apply(turns ? [0, 1, 2, 0, 3, 1, 2].map((i) => turns[i % turns.length]).join(' ') : goal.moves().slice(0, 9).join(' '));
+    const want = netOf(goal).stickers;
+    for (const w of want) {
+      const s = netOf(cube).stickers.find((x) => sameAt(x, w));
+      if (s.color === w.color) continue;
+      const find = (list) => reachWith(cube, list);
+      assert.equal(repaint(cube, s, w.color, (c) => reachable(c) !== false, { pins, find }), true, name);
+      pins.push({ slot: s.slot, dir: s.dir, color: w.color });
+      assert.equal(reachable(cube), true);
+    }
+    const got = netOf(cube).stickers;
+    assert.ok(pins.every((p) => got.some((x) => sameAt(x, p) && x.color === p.color)), name + ': a colour painted before is gone');
+  }
+});
+
+test('a wrong colour put on a corner gives way, and a place shown or not is told apart', () => {
+  const cube = new Twisty('skewb'), list = netOf(cube).stickers, ok = (c) => reachable(c) !== false;
+  const pin = (s, color) => ({ slot: s.slot, dir: s.dir, color });
+  assert.equal(repaint(cube, list[0], 'Y', ok), true);
+  assert.ok(showing(cube, pin(list[0], 'Y')));
+  // Yellow and orange stand side by side on no such corner: the yellow gives way.
+  assert.equal(repaint(cube, netOf(cube).stickers[1], 'O', ok, { pins: [pin(list[0], 'Y')], find: (l) => reachWith(cube, l) }), true);
+  assert.ok(showing(cube, pin(list[1], 'O')));
+  assert.ok(!showing(cube, pin(list[0], 'Y')));
+});
+
+test('a search cut short does not say there is no such state', () => {
+  const cube = new Twisty('masterskewb'), s = netOf(cube).stickers[0];
+  assert.equal(reachWith(cube, [{ slot: s.slot, dir: s.dir, color: s.color === 'W' ? 'Y' : 'W' }], 0), null);
+  assert.equal(reachWith(new Twisty('square1'), [], 100), null);
+});
+
+test('every coloured side of a scrambled shape mod seen in 3D can be named', () => {
+  for (const kind of ['pyramorphix', 'morphix', 'axis', 'fisher', 'barrel', 'windmill']) {
+    const cube = new Cube(SHAPES[kind].n, kind).apply("R U F2 L D' B R2 U' F");
+    cube.cubies.forEach((c, i) => solidOf(cube).faces(c).filter((f) => f.color).forEach((f) => {
+      assert.equal(netStickerOf(cube, i, f.normal)?.color, f.color, kind);
+    }));
   }
 });

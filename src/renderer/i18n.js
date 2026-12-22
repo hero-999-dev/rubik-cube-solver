@@ -1030,6 +1030,15 @@ export const WORDS = {
     '{move} ora non si può fare: un pezzo blocca questo strato.',
     '{move} geht gerade nicht: Ein Teil blockiert diese Ebene.',
   ],
+  'Bu renge uyan bir dizilim bulunamadı. Önce başka kareleri boya, sonra yeniden dene.': [
+    'No arrangement with that colour there was found. Paint other squares first, then try again.',
+    'Nie znaleziono układu z tym kolorem w tym miejscu. Najpierw pomaluj inne pola, potem spróbuj ponownie.',
+    'Aucune disposition avec cette couleur à cet endroit n’a été trouvée. Colorez d’abord d’autres cases, puis réessayez.',
+    'No se encontró ninguna disposición con ese color ahí. Pinta antes otras casillas y vuelve a intentarlo.',
+    'Não foi encontrada nenhuma disposição com essa cor aí. Pinte antes outros quadrados e tente de novo.',
+    'Non è stata trovata nessuna disposizione con quel colore lì. Colora prima altri quadrati, poi riprova.',
+    'Es wurde keine Anordnung mit dieser Farbe dort gefunden. Erst andere Felder färben, dann erneut versuchen.',
+  ],
   'Bu renk orada olursa bulmaca hiçbir hamleyle çözülemez; o yerde bu renk olamaz.': [
     'With that colour there no moves could solve the puzzle; that colour cannot be in that place.',
     'Z tym kolorem w tym miejscu żadne ruchy nie ułożą łamigłówki; ten kolor nie może tam być.',
@@ -1178,6 +1187,23 @@ export const WORDS = {
     'Gire a camada {n} {from} {how}, olhando para essa face',
     'Gira lo strato {n} {from} {how}, guardando quella faccia',
     'Drehe Schicht {n} {from} {how}, mit Blick auf diese Seite'],
+  '{from} ilk {n} katmanı birlikte, o yüze bakarak {how}': [
+    'Turn the first {n} layers {from} together {how}, looking at that face',
+    'Obróć razem pierwsze {n} warstwy {from} {how}, patrząc na tę ścianę',
+    'Tournez ensemble les {n} premières couches {from} {how}, en regardant cette face',
+    'Gira juntas las {n} primeras capas {from} {how}, mirando esa cara',
+    'Gire juntas as {n} primeiras camadas {from} {how}, olhando para essa face',
+    'Gira insieme i primi {n} strati {from} {how}, guardando quella faccia',
+    'Drehe die ersten {n} Schichten {from} zusammen {how}, mit Blick auf diese Seite'],
+  '{from} bakarak küpün tamamını {how}': [
+    'Turn the whole cube {how}, seen {from}',
+    'Obróć całą kostkę {how}, patrząc {from}',
+    'Tournez tout le cube {how}, vu {from}',
+    'Gira todo el cubo {how}, visto {from}',
+    'Gire o cubo inteiro {how}, visto {from}',
+    'Gira tutto il cubo {how}, visto {from}',
+    'Drehe den ganzen Würfel {how}, {from} gesehen'],
+  'Çözülüyor…': ['Solving…', 'Rozwiązywanie…', 'Résolution…', 'Resolviendo…', 'Resolvendo…', 'Risoluzione…', 'Wird gelöst…'],
   '{what} {how}': [
     'Turn {what} {how}',
     'Obróć {what} {how}',
@@ -1451,6 +1477,7 @@ export const WORDS = {
     'Resolver peça por peça',
     'Risolvi pezzo per pezzo',
     'Teil für Teil lösen'],
+  'Kısa yol': ['Short way', 'Krótka droga', 'Chemin court', 'Solución corta', 'Caminho curto', 'Via breve', 'Kurzer Weg'],
   'En kısa yol': ['Shortest way', 'Najkrótsza droga', 'Chemin le plus court', 'Solución más corta', 'Caminho mais curto', 'Via più breve', 'Kürzester Weg'],
   'Katman katman (başlangıç yöntemi)': [
     'Layer by layer (beginner’s method)',

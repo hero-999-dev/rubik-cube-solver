@@ -182,6 +182,27 @@ function pair(score) {
   return best || [];
 }
 
+// What a place painted ({ slot, dir, color }) asks of the piece that stands there, read just as netOf
+// draws it: a function of the piece and its turn that says whether the colour is seen. For a side
+// clicked in 3D (side: true, see netStickerOf) that side itself, or the one nearest to it, is meant.
+export function asks(cube, { slot, dir, color, side }) {
+  const solid = solidOf(cube), facesOf = solid.whole || solid.faces;
+  const shown = (c, m) => facesOf(c).filter((f) => f.color).map((f) => ({ n: turn(m, f.normal), color: f.color }));
+  if (!side) {
+    const faces = unfold(solid.planes).faces, owner = cube.cubies.find((c) => near(c.home, slot, 1e-4));
+    const places = (owner ? facesOf(owner) : []).filter((f) => f.color && faces.some((x) => near(x.normal, f.normal, 1e-4))).map((f) => f.normal);
+    const at = places.findIndex((n) => near(n, dir, 1e-4));
+    if (at >= 0) return (c, m) => {
+      const list = shown(c, m), one = list[pair(places.map((n) => list.map((s) => dot(s.n, n))))[at]];
+      return !!one && one.color === color;
+    };
+  }
+  return (c, m) => {
+    const best = shown(c, m).reduce((a, s) => (!a || dot(s.n, dir) > dot(a.n, dir) ? s : a), null);
+    return !!best && dot(best.n, dir) > 0.5 && best.color === color;
+  };
+}
+
 // Everything to draw, in units of the drawing: { width, height, faces: [[x, y]…], stickers:
 // [{ points, color, light, slot, dir }], strip? } — light (0.5…1) only on a mirror puzzle, whose pieces differ
 // by height, not colour: the further out a side stands, the lighter. slot and dir say where the
@@ -313,10 +334,14 @@ export function colorsOf(cube) {
 // puzzle out of reach of any turns is then mended first by the way the piece that was there is
 // turned, then by turning one more piece where it stands, then by sending the piece that was there
 // on to a third piece's place and that one to the free place. When nothing keeps it in reach the
-// change is not made and 'unsolvable' comes back — unless the puzzle was out of reach already (read
-// wrong from photos), when the plain change is made. Returns true when something changed, false
+// change is not made and 'unsolvable' comes back ('unsure' when find could not tell) — unless the
+// puzzle was out of reach already (read wrong from photos), when the plain change is made. Returns true when something changed, false
 // when the puzzle has no such piece.
-export function repaint(cube, sticker, color, ok = null) {
+// pins: the places painted before ({ slot, dir, color }); a change that keeps them all is looked for
+// first, so that a puzzle can be entered colour by colour. find(pins, last), when given, brings the puzzle to
+// a state in reach that shows them (reachWith in core/reach.js), for when none of the changes above does;
+// last: this is the last thing tried. It returns true, false (there is none) or null (not known).
+export function repaint(cube, sticker, color, ok = null, { pins = [], find = null } = {}) {
   const solid = solidOf(cube);
   if (!solid || solid.metal || !sticker || !sticker.slot || sticker.color === color) return false;
   const wasOk = !ok || ok(cube);
@@ -331,13 +356,13 @@ export function repaint(cube, sticker, color, ok = null) {
   };
   const coloured = (c) => solid.faces(c).filter((f) => f.color).length;
   const now = here ? showing(here, here.m).filter((s) => dot(s.n, sticker.dir) < 0.5) : [];
-  const options = [];
+  const options = [], wanted = asks(cube, { ...sticker, color });
   for (const p of cube.cubies) {
     if (!coloured(p)) continue;
     for (const g of group) {
       if (!near(turn(g, p.home), sticker.slot, 1e-4)) continue;
-      const shown = showing(p, g), there = facing(shown, sticker.dir);
-      if (!there || there.color !== color) continue;
+      if (!wanted(p, g)) continue;
+      const shown = showing(p, g);
       const kept = now.filter((s) => { const o = facing(shown, s.n); return o && o.color === s.color; }).length;
       options.push({ score: 2 * kept + (p === here ? 1 : 0), p, g });
     }
@@ -352,16 +377,22 @@ export function repaint(cube, sticker, color, ok = null) {
       cube.setState(next);
     } else for (const [c, m] of moves) c.m = m.slice();
   };
-  const shows = () => netOf(cube).stickers.some((s) => s.color === color && near(s.slot, sticker.slot, 1e-4) && near(s.dir, sticker.dir, 1e-4));
+  const seen = (slot, asked) => {
+    const c = cube.cubies.find((q) => near(posOf(q), slot, 1e-4));
+    return !!c && asked(c, c.m);
+  };
+  const shows = () => seen(sticker.slot, wanted);
   // Turns that bring a piece from its home to a place, the one closest to want first.
   const toward = (c, place, want) => {
     const list = group.filter((x) => near(turn(x, c.home), place, 1e-4));
     if (want) list.sort((a, b) => (near(b, want, 1e-6) ? 1 : 0) - (near(a, want, 1e-6) ? 1 : 0));
     return list;
   };
-  let fallback = null;
+  const same = (a, b) => near(a.slot, b.slot, 1e-4) && near(a.dir, b.dir, 1e-4);
+  let kept = pins.filter((pin) => !same(pin, sticker)).map((pin) => ({ pin, asked: asks(cube, pin) })), fallback = null;
   const attempt = (moves) => {
     apply(moves);
+    if (!kept.every(({ pin, asked }) => seen(pin.slot, asked))) { undo(); return false; }
     // Whether it can be solved is the quicker question, so it is asked first.
     const reach = !ok || ok(cube);
     if (reach && shows()) return true;
@@ -377,8 +408,18 @@ export function repaint(cube, sticker, color, ok = null) {
     const to = posOf(p), hs = toward(here, to, times(times(p.m, flip(g)), here.m));
     if (hs.length) plans.push({ p, g, moves: [[p, g], [here, hs[0]]], from: to, hs });
   }
-  for (const plan of plans) if (attempt(plan.moves)) return true;
-  if (ok) {
+  let unsure = false;
+  const search = (last) => {
+    if (!find || !wasOk || !options.length) return false;
+    const got = find([...kept.map((k) => k.pin), { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side }], last);
+    if (got && shows()) return true;
+    unsure = got === null;
+    undo();
+    return false;
+  };
+  const mend = () => {
+    for (const plan of plans) if (attempt(plan.moves)) return true;
+    if (!ok) return false;
     for (const plan of plans.slice(0, 4)) {
       // The piece that was there turned another way where it lands.
       for (const h of (plan.hs || []).slice(1)) if (attempt([[plan.p, plan.g], [here, h]])) return true;
@@ -396,19 +437,36 @@ export function repaint(cube, sticker, color, ok = null) {
           for (const t of toward(q, plan.from)) if (attempt([[plan.p, plan.g], [here, h], [q, t]])) return true;
       }
     }
+    return false;
+  };
+  if (mend()) return true;
+  if (kept.length) {
+    if (search(false)) return true;
+    kept = [];
+    if (mend()) return true;
   }
+  if (search(true)) return true;
   if (fallback && !wasOk) { apply(fallback); return true; }
-  return fallback ? 'unsolvable' : false;
+  return fallback ? (unsure ? 'unsure' : 'unsolvable') : false;
+}
+
+// Whether the puzzle shows the colour of a pin ({ slot, dir, color, side }) at its place.
+export function showing(cube, pin) {
+  const c = cube.cubies.find((q) => near(turn(q.m, q.home), pin.slot, 1e-4));
+  return !!c && asks(cube, pin)(c, c.m);
 }
 
 // The sticker of the net a side of a piece seen in 3D stands for: ci the piece, normal the side's
-// normal where the piece is at home.
+// normal where the piece is at home. On a scrambled shape mod a side can stand where the net has no
+// square, or one of another side: then the side itself, in the same form (side: true).
 export function netStickerOf(cube, ci, normal) {
   const c = cube.cubies[ci];
   if (!c) return null;
   const slot = turn(c.m, c.home), dir = turn(c.m, normal);
+  const own = solidOf(cube).faces(c).filter((f) => f.color).find((f) => near(f.normal, normal, 1e-3));
+  if (!own) return null;
   let best = null;
   for (const s of netOf(cube).stickers)
     if (s.slot && near(s.slot, slot, 1e-4) && (!best || dot(s.dir, dir) > dot(best.dir, dir))) best = s;
-  return best && dot(best.dir, dir) > 0.5 ? best : null;
+  return best && dot(best.dir, dir) > 0.999 && best.color === own.color ? best : { slot, dir, color: own.color, side: true };
 }

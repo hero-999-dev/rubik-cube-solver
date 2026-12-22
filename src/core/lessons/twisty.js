@@ -888,8 +888,8 @@ const IVY = {
   ],
 };
 
-// Pyraminx Duo: as the Ivy, four corners that only turn in their places, then the four centres three
-// at a time (one corner, the next, both back).
+// Pyraminx Duo: as the Ivy, four corners that only turn in their places, then the four centres, which
+// change places in two pairs (one corner, the next, both back).
 const DUO_CENTRES = "U L U' L'";
 // Bicube: most faces are locked by a glued block in most positions, so there are no algorithms to
 // learn; short scrambles are undone by hand, with the turns that can be made.
@@ -911,7 +911,7 @@ const PYRAMINXDUO = {
       c('pyraminxduo.corners.clock', "U'", DUO_CENTRES), c('pyraminxduo.corners.anti', 'U', DUO_CENTRES),
     ] },
     { id: 'pyraminxduo.centres', goal: 'solved', keep: ['duoCorners'], cases: [
-      c('pyraminxduo.centres.right', DUO_CENTRES), c('pyraminxduo.centres.left', "L U L' U'"),
+      c('pyraminxduo.centres.right', DUO_CENTRES), c('pyraminxduo.centres.left', "U R U' R'"),
     ] },
   ],
 };

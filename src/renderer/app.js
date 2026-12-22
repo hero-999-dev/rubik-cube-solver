@@ -7,7 +7,7 @@ import { createLearn } from './learn.js';
 import { rcs, $, PUZZLE_LABEL, view, puzzle, cube, solution, playing, set, queue, testing, timer, learn, photoFaced } from './state.js';
 import { setView, freshPuzzle, setPuzzle } from './stage.js';
 import { remember, undo, pace, pressTurn, userTurn, doScramble, doReset } from './moves.js';
-import { solve, closeSolution, renderSolution, stepForward, stepBack, jumpTo, togglePlay } from './solve.js';
+import { solve, closeSolution, renderSolution, stepForward, stepBack, jumpTo, togglePlay, stopPlay } from './solve.js';
 import { busy, send, growInput } from './chat.js';
 import { addFiles } from './tray.js';
 import { puzzleMenu } from './picker.js';
@@ -26,8 +26,8 @@ $('reset').addEventListener('click', doReset);
 $('undo').addEventListener('click', () => undo('back'));
 $('redo').addEventListener('click', () => undo('ahead'));
 $('solve').addEventListener('click', solve);
-$('next').addEventListener('click', () => { set.playing(false); stepForward(pace()); });
-$('prev').addEventListener('click', () => { set.playing(false); stepBack(pace()); });
+$('next').addEventListener('click', () => { stopPlay(); stepForward(pace()); });
+$('prev').addEventListener('click', () => { stopPlay(); stepBack(pace()); });
 $('first').addEventListener('click', () => jumpTo(0));
 $('last').addEventListener('click', () => solution && jumpTo(solution.moves.length));
 $('play').addEventListener('click', togglePlay);
@@ -103,8 +103,8 @@ window.addEventListener('keydown', (e) => {
     if (e.key.length === 1 && move) { pressTurn(move); return; }
   } else if (e.key.length === 1 && FACES.includes(face)) { userTurn(face, e.shiftKey ? "'" : ''); return; }
   if (!solution) return;
-  if (e.key === 'ArrowRight') { set.playing(false); stepForward(pace()); }
-  else if (e.key === 'ArrowLeft') { set.playing(false); stepBack(pace()); }
+  if (e.key === 'ArrowRight') { stopPlay(); stepForward(pace()); }
+  else if (e.key === 'ArrowLeft') { stopPlay(); stepBack(pace()); }
   else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
 });
 
@@ -131,7 +131,7 @@ function showOnStage(shown) {
   solverCamera = null;
 }
 const stageChanged = (on) => {
-  if (on) { set.playing(false); puzzleMenu(false); if (solution) renderSolution(); }
+  if (on) { stopPlay(); puzzleMenu(false); if (solution) renderSolution(); }
 };
 set.timer(createTimer({
   puzzle: () => puzzle,
@@ -156,12 +156,12 @@ set.learn(createLearn({
 }));
 // Turns still running finish on the solver's cube before the stage changes over.
 $('timer-pick').addEventListener('click', async () => {
-  if (!timer.on) { set.playing(false); await queue; await view.dragDone; }
+  if (!timer.on) { stopPlay(); await queue; await view.dragDone; }
   learn.close();
   timer.toggle();
 });
 $('learn-pick').addEventListener('click', async () => {
-  if (!learn.on) { set.playing(false); await queue; await view.dragDone; }
+  if (!learn.on) { stopPlay(); await queue; await view.dragDone; }
   timer.close();
   learn.toggle();
 });

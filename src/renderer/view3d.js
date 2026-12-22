@@ -616,7 +616,8 @@ export class CubeView {
       down = null;
       this.controls.enabled = true;
       if (!d) return;
-      if (d.drag) { this.endDrag(d.drag); return; }
+      // A touch the system took away (a scroll, a call) was not let go: the layer goes back.
+      if (d.drag) { this.endDrag(d.drag, e.type === 'pointercancel'); return; }
       if (d.button !== 0 || !d.hit) return;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
       const data = d.hit.object.userData;
@@ -762,10 +763,10 @@ export class CubeView {
   // Lets go: the layer settles on the nearest turn it can make — a quarter on a cube, drag.unit on
   // a twisty puzzle (a clear pull of 17° or more counts as one) — and only then the model learns
   // about the move.
-  endDrag(drag) {
+  endDrag(drag, back = false) {
     const quarter = drag.unit || Math.PI / 2;
-    let turns = Math.round(drag.angle / quarter);
-    if (turns === 0 && Math.abs(drag.angle) > 0.3) turns = Math.sign(drag.angle);
+    let turns = back ? 0 : Math.round(drag.angle / quarter);
+    if (!back && turns === 0 && Math.abs(drag.angle) > 0.3) turns = Math.sign(drag.angle);
     const positive = ((turns % 4) + 4) % 4;
     const move = drag.finish ? drag.finish(turns) : positive ? { ...drag.move, turns: positive } : null;
     if (!move) turns = 0; // nothing to make (or not allowed now): back where it was

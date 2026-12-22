@@ -404,7 +404,7 @@ export const TWISTY = {
     solve: [], loose: ['u', 'l', 'r', 'b'],
   },
   pyraminxduo: {
-    label: 'Pyraminx Duo', size: 3.5, look: 'o köşeye bakarak', lift: 0.5, noPhotos: true,
+    label: 'Pyraminx Duo', size: 3.5, look: 'o köşeye bakarak', lift: 1.9, noPhotos: true,
     planes: tetra(PR), pieces: duoPieces, cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: 0 })),
     turns: Object.fromEntries([...'ULRB'].map((v, i) => [v, { cut: i, side: 1, order: 3, steps: [1, -1], text: DUO_TEXT[v] }])),
     solve: [...'ULRB'], loose: [],

@@ -19,7 +19,7 @@
 import { TWISTY, Twisty } from './twisty.js';
 import { SHAPES } from './shapes.js';
 import { Cube } from './cube.js';
-import { solidOf, CUBE_TURNS } from './unfold.js';
+import { solidOf, asks, CUBE_TURNS } from './unfold.js';
 import { isValid, toFaceLetters, reachable as cubeReachable } from './validate.js';
 
 const turn = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
@@ -75,6 +75,32 @@ export function reachable(cube) {
   const r = reachOf(cube);
   return r ? r.test(cube) : null;
 }
+
+// Brings the puzzle, which turns can reach as it stands, into the nearest state turns can also reach
+// that shows every colour asked for: pins, a list of { slot, dir, color } (as the stickers of netOf).
+// Nearest: the fewest pieces moved, as far as the search gets. Returns true when it was found, false when
+// there is no such state, and null when that is not known: the time (ms) ran out, or the puzzle is not
+// one that can be searched so.
+export function reachWith(cube, pins, ms = PATIENCE) {
+  const r = reachOf(cube), began = performance.now();
+  if (!r || !r.near) return null;
+  if (r.near(cube, pins, began + ms / 3)) return true;
+  // Too many pieces to move for that search. A chain whose first places are the painted ones needs none:
+  // once those are filled right, every place after them can be filled some way. (Making one for a
+  // puzzle of the Megaminx's size takes seconds.)
+  if (cube.cubies.length * (cube.twisty ? cube.built.group : CUBE_TURNS).length > 2500) return null;
+  const first = new Set(pins.map((p) => keyOf(p.slot)));
+  const model = cube.twisty ? new Twisty(cube.kind) : new Cube(cube.n, cube.kind);
+  const order = model.cubies.map((_, i) => i).sort((a, b) => first.has(keyOf(model.cubies[b].home)) - first.has(keyOf(model.cubies[a].home)));
+  const chain = build(cube.kind, null, true, [], order, began + ms);
+  return chain ? chain.fill(cube, pins, order, began + ms) : null;
+}
+
+// Whether a piece turned by g to the place pos shows there what the pins ask.
+const askAll = (cube, pins) => {
+  const list = pins.map((pin) => ({ slot: pin.slot, asked: asks(cube, pin) }));
+  return (c, g, pos) => list.every(({ slot, asked }) => !pos.every((x, i) => Math.abs(x - slot[i]) < 1e-4) || asked(c, g));
+};
 
 // A piece of a shape mod (a 3x3 inside) can stand turned in a way that shows no difference: a one-colour
 // edge of a Fisher cube the other way up. reachable() rightly lets that pass, but the 3x3 inside cannot be
@@ -159,33 +185,46 @@ const SQUARE2 = {
   },
 };
 
-// A puzzle of many layers (a Gigaminx), judged kind by kind: its kinds of pieces are free of each
-// other (each has three-cycles of its own, see solver/twisty.js), so the state can be reached when
-// each kind's can. Pieces of one colour that look alike may stand in each other's places: that kind
-// is always right.
+// A puzzle of many layers. Pieces of one colour that look alike may stand in each other's places, so
+// of such a kind (a crowd) only the colours are judged, see build(). The kinds are judged together, for they can hang on each other: a
+// Master Pyraminx's corner and the tip on it are turned by the same turns. Only a puzzle of many
+// pieces (a Gigaminx, a Teraminx) is judged kind by kind, which is far quicker; there every setting of
+// one kind goes with every setting of the others (counted: the settings of the kinds multiplied are
+// the settings of all of them together).
+const TOGETHER = 60; // pieces
 function buildKinds(name) {
   const { pieces } = new Twisty(name).built;
-  const kinds = new Map();
+  const kinds = [];
   pieces.forEach((q, i) => {
     if (!q.colored) return;
     const colours = q.faces.filter((f) => f.color).map((f) => f.color).sort().join('');
-    const key = colours.length + ':' + Math.hypot(...q.home).toFixed(2);
-    if (!kinds.has(key)) kinds.set(key, []);
-    kinds.get(key).push([i, colours]);
+    const far = Math.hypot(...q.home);
+    // The nearest two kinds of any puzzle here are 0.02 apart; the same kind differs by rounding alone.
+    let kind = kinds.find((k) => k.sides === colours.length && Math.abs(k.far - far) < 0.01);
+    if (!kind) kinds.push(kind = { sides: colours.length, far, list: [], colours: new Set() });
+    kind.list.push(i);
+    kind.colours.add(colours);
   });
-  const parts = [];
-  for (const list of kinds.values()) {
-    if (list[0][1].length === 1 && new Set(list.map(([, c]) => c)).size < list.length) continue;
-    parts.push(build(name, new Set(list.map(([i]) => i))));
-  }
+  const alike = (k) => k.sides === 1 && k.colours.size < k.list.length;
+  const told = kinds.filter((k) => !alike(k)).map((k) => k.list), crowds = kinds.filter(alike).map((k) => k.list);
+  const parts = told.flat().length <= TOGETHER ? [build(name, new Set(told.flat()), false, crowds)]
+    : [...told.map((list) => build(name, new Set(list))), ...crowds.map((list) => build(name, new Set(), false, [list]))];
   if (parts.some((part) => !part)) return null;
   return { points: parts.reduce((sum, part) => sum + part.points, 0), test: (cube) => parts.every((part) => part.test(cube)) };
 }
 
 // only: the pieces judged (all when not given). every: a turn of a piece that cannot be seen counts too
 // (each piece is marked by a point that no turn leaves in place, not by its stickers).
+// crowds: kinds of one-coloured pieces that look alike. Their places fall into the smallest sets that
+// hold whole colours and that every turn carries onto each other; within a set any order can be
+// reached. With one set the kind is always right. With more (the long centres of a 3x4x4: a colour of
+// the top never gets among those of the front) the sets are judged as if each were one piece.
 const ANY = [0.31, 0.57, 0.83];
-function build(name, only = null, every = false) {
+const NODES = 60000; // pieces tried in one search of reachWith, at most
+const PATIENCE = 900; // ... and ms for all of it, as the window waits for the colour just painted
+// order: the pieces' places in the order the chain is to take them (as they are numbered if not given);
+// such a chain is made while someone waits, so null comes back when it is not ready by the time until.
+function build(name, only = null, every = false, crowds = [], order = null, until = Infinity) {
   const fresh = () => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
   const model = fresh();
   const solid = solidOf(model);
@@ -223,7 +262,11 @@ function build(name, only = null, every = false) {
     return points.length - 1;
   };
   const base = [];
-  marks.forEach((list, i) => list.forEach((v) => base.push(add(homes[i], v))));
+  (order || homes.map((_, i) => i)).forEach((i) => marks[i].forEach((v) => base.push(add(homes[i], v))));
+  const crowded = crowds.map((list) => list.map((i) => {
+    const face = solid.faces(model.cubies[i]).find((f) => f.color), v = markOf(face);
+    return { i, v, color: face.color, point: add(homes[i], v) };
+  }));
   for (let p = 0; p < points.length; p++) {
     const { pos, v } = points[p];
     const i = lookUp(at, pos);
@@ -234,9 +277,42 @@ function build(name, only = null, every = false) {
     const i = lookUp(at, pos);
     return lookUp(index, [...turn(motion[i], pos), ...turn(motion[i], v)]);
   }));
-  const N = points.length;
+  let N = points.length;
 
-  const chain = schreierSims(perms, base, N);
+  // sets: [the pieces of a set, ...] of every crowd that has more than one; setOf: point → its set's number.
+  const root = points.map((_, p) => p), setOf = new Map(), sets = [];
+  const find = (p) => { while (root[p] !== p) p = root[p]; return p; };
+  for (const list of crowded) {
+    const own = points.map((_, p) => p).filter((p) => list.some((q) => q.point === p));
+    for (const q of list) root[find(q.point)] = find(list.find((o) => o.color === q.color).point);
+    // Two places of one set must be carried into one set by every turn.
+    for (let more = true; more;) {
+      more = false;
+      for (const perm of perms) for (const p of own) {
+        const a = find(perm[p]), b = find(perm[find(p)]);
+        if (a !== b) { root[a] = b; more = true; }
+      }
+    }
+    const roots = [...new Set(own.map(find))];
+    if (roots.length < 2) continue;
+    for (const p of own) setOf.set(p, sets.length + roots.indexOf(find(p)));
+    for (const r of roots) sets.push(list.filter((q) => find(q.point) === r));
+  }
+  // Each set is one more point.
+  if (sets.length) {
+    perms.forEach((perm, k) => {
+      const all = new Int32Array(N + sets.length);
+      all.set(perm);
+      sets.forEach((set, s) => { all[N + s] = N + setOf.get(perm[set[0].point]); });
+      perms[k] = all;
+    });
+    sets.forEach((_, s) => base.push(N + s));
+  }
+  const plainN = N;
+  N += sets.length;
+
+  const chain = base.length ? schreierSims(perms, base, N, until) : { has: () => true };
+  if (!chain) return null;
   return {
     points: N,
     test(cube) {
@@ -250,13 +326,114 @@ function build(name, only = null, every = false) {
           image.push(p);
         }
       }
+      for (const set of sets) {
+        const to = new Set(set.map(({ i, v }) => {
+          const { m } = cube.cubies[i];
+          return setOf.get(lookUp(index, [...turn(m, homes[i]), ...turn(m, v)]));
+        }));
+        if (to.size > 1 || to.has(undefined)) return false;
+        image.push(plainN + [...to][0]);
+      }
       return chain.has(image);
     },
+    // Not for a puzzle judged by sets or in parts: one state's pieces cannot be read off those.
+    near: sets.length || crowds.length || every || only ? null : nearState,
+    fill: every ? fillPlaces : null,
   };
+
+  // The pieces are given their places one by one, each only where the chain still allows it (so every
+  // state met is one turns reach), the way it stands now first; with one piece moved at most, then two, ...
+  function nearState(cube, pins, end) {
+    const group = cube.twisty ? cube.built.group : CUBE_TURNS, right = askAll(cube, pins);
+    const list = [];
+    for (let i = 0; i < cube.cubies.length; i++) {
+      if (!marks[i].length) continue;
+      const imageOf = (g) => marks[i].map((v) => lookUp(index, [...turn(g, homes[i]), ...turn(g, v)]));
+      const now = imageOf(cube.cubies[i].m).join(), seen = new Set(), ways = [];
+      for (const g of [cube.cubies[i].m, ...group]) {
+        const image = imageOf(g), key = image.join();
+        if (seen.has(key) || image.includes(undefined)) continue;
+        seen.add(key);
+        if (right(cube.cubies[i], g, turn(g, homes[i]))) ways.push({ g, image, moved: key === now ? 0 : 1 });
+      }
+      if (!ways.length) return false;
+      list.push({ i, ways });
+    }
+    const chosen = [];
+    let left = 0;
+    const go = (k, level, back, budget) => {
+      if (k === list.length) return true;
+      for (const w of list[k].ways) {
+        if (w.moved > budget) continue;
+        if (--left < 0 || (!(left % 64) && performance.now() > end)) return false;
+        let b = back;
+        for (let j = 0; j < w.image.length && b; j++) b = chain.sift(level + j, w.image[j], b);
+        if (!b) continue;
+        chosen[k] = w.g;
+        if (go(k + 1, level + w.image.length, b, budget - w.moved)) return true;
+      }
+      return false;
+    };
+    for (const budget of [1, 2, 3, 4]) {
+      if (performance.now() > end) return false;
+      left = NODES;
+      if (!go(0, 0, chain.start(), budget)) continue;
+      if (cube.twisty) {
+        const next = cube.state;
+        list.forEach(({ i }, k) => { const r = group.indexOf(chosen[k]); if (r >= 0) next[i] = r; });
+        cube.setState(next);
+      } else list.forEach(({ i }, k) => { cube.cubies[i].m = chosen[k].slice(); });
+      return true;
+    }
+    return false;
+  }
+
+  // Place by place in the chain's order: which piece fills it, turned which way; the one there now
+  // first. (The chain then holds the way back: the element that takes the state to the solved puzzle.)
+  // Returns true, false when no filling shows the pins, null when the search was cut short.
+  function fillPlaces(cube, pins, places, end) {
+    const group = cube.twisty ? cube.built.group : CUBE_TURNS, right = askAll(cube, pins);
+    const back = (g) => [g[0], g[3], g[6], g[1], g[4], g[7], g[2], g[5], g[8]];
+    const list = places.map((j) => {
+      const ways = [];
+      cube.cubies.forEach((c, i) => {
+        for (const g of group) {
+          const pos = turn(g, homes[i]);
+          if (!pos.every((x, k) => Math.abs(x - homes[j][k]) < 1e-4)) continue;
+          if (!right(c, g, pos)) continue;
+          const here = turn(c.m, homes[i]).every((x, k) => Math.abs(x - homes[j][k]) < 1e-4);
+          const point = lookUp(index, [...homes[i], ...turn(back(g), ANY)]);
+          if (point !== undefined) ways.push({ i, g, point, first: here ? (c.m.every((x, k) => Math.abs(x - g[k]) < 1e-4) ? 2 : 1) : 0 });
+        }
+      });
+      return ways.sort((a, b) => b.first - a.first);
+    });
+    const chosen = [];
+    let left = NODES, late = false;
+    const go = (k, undone) => {
+      if (k === list.length) return true;
+      for (const w of list[k]) {
+        if (late || --left < 0 || (!(left % 64) && performance.now() > end)) { late = true; return false; }
+        const b = chain.sift(k, w.point, undone);
+        if (!b) continue;
+        chosen[k] = w;
+        if (go(k + 1, b)) return true;
+      }
+      return false;
+    };
+    if (!go(0, chain.start())) return late ? null : false;
+    if (cube.twisty) {
+      const next = cube.state;
+      for (const w of chosen) next[w.i] = group.indexOf(w.g);
+      cube.setState(next);
+    } else for (const w of chosen) cube.cubies[w.i].m = w.g.slice();
+    return true;
+  }
 }
 
-// A stabiliser chain with the given base. has(image): image[k] is where base[k] goes.
-function schreierSims(gens, base, N) {
+// A stabiliser chain with the given base. has(image): image[k] is where base[k] goes. Null when it is
+// not ready by the time until.
+function schreierSims(gens, base, N, until = Infinity) {
   const ident = () => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[i] = i; return p; };
   const compose = (a, b) => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[i] = a[b[i]]; return p; }; // a after b
   const invert = (a) => { const p = new Int32Array(N); for (let i = 0; i < N; i++) p[a[i]] = i; return p; };
@@ -267,6 +444,7 @@ function schreierSims(gens, base, N) {
     L.orbit = new Map([[b, [id, id]]]);
     const queue = [b];
     for (let q = 0; q < queue.length; q++) {
+      if (performance.now() > until) return;
       const p = queue[q], u = L.orbit.get(p)[0];
       for (const s of L.gens) {
         const t = s[p];
@@ -291,7 +469,11 @@ function schreierSims(gens, base, N) {
   const addGen = (k, h) => {
     for (let j = 0; j <= k; j++) { levels[j].gens.push(h); grow(j); }
   };
-  for (const g of gens) { const r = sift(g); if (r) addGen(r.k, r.h); }
+  for (const g of gens) {
+    if (performance.now() > until) return null;
+    const r = sift(g);
+    if (r) addGen(r.k, r.h);
+  }
 
   // Random elements by product replacement, from a fixed seed so the chain is the same every time.
   let seed = 12345;
@@ -309,11 +491,19 @@ function schreierSims(gens, base, N) {
     return acc;
   }
   for (let quiet = 0; quiet < 60; ) {
+    if (performance.now() > until) return null;
     const r = sift(step());
     if (r) { addGen(r.k, r.h); quiet = 0; } else quiet++;
   }
 
   return {
+    start: ident,
+    // One point at a time: back undoes the points before level k; back with base[k] → point undone too,
+    // or null when no element of the group goes on so.
+    sift(k, point, back) {
+      const hit = levels[k].orbit.get(back[point]);
+      return hit ? compose(hit[1], back) : null;
+    },
     has(image) {
       const r = image.slice();
       for (let k = 0; k < levels.length; k++) {

@@ -14,6 +14,7 @@
 //   twisty   - a puzzle of core/twisty.js: the turn of each piece, as there; solved when all coloured
 //              pieces stand as one turn of the whole puzzle would put them.
 
+import { SHAPES } from './shapes.js';
 import { FACES, NORMALS, QUARTER, IDENTITY, mul, rot, faceCell, parseMove, invertMove, Cube } from './cube.js';
 import { Twisty } from './twisty.js';
 import { undoMove } from './rewind.js';
@@ -524,7 +525,11 @@ function turnView(puzzle) {
     return C.count(at, ax);
   };
   const low = cornerAt.length === 7 ? (s) => lowBy(s, null) : null;
+  const shape = SHAPES[puzzle.kind];
   return {
+    // The centres of a big mirror cube may stand in each other's places (Cube.isSolved), and only the
+    // puzzle with each in its own is aimed at: a way found is not known to be the shortest.
+    partial: n > 3 && !!shape && !!shape.metal && !shape.exact,
     ways: [{ start, target: new Uint8Array(N), id: 'turn|' + n }], moves, same: sameAxis, beamSame: sameLayers,
     apply: (s, out, m) => { for (let i = 0; i < N; i++) out[i] = m.next[i * 24 + s[i]]; return true; },
     key: turnKey,
@@ -645,8 +650,9 @@ function twistyView(puzzle) {
   // Solved means the coloured pieces stand as one turn of the whole puzzle puts them: the turns most
   // of them agree with now (a puzzle with no fixed centres, like the Kilominx, may agree with several).
   // A piece no turn moves from its place (a Megaminx centre) leaves only the whole turns that keep
-  // it there; with none (a Dino cube), every whole turn may be the target.
-  const anchors = keep('twisty-anchors|' + puzzle.kind, () => pieces.map((p, i) => i).filter((i) =>
+  // it there; with none (a Dino cube), every whole turn may be the target. Only a piece that is seen
+  // counts: the core of a Dino cube says nothing about how it looks.
+  const anchors = keep('twisty-anchors|' + puzzle.kind, () => pieces.map((p, i) => i).filter((i) => colored[i] &&
     Object.values(turns).every((t) => !t.hit[i][0] || t.steps.every((st) => near(place(puzzle.built.group[t.g[st]], pieces[i].home), pieces[i].home)))));
   const where = (i, r) => place(puzzle.built.group[r], pieces[i].home);
   const turnList = Object.values(turns);
@@ -696,8 +702,14 @@ function twistyView(puzzle) {
   ways = ways.filter((w) => !w.drop);
   // Many may be left on a puzzle with no anchor (60 on a Kilominx): the likeliest are searched, and a
   // way found is then not known to be the shortest.
-  const partial = ways.length > WAYS;
-  ways = ways.slice(0, WAYS);
+  // The same where two pieces look alike: the other may stand in the place of the one, and the target
+  // is the puzzle with each in its own.
+  const twins = keep('twisty-twins|' + puzzle.kind, () => pieces.some((p, i) => colored[i] && !p.loose
+    && pieces.some((q, j) => j > i && colored[j] && !q.loose && p.look.includes(q.look[e]))));
+  // A small puzzle has at most twelve ways to stand and time for them all.
+  const most = puzzle.def.big ? WAYS : 2 * WAYS;
+  const partial = ways.length > most || twins;
+  ways = ways.slice(0, most);
   // On a Square-1 a turn of the layers that is not the last can only be followed by «/»: the search
   // makes the two at once, and drops a turn after which «/» is blocked.
   const slash = square1 ? moves.find((m) => m.group === '/') : null;
@@ -793,12 +805,21 @@ function search(v, check, maxDepth, until, sure) {
   const first = performance.now();
   let made = 0;
   const ways = v.ways.map((w) => ({ ...w, real: w.out || plain, t: table(w.id, () => buildTable({ ...v, target: w.target }, first + (TABLE_MS * ++made) / fresh)) }));
+  // The puzzle may stand in the tables of several targets, nearer to one than to another. The shortest
+  // of those ways is the shortest there is when no table without the puzzle could hide a shorter one.
+  let near = null;
+  const without = [];
   for (const w of ways) {
     const home = w.t.at.get(v.key(w.start));
-    if (home < 0) continue;
-    const way = w.real(tail(w.t, v, home));
-    if (way && check(way)) return shortest(way);
+    const way = home < 0 ? null : w.real(tail(w.t, v, home));
+    if (!way || !check(way)) {
+      if (home >= 0) without.push(-1); // held, but by a way that does not work: nothing is known of it
+      else if (!w.t.whole) without.push(w.t.reach);
+      continue;
+    }
+    if (!near || way.length < near.length) near = way;
   }
+  if (near) return without.every((reach) => reach >= near.length - 1) ? shortest(near) : near;
   // A whole table not holding the puzzle is a target it cannot reach: it is not searched.
   const open = ways.filter((w) => !w.t.whole);
   if (!open.length) return null;

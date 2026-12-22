@@ -1,8 +1,8 @@
 // Painting: the palette under the cube, and a colour put on a square of the net or of the 3D puzzle.
 import { cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
-import { repaint, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
-import { reachable, settle } from '../core/reach.js';
+import { repaint, showing, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
+import { reachable, reachWith, settle } from '../core/reach.js';
 import { t } from './i18n.js';
 import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked } from './state.js';
 import { drawNet } from './stage.js';
@@ -14,27 +14,40 @@ const nudgePalette = () => {
   requestAnimationFrame(() => $('palette').classList.add('nudge'));
 };
 let noteBack = null;
+// The places painted one after another on the puzzle as it stands (or clicked with the colour they
+// have): the next colour keeps them if a way to is found in time; one that had to give way is let go. Any other change (a turn, undo, another puzzle) begins the list anew.
+let pinned = { cube: null, at: '', list: [] };
+const standing = (c) => JSON.stringify(c.cubies.map((q) => (c.twisty ? q.r : q.m)));
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
 // puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
 const piecePaint = () => (cube.twisty && !cube.clock && !cube.def.glued) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
-  if (!sticker || sticker.color === paint) return;
-  const target = cube;
+  if (!sticker) return;
+  const target = cube, color = paint; // as they were when clicked: turns may still be running
   set.queue(queue.then(() => view.dragDone).then(() => {
     if (cube !== target) return;
+    if (pinned.cube !== cube || pinned.at !== standing(cube)) pinned = { cube, at: '', list: [] };
+    const pins = pinned.list, one = { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side };
+    const apart = (p) => [...p.slot, ...p.dir].some((x, k) => Math.abs(x - [...one.slot, ...one.dir][k]) > 1e-4);
+    const keep = () => { pinned = { cube, at: standing(cube), list: [...pins.filter((p) => apart(p) && showing(cube, p)), one] }; };
+    if (showing(cube, one)) { keep(); return; }
     const before = keepOf(cube);
-    const done = repaint(cube, sticker, paint, (c) => reachable(c) !== false);
+    // The last search decides whether the colour is refused, so it may take longer.
+    const find = (list, last) => reachWith(cube, list, last ? 3000 : undefined);
+    const done = repaint(cube, { ...sticker, color: '' }, color, (c) => reachable(c) !== false, { pins, find });
     if (done !== true) {
       $('net-note').textContent = done === 'unsolvable'
         ? t('Bu renk orada olursa bulmaca hiçbir hamleyle çözülemez; o yerde bu renk olamaz.')
-        : t('Bu bulmacanın hiçbir parçası orada bu rengi gösteremez.');
+        : done === 'unsure' ? t('Bu renge uyan bir dizilim bulunamadı. Önce başka kareleri boya, sonra yeniden dene.')
+          : t('Bu bulmacanın hiçbir parçası orada bu rengi gösteremez.');
       clearTimeout(noteBack);
       noteBack = setTimeout(drawNet, 2500);
       return;
     }
     settle(cube); // a piece turned unseen would leave the cube inside out of the solver's reach
     const after = keepOf(cube);
+    keep();
     putBack(before);
     remember();
     putBack(after);

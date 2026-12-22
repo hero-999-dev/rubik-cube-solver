@@ -128,3 +128,22 @@ test('a way the beam finds is made shorter while time is left, and still solves'
   c.apply(way.join(' '));
   assert.ok(c.isSolved(), way.join(' '));
 });
+
+test('a way is called the shortest on a Dino cube, never on one whose pieces look alike', () => {
+  const run = (name) => shortWay(new Twisty(name).apply(new Twisty(name).moves().filter((m) => !m.endsWith("'")).slice(0, 4).join(' ')), { ms: 3000 });
+  assert.equal(run('dino').shortest, true);
+  assert.ok(!run('dino4').shortest);
+});
+
+test('a way on a mirror cube whose centres look alike is not called the shortest', () => {
+  assert.ok(!shortWay(make('mirror4').apply("2F2 U 2R2 U' 2L2 U")).shortest);
+  assert.equal(shortWay(make('ghost').apply('U R')).shortest, true);
+});
+
+test('of several ways the puzzle can stand solved, the nearest gives the way', () => {
+  const domino = shortWay(new Twisty('domino').apply('U2 D2 B2 R2 L2 B2'));
+  assert.equal(domino.length, 4);
+  const tower = new Twisty('tower');
+  tower.setState([0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
+  assert.equal(shortWay(tower).length, 2);
+});

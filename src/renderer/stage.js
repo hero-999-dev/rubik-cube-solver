@@ -15,7 +15,7 @@ import { rcs, $, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, l
 import { showPalette } from './paint.js';
 import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
-import { buildMethods, closeSolution } from './solve.js';
+import { buildMethods, closeSolution, cameByTurns } from './solve.js';
 import { pending } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
@@ -46,7 +46,7 @@ function reachNote() {
   const key = cube.kind + cube.n + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
   if (reachMemo.key === key) return reachMemo.text;
   let text = '';
-  if (reachable(cube) === false) {
+  if (!cameByTurns() && reachable(cube) === false) {
     const want = cube.kind === 'nxn' ? cube.n * cube.n : 0;
     const off = want ? Object.entries(colorCounts(cube.facelets())).filter(([, k]) => k !== want) : [];
     text = off.length

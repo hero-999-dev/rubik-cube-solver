@@ -5,7 +5,7 @@ import { CLOCK_ORDER } from '../core/clock.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
-import { describe, closeSolution } from './solve.js';
+import { describe, closeSolution, applyRun } from './solve.js';
 
 // ---------- undo ----------
 // Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
@@ -60,15 +60,31 @@ export function undo(way) {
 // How long one step of the answer takes, in ms: the slider is the speed, so further right is shorter.
 export const pace = () => 1020 - Number($('speed').value);
 
+// A reset drops the turns still waiting: each is made only in the round it was asked for.
+let round = 0;
+
 // Every turn goes through one queue, so animations never overlap.
 export function turn(text, ms = pace() * 0.6) {
-  const target = cube;
+  const target = cube, asked = round;
   set.queue(queue.then(() => {
-    if (cube !== target) return undefined;
+    if (cube !== target || asked !== round) return undefined;
     const move = target.twisty ? target.parse(text) : parseMove(text, target.n);
     // The timer's puzzle is on the stage: the turn is made on the cube alone, seen when the timer closes.
     if (view.cube !== target) { if (!target.allowed || target.allowed(move)) target.applyParsed(move); return undefined; }
     return view.animate(move, ms);
+  }).catch((err) => console.error(err)));
+  return queue;
+}
+
+// The start of a long run of turns, made at once; only the last SEEN of the run are shown one by one.
+export const SEEN = 24;
+export function hurry(texts) {
+  if (!texts.length) return queue;
+  const target = cube, asked = round;
+  set.queue(queue.then(() => view.dragDone).then(() => {
+    if (cube !== target || asked !== round) return;
+    applyRun(texts.map((text) => (target.twisty ? target.parse(text) : parseMove(text, target.n))));
+    if (view.cube === target) view.sync();
   }).catch((err) => console.error(err)));
   return queue;
 }
@@ -79,10 +95,10 @@ export function turn(text, ms = pace() * 0.6) {
 let blockedBack = null;
 export const blockedText = (move) => t('{move} şu an yapılamaz: bir parça bu katmanı kilitliyor.', { move });
 export function pressTurn(text, ms = pace() * 0.6) {
-  const target = cube;
+  const target = cube, asked = round;
   if (!firstBlocked(target, [text])) closeSolution(); // at once, so no later step of it is queued
   set.queue(queue.then(() => view.dragDone).then(() => {
-    if (cube !== target) return undefined;
+    if (cube !== target || asked !== round) return undefined;
     const blocked = firstBlocked(target, [text]);
     clearTimeout(blockedBack);
     $('blocked').hidden = !blocked;
@@ -112,12 +128,15 @@ export const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : sc
 export function doScramble() {
   closeSolution();
   rememberLater();
-  for (const m of randomMoves()) turn(m, 70);
+  const moves = randomMoves();
+  hurry(moves.slice(0, -SEEN));
+  for (const m of moves.slice(-SEEN)) turn(m, 70);
   return queue;
 }
 
 export function doReset() {
   closeSolution();
+  round++;
   rememberLater();
   set.queue(queue.then(() => view.dragDone).then(() => { cube.reset(); view.sync(); view.resetCamera(); }));
   return queue;

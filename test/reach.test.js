@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { solveAny } from '../src/solver/index.js';
+import { solveTwisty } from '../src/solver/twisty.js';
 import { reachable, reachOf, settle } from '../src/core/reach.js';
 import { repaint, netOf, colorsOf, paintable } from '../src/core/unfold.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
@@ -111,5 +112,43 @@ test('painting with the check keeps the puzzle solvable, or refuses', () => {
       assert.ok(r === true || r === false || r === 'unsolvable', name);
       assert.equal(reachable(c), true, name);
     }
+  }
+});
+
+test('a long centre of a 3x4x4 cannot change places with one of a face beside it', () => {
+  const { pieces, group } = new Twisty('cuboid344').built;
+  const carry = (m, v) => [0, 3, 6].map((k) => m[k] * v[0] + m[k + 1] * v[1] + m[k + 2] * v[2]);
+  const at = (h) => pieces.findIndex((p) => p.home.every((x, k) => Math.abs(x - h[k]) < 1e-4));
+  const swapped = (a, b) => {
+    const to = (i, j) => group.findIndex((m) => carry(m, pieces[i].home).every((x, k) => Math.abs(x - pieces[j].home[k]) < 1e-4));
+    const state = new Twisty('cuboid344').state;
+    [state[a], state[b]] = [to(a, b), to(b, a)];
+    return new Twisty('cuboid344').setState(state);
+  };
+  const front = at([0, -0.5, -1.5]);
+  assert.equal(reachable(swapped(front, at([0, -1.5, -0.5]))), false);
+  // The face across is another matter: turns bring a centre there, and the solver finds them.
+  const across = swapped(front, at([0, -0.5, 1.5]));
+  assert.equal(reachable(across), true);
+  assert.equal(solveTwisty('cuboid344', across.state).ok, true);
+});
+
+test('the corners of a Master and a Professor Pyraminx are judged together with their tips', () => {
+  // Three corners sent round without their tips: each kind alone could do it, the two together cannot.
+  for (const name of ['masterpyraminx', 'professorpyraminx']) {
+    const { pieces, group } = new Twisty(name).built;
+    const carry = (m, v) => [0, 3, 6].map((k) => m[k] * v[0] + m[k + 1] * v[1] + m[k + 2] * v[2]);
+    const size = (p) => Math.hypot(...p.home);
+    const three = pieces.filter((p) => p.colored && p.faces.filter((f) => f.color).length === 3).sort((a, b) => size(a) - size(b));
+    const corners = three.slice(0, 4), tips = three.slice(4);
+    const still = corners[3].home;
+    const g = group.findIndex((m, i) => i && carry(m, still).every((x, k) => Math.abs(x - still[k]) < 1e-4));
+    const sent = (list) => {
+      const state = new Twisty(name).state;
+      for (const p of list) state[pieces.indexOf(p)] = g;
+      return new Twisty(name).setState(state);
+    };
+    assert.equal(reachable(sent(corners)), false, name);
+    assert.equal(reachable(sent([...corners, ...tips])), true, name);
   }
 });
