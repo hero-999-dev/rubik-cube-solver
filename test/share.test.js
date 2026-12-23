@@ -9,7 +9,8 @@ import { Clock } from '../src/core/clock.js';
 import { countMarks, marksNow, putMarks, middles } from '../src/core/marks.js';
 import { inverse } from '../src/core/lessons/index.js';
 import { PATTERNS } from '../src/core/patterns.js';
-import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare } from '../src/core/share.js';
+import { reachable } from '../src/core/reach.js';
+import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare, holdsMoves } from '../src/core/share.js';
 import { solveAny } from '../src/solver/index.js';
 import { WORDS } from '../src/renderer/i18n.js';
 
@@ -25,7 +26,7 @@ const back = (moves, name) => moves.slice().reverse().map((m) => inverse(m, name
 // The bytes of a link made by hand, with the check sum that makes them pass for whole.
 const sum = (b) => { let h = 0x811c9dc5; for (const v of b) h = Math.imul(h ^ v, 0x01000193) >>> 0; return (h ^ (h >>> 16)) & 0xffff; };
 const text64 = (b) => Buffer.from(b).toString('base64url');
-const craft = (b) => '1r' + text64([...b, sum(b) >> 8, sum(b) & 255]);
+const craft = (b, version = '1') => version + 'r' + text64([...b, sum(b) >> 8, sum(b) & 255]);
 const name = (s) => [s.length, ...Buffer.from(s, 'latin1')];
 const packed = async (bytes) => text64(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
 
@@ -93,6 +94,66 @@ test('a link of the biggest cube holds thousands of moves', async () => {
   assert.deepEqual(r.moves, moves.map((m) => m.replace(/^2(?=.w)/, '')));
   assert.equal(r.solves, null); // too many to play when the link is opened
   await assert.rejects(encodeShare({ puzzle: '21x21', ...snapshot(c), moves: scramble(21, MOST_MOVES + 1) }));
+});
+
+// ---------- links without their moves ----------
+
+const ROOM = 2000 - 'https://hero-999-dev.github.io/rubik-cube-solver/renderer/#s='.length;
+
+test('a link too long leaves the moves out, and the same moves are found again', async () => {
+  for (const [puzzle, n] of [['11x11', 11], ['21x21', 21]]) {
+    const c = fresh(puzzle).apply('x y ' + scramble(n).join(' '));
+    const r = solveAny({ n, cubies: c.cubies.map((x) => x.m) }); // as the app asks for a cube it turned itself
+    const sent = { puzzle, ...snapshot(c), look: LOOK, moves: r.moves, stages: r.stages };
+    assert.ok((await encodeShare(sent)).length > ROOM, puzzle);
+    const text = await encodeShare({ ...sent, most: ROOM });
+    assert.match(text, /^2[rz][\w-]+$/);
+    assert.equal(holdsMoves(text), false);
+    assert.ok(text.length <= ROOM, puzzle + ' ' + text.length);
+    const back = await decodeShare(text);
+    assert.equal(how(back.cube), how(c));
+    assert.deepEqual([back.puzzle, back.look, back.photo, back.moves, back.stages, back.pattern, back.count, back.solves], [puzzle, LOOK, false, null, [], '', r.moves.length, null]);
+    const again = solveAny({ n, colors: back.cube.facelets() }); // as it asks for a cube that came as its colours
+    assert.equal(again.ok, true);
+    assert.equal(back.same(again.moves), true, puzzle);
+    assert.equal(back.same(again.moves.with(5, again.moves[5] === 'U' ? 'D' : 'U')), false);
+    assert.equal(back.same(again.moves.slice(1)), false);
+  }
+});
+
+test('marks, labels and a pattern go in a link without moves', async () => {
+  const c = fresh('12x12').apply(scramble(12).join(' ')), moves = scramble(12, 2500);
+  putMarks(c, Array.from({ length: 864 }, (_, i) => [null, 'guess', 'doubt', 'place'][(i * i) % 7 % 4]));
+  c.labels = true;
+  const text = await encodeShare({ puzzle: '12x12', ...snapshot(c), look: LOOK, moves, stages: [{ label: 'Merkezler', count: 2000 }, { label: 'Desen: ' + PATTERNS.checker.label, count: 500 }], most: ROOM });
+  assert.equal(text[0], '2');
+  assert.ok(text.length <= ROOM);
+  const r = await decodeShare(text);
+  assert.equal(how(r.cube), how(c));
+  assert.deepEqual([r.cube.labels, r.pattern, r.look], [true, 'checker', LOOK]);
+  assert.equal(r.same(moves), true);
+});
+
+test('the biggest twisty puzzle fits, and what fits whole keeps its moves', async () => {
+  const c = new Twisty('teraminx');
+  c.apply(c.scramble().join(' '));
+  const sent = { puzzle: 'teraminx', ...snapshot(c), moves: c.scramble(3000), most: ROOM };
+  const text = await encodeShare(sent);
+  assert.equal(text[0], '2');
+  assert.ok(text.length <= ROOM);
+  const r = await decodeShare(text);
+  assert.equal(how(r.cube), how(c));
+  assert.equal(r.same(sent.moves), true);
+  assert.equal((await encodeShare({ ...sent, moves: c.scramble(20) }))[0], '1');
+  // Puzzles with several ways of being solved, or whose states cannot be judged, always keep them.
+  for (const puzzle of ['3x3', 'mirror4', 'skewb', 'bicube', 'clock']) {
+    const p = fresh(puzzle), way = p.twisty ? p.scramble(400) : scramble(p.n, 400);
+    assert.equal((await encodeShare({ puzzle, ...snapshot(p), moves: way, most: 0 }))[0], '1', puzzle);
+  }
+});
+
+test('every puzzle whose moves may be left out can be judged', () => {
+  for (const [kind, def] of Object.entries(TWISTY)) if (def.big) assert.equal(reachable(new Twisty(kind)), true, kind);
 });
 
 test('moves that do not solve a plain cube are no solution', async () => {
@@ -175,6 +236,20 @@ for (const [puzzle, [mix, moves, text]] of Object.entries(FROZEN))
     assert.equal(how(r.cube), how(fresh(puzzle).apply(mix)));
     assert.equal(r.moves.join(' '), moves);
     assert.deepEqual(r.stages, [{ label: 'Kısa yol', count: r.moves.length }]);
+  });
+
+// The same for links without moves: the puzzle, the pattern and the check sum of the sender's moves.
+const FROZEN_2 = {
+  '4x4': ["R 2U' 3Fw2 D L2 2B", 'checker', '2rAzR4NAAAMJEi22yyYdhjNSTzImPcKFp-4pouoZTiKB4RpJTmNxUA9ufEoIpJNQ'],
+  megaminx: ["R U2' F' DR", '', '2rCG1lZ2FtaW54AAAQRzVCk01LJG_3ojNf33jbLjbt9k1ybl5b1V63RDAQkgPvvjw2XQF3YXZpdsEsAAD02t476VJG'],
+};
+const longWay = (mix, puzzle) => { const way = back(mix.split(' '), puzzle); return [...way, ...Array.from({ length: 240 }, (_, i) => way[i * i % 11 % way.length])]; };
+for (const [puzzle, [mix, pattern, text]] of Object.entries(FROZEN_2))
+  test('a link of ' + puzzle + ' without moves made earlier still opens', async () => {
+    const r = await decodeShare(text), moves = longWay(mix, puzzle);
+    assert.deepEqual([r.puzzle, r.pattern, r.count, r.moves], [puzzle, pattern, moves.length, null]);
+    assert.equal(how(r.cube), how(fresh(puzzle).apply(mix)));
+    assert.equal(r.same(moves), true);
   });
 
 const bad = (text, why) => assert.rejects(decodeShare(text), (e) => e instanceof Error, why);
@@ -263,6 +338,55 @@ test('moves that are none, too many, blocked or unknown are refused', async () =
   const c = new Twisty('bicube'), all = c.moves(), locked = all.findIndex((m) => !c.allowed(c.parse(m)));
   assert.ok(locked >= 0);
   await bad(craft([...name('bicube'), 0, ...c.state, 0, 0, 2, locked, locked]));
+});
+
+test('a link without moves is checked as strictly', async () => {
+  const turned = new Cube(4).apply('R 2U'), mega = new Twisty('megaminx').apply('R');
+  const digits = (values, base) => { // as pack() writes them
+    const size = ((BigInt(base) ** BigInt(values.length) - 1n).toString(16).length + 1) >> 1;
+    return [...Buffer.from(values.reduce((all, v) => all * BigInt(base) + BigInt(v), 0n).toString(16).padStart(size * 2, '0'), 'hex')];
+  };
+  const four = digits(snapshot(turned).state, 6), tail = [0, 0, 9, 1, 2, 3, 4], group = mega.built.group.length;
+  assert.ok(await decodeShare(craft([...name('4x4'), 0, ...four, ...tail], '2'))); // the same by hand is right
+  assert.ok(await decodeShare(craft([...name('megaminx'), 0, ...digits(mega.state, group), ...tail], '2')));
+  const swapped = snapshot(turned).state, i = swapped.findIndex((v) => v !== swapped[0]);
+  [swapped[0], swapped[i]] = [swapped[i], swapped[0]];
+  const torn = mega.state.slice(), moved = mega.state.findIndex((v, k) => v && mega.position(mega.cubies[k]).some((x, a) => Math.abs(x - mega.cubies[k].home[a]) > 0.1));
+  torn[moved] = 0; // one piece of the turned side put back alone
+  const twisted = new Twisty('megaminx'), corner = twisted.built.pieces.findIndex((p) => p.faces.filter((f) => f.color).length === 3);
+  const inPlace = twisted.built.group.map((_, g) => g).filter((g) => { twisted.setState(mega.state.map((_, k) => (k === corner ? g : 0))); return twisted.position(twisted.cubies[corner]).every((x, a) => Math.abs(x - twisted.cubies[corner].home[a]) < 1e-6); });
+  assert.equal(inPlace.length, 3);
+  for (const [why, bytes] of Object.entries({
+    'a puzzle that keeps its moves': [...name('3x3'), 0, ...digits(solved3, 6), ...tail],
+    'a mirror cube': [...name('mirror4'), 0, ...digits(Array(56).fill(0), 24), ...tail],
+    'a clock': [...name('clock'), 0, ...digits(Array(19).fill(0), 12), ...tail],
+    'a number too big': [...name('4x4'), 0, ...four.map(() => 255), ...tail],
+    'a corner no cube has': [...name('4x4'), 0, ...digits(swapped, 6), ...tail],
+    'all white': [...name('4x4'), 0, ...four.map(() => 0), ...tail],
+    'solved already': [...name('4x4'), 0, ...digits(snapshot(new Cube(4)).state, 6), ...tail],
+    'solved already, megaminx': [...name('megaminx'), 0, ...digits(new Twisty('megaminx').state, group), ...tail],
+    'two in one place, megaminx': [...name('megaminx'), 0, ...digits(torn, group), ...tail],
+    'a stage that is no pattern': [...name('4x4'), 0, ...four, 3, ...tail.slice(1)],
+    'a pattern of the 3x3': [...name('4x4'), 0, ...four, STAGES.indexOf('Desen: ' + PATTERNS.superflip.label), ...tail.slice(1)],
+    'a pattern on a megaminx': [...name('megaminx'), 0, ...digits(mega.state, group), STAGES.indexOf('Desen: ' + PATTERNS.checker.label), ...tail.slice(1)],
+    'no such stage': [...name('4x4'), 0, ...four, 250, ...tail.slice(1)],
+    'no moves': [...name('4x4'), 0, ...four, 0, 0, 0, 1, 2, 3, 4],
+    'too many moves': [...name('4x4'), 0, ...four, 0, 255, 255, 1, 2, 3, 4],
+    'cut short': [...name('4x4'), 0, ...four, ...tail.slice(0, -1)],
+    'bytes left over': [...name('4x4'), 0, ...four, ...tail, 0],
+    'pictures': [...name('4x4'), 4, ...four, ...tail],
+    'marks on a megaminx': [...name('megaminx'), 1, ...digits(mega.state, group), ...tail],
+    'marks left out': [...name('4x4'), 1, ...four, ...tail],
+  })) await bad(craft(bytes, '2'), why);
+  // Whether turns solve a twisty one is left to the solver's process: looking takes seconds.
+  const beyond = await decodeShare(craft([...name('megaminx'), 0, ...digits(new Twisty('megaminx').state.with(corner, inPlace[1]), group), ...tail], '2'));
+  assert.equal(beyond.fits, null);
+  assert.equal((await decodeShare(craft([...name('4x4'), 0, ...four, ...tail], '2'))).fits, true);
+  assert.equal(solveAny({ twisty: 'megaminx', state: beyond.cube.state, check: true }).error, 'unreachable');
+  assert.equal(solveAny({ twisty: 'megaminx', state: mega.state, check: true }).ok, true);
+  const began = performance.now();
+  for (let k = 0; k < 700; k++) await bad(craft([...name(NAMES[k % NAMES.length]), ...Array.from({ length: Math.floor(Math.random() * 1500) }, (_, j) => (j ? Math.floor(Math.random() * 256) : 0))], '2'));
+  assert.ok(performance.now() - began < 20000);
 });
 
 test('random bytes with a right check sum are refused too', async () => {

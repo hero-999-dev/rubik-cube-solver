@@ -30,7 +30,8 @@ or the copy on GitHub Pages, built from this repository:
   solution solves the cube on screen, and your own only if the guess is right. Add another photo,
   or paint the squares you know and let the rest be guessed again. Cubes in unusual colours
   (pastel, black for white) are read from two opposite corners or from most of the faces: colours
-  that look alike are grouped, and the cube is shown in the colours of the photos. Colours that are
+  that look alike are grouped, and the cube is shown in the colours of the photos. For very pale
+  or muted colours the two opposite corners do best: they show every square. Colours that are
   too close to each other, such as shades of grey, still need six photos.
 - **Picture cube (new, still rough):** a 3x3 with a picture on each face, read from six photos of
   the mixed cube and, if you have them, photos of the solved pictures. Each face is cut from your
@@ -47,6 +48,9 @@ or the copy on GitHub Pages, built from this repository:
   net says so (on a plain cube with the colours that do not add up).
 - **A link for each solution:** *Çözümü paylaş* copies a link; whoever opens it sees the same puzzle with
   the same moves, ready at the first step. Everything is in the link itself, nothing is kept on a server.
+  On the biggest puzzles (about 10x10 and up, Teraminx) the moves would make the link too long for some
+  messaging apps: they are left out, and the page that opens the link solves the puzzle again and says
+  whether the moves came out the same.
 - **Works offline:** reading, building and solving all run in code on your computer, with nothing
   sent anywhere.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,

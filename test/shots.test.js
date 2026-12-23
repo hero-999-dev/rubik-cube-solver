@@ -5,6 +5,7 @@ import { readShot, fromReads, readBoth, readPhotos, photoKinds, reachOf } from '
 import { Twisty } from '../src/core/twisty.js';
 import { Cube, scramble } from '../src/core/cube.js';
 import { solveAny } from '../src/solver/index.js';
+import { findFace } from '../src/core/stickers.js';
 import { shoot, seeded } from './shots-kit.js';
 
 const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
@@ -62,6 +63,13 @@ test('every twisty puzzle and the void and super cubes can be read; the shape pu
     assert.equal(canRead(kind), true, kind);
   }
   for (const kind of ['nxn', 'mirror', 'fisher', 'axis']) assert.equal(canRead(kind), false, kind);
+});
+
+test('the ring of stickers on a megaminx is not taken for the face of a 3x3, seen at a slant or not; a void cube is', () => {
+  const sides = (kind, way) => photosOf(kind, 31, '', way).images.slice(0, 5).map((image) => { const f = findFace(image); return f.ok ? f.rows : 0; });
+  assert.ok(!sides('megaminx').includes(3));
+  assert.deepEqual(sides('void'), [3, 3, 3, 3, 3]);
+  assert.deepEqual(sides('void', { tilt: 0.3, away: 4 }), [3, 3, 3, 3, 3]);
 });
 
 test('too few photos are told, not guessed', () => {

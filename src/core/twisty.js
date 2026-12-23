@@ -1041,3 +1041,15 @@ export function firstBlocked(puzzle, texts) {
   }
   return null;
 }
+
+// The two halves of the middle layer of a Square-1 or a Square-2, as numbers of pieces: the left one never
+// moves, the right one stands as at home (0) or as «/» turns it over (over, a rotation index).
+const halves = new Map();
+export function halvesOf(kind) {
+  if (!halves.has(kind)) {
+    const p = new Twisty(kind), middle = p.cubies.map((_c, i) => i).filter((i) => Math.abs(p.cubies[i].home[1]) < 0.2);
+    const right = middle.find((i) => p.cubies[i].home[0] > 0), left = middle.find((i) => i !== right);
+    halves.set(kind, { left, right, over: p.apply('/').cubies[right].r });
+  }
+  return halves.get(kind);
+}

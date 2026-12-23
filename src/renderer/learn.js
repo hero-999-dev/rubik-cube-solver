@@ -14,6 +14,7 @@
 import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys, canGuide, guided, puzzleOf, play as playOn } from '../core/lessons/index.js';
 import { lessonText } from '../core/lessons/words.js';
 import { scramble } from '../core/cube.js';
+import { SHAPES } from '../core/shapes.js';
 import { countMarks } from '../core/marks.js';
 import { t, getLang, missingIn } from './i18n.js';
 
@@ -314,6 +315,10 @@ export function createLearn(host) {
     box.replaceChildren(head, ...(known(part.id + '.text') ? rich(say(part.id + '.text')) : []));
     box.hidden = false;
   }
+  // A mirror or ghost cube has one colour all over, and other shapes do not all stand with a white face up
+  // and a green one in front: neither is told by those colours how to be held.
+  const shapeOf = () => (name === 'mirror' ? { metal: true } : SHAPES[name]);
+  const oneColour = () => !!shapeOf() && !!shapeOf().metal;
   function statusGuided() {
     let text = '', ok = false;
     const pages = g ? g.pages : [];
@@ -321,8 +326,8 @@ export function createLearn(host) {
     if (!g) text = '';
     else if (gAt === 0) {
       if (g.solved && g.from === 'mine') text = t('Çözücüdeki küp zaten çözülmüş: önce onu karıştır ya da «Yeni karıştırma» ile başla.');
-      else if (g.from === 'mine') text = g.wait ? t('Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : t('Elindeki küpü aynı renkler ekrandaki gibi duracak şekilde tut. Hazır olunca İleri.');
-      else if (done === 0) text = t('Küpünü çözülmüş hâlde, ekrandaki gibi tut (beyaz üstte, yeşil önde) ve karıştırma hamlelerini yap: ▶ Oynat ya da «Sonraki hamle».');
+      else if (g.from === 'mine') text = g.wait ? t('Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : oneColour() ? t('Eldeki küp, parçaları ekrandaki gibi duracak şekilde tutulur. Hazır olunca İleri.') : t('Elindeki küpü aynı renkler ekrandaki gibi duracak şekilde tut. Hazır olunca İleri.');
+      else if (done === 0) text = shapeOf() ? t('Çözülmüş küp ekrandaki gibi tutulur ve karıştırma hamleleri yapılır: ▶ Oynat ya da «Sonraki hamle».') : t('Küpünü çözülmüş hâlde, ekrandaki gibi tut (beyaz üstte, yeşil önde) ve karıştırma hamlelerini yap: ▶ Oynat ya da «Sonraki hamle».');
       else if (done < moves.length) text = t('Karıştırma {n} / {total}: {move}', { n: done, total: moves.length, move: at.move });
       else text = g.wait ? t('Karıştırma bitti. Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : t('Karıştırma bitti: küpün ekrandakiyle aynı. İleri: ilk adım.');
     } else if (done === 0) text = t('Başlangıç: ▶ Oynat ya da «Sonraki hamle» ile izle.');

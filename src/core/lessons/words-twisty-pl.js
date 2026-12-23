@@ -1233,7 +1233,7 @@ Czasem zamienione są tylko dwie krawędzie jednej warstwy. Żaden krótki algor
   'move.rex.UBR': "`UBR`: wokół rogu góra-tył-prawo.",
   'move.rex.DFL': "`DFL`: wokół rogu dół-przód-lewo.",
   'rex.edges.title': "1. Krawędzie",
-  'rex.edges.text': "Cel: dwanaście krawędzi na miejscach, kolory na właściwych ścianach. Krawędzi jest najmniej i najłatwiej je zobaczyć; pozostałe elementy w kolejnych krokach. Para rogów obrócona tam i z powrotem raz przestawia krawędzie.",
+  'rex.edges.text': "Cel: dwanaście krawędzi na miejscach, kolory na właściwych ścianach. Krawędzie mają dwa kolory, więc najłatwiej znaleźć ich miejsce; pozostałe elementy w kolejnych krokach. Para rogów obrócona tam i z powrotem raz przestawia krawędzie.",
   'rex.edges.one': "Raz",
   'rex.edges.one.text': "Krawędzie pomieszała jedna para rogów: `UFR UBR UFR' UBR'` odstawia je na miejsce.",
   'rex.edges.two': "Dwa razy",

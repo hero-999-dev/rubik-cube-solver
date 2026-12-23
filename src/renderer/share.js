@@ -1,6 +1,6 @@
 // A link for each solution: made, handed on, and opened. All of it is in the address after the #
 // (core/share.js), which a browser never sends anywhere, so the link needs no server.
-import { snapshot, encodeShare, decodeShare } from '../core/share.js';
+import { snapshot, encodeShare, decodeShare, holdsMoves } from '../core/share.js';
 import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
 import { t } from './i18n.js';
@@ -8,7 +8,7 @@ import { $, view, puzzle, cube, solution, queue, timer, learn } from './state.js
 import { setPuzzle, drawNet } from './stage.js';
 import { showPalette } from './paint.js';
 import { remember } from './moves.js';
-import { showSolution, stopPlay } from './solve.js';
+import { solve, showSolution, stopPlay, stateKey, cameWith } from './solve.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
 import { showColors, shownColors } from './view3d.js';
@@ -16,7 +16,7 @@ import { showColors, shownColors } from './view3d.js';
 // Where a link leads: this page itself in a browser, the app's web page from the desktop app.
 const base = () => (document.documentElement.classList.contains('web') ? location.origin + location.pathname : 'https://hero-999-dev.github.io/rubik-cube-solver/renderer/');
 const MARK = '#s=';
-const LONG = 2000; // letters in a link some messaging apps no longer send whole
+const LONG = 2000; // a link of more letters is not sent whole by some messaging apps
 
 // ---------- a link made ----------
 
@@ -29,7 +29,8 @@ export const startNow = () => ({
 // write to the clipboard only right after a press.
 export function linkOf(solution) {
   if (!solution.link) {
-    solution.link = encodeShare({ ...solution.start, moves: solution.moves, stages: solution.stages }).then((text) => base() + MARK + text);
+    const front = base() + MARK;
+    solution.link = encodeShare({ ...solution.start, moves: solution.moves, stages: solution.stages, most: LONG - front.length }).then((text) => front + text);
     solution.link.catch(() => {}); // told when the button is pressed
   }
   return solution.link;
@@ -63,18 +64,20 @@ function tell(button, text, link) {
 export async function shareSolution(solution, button) {
   let link;
   try { link = await linkOf(solution); } catch { tell(button, t('Bu çözüm bağlantıya sığmıyor.')); return; }
-  const long = link.length > LONG ? ' ' + t('Bağlantı uzun ({n} karakter): bazı mesajlaşma uygulamaları kesebilir.', { n: link.length }) : '';
+  const whole = holdsMoves(link.slice(link.indexOf(MARK) + MARK.length));
+  const more = [!whole && t('Hamleler bağlantıya sığmadı, içinde yok: çözüm, bağlantının açıldığı yerde yeniden hesaplanır. Hamleler farklı çıkabilir; büyük bulmacalarda bu bir dakikadan uzun sürebilir.'),
+    link.length > LONG && t('Bağlantı uzun ({n} karakter): bazı mesajlaşma uygulamaları kesebilir.', { n: link.length })].filter(Boolean).join(' ');
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try {
       await navigator.share({ title: 'Rubik Cube Solver', url: link });
-      if (long) tell(button, long.trim());
+      if (more) tell(button, more);
       return;
     } catch (err) { if (err.name === 'AbortError') return; } // closed without choosing: nothing to say
   }
   try {
     await navigator.clipboard.writeText(link);
-    tell(button, t('Bağlantı kopyalandı: açan, bu bulmacayı ve çözümünü görür.') + long);
-  } catch { tell(button, t('Bağlantı kopyalanamadı; aşağıda seçili, elle kopyala.') + long, link); }
+    tell(button, [t(whole ? 'Bağlantı kopyalandı: açan, bu bulmacayı ve çözümünü görür.' : 'Bağlantı kopyalandı: açan, bu bulmacayı görür.'), more].filter(Boolean).join(' '));
+  } catch { tell(button, [t('Bağlantı kopyalanamadı; aşağıda seçili, elle kopyala.'), more].filter(Boolean).join(' '), link); }
 }
 
 // ---------- a link opened ----------
@@ -96,11 +99,13 @@ export function linkInAddress() {
 }
 
 let opened = 0; // only the link opened last is shown
-// first: the page has just been opened with it.
+let solving = null; // { code }: the link whose puzzle is being solved here, its moves not in it
+// first: the page has just been opened with it. True once its solution is on the page.
 export async function openShared(code, first) {
   const mine = ++opened;
-  // It is not opened: a shared solution still on screen is the one a page loaded again opens.
-  const leave = () => keep(solution?.shared ?? null);
+  // It is not opened: a shared solution still on screen, or the one being worked out, is what a page
+  // loaded again opens.
+  const leave = () => keep(solution?.shared ?? solving?.code ?? null);
   let made;
   try { made = await decodeShare(code); } catch {
     if (mine !== opened) return false;
@@ -126,17 +131,30 @@ export async function openShared(code, first) {
   if (made.puzzle === 'sudoku') { made.cube.pictures = sudokuPictures(); made.cube.digits = true; }
   if (made.photo) made.cube.pictures.photo = true; // shared on, it says so again
   showColors(made.look);
+  if (made.fits || made.cube.twisty) cameWith(made.cube, made.fits);
   setPuzzle(made.puzzle, made.cube);
   view.recolor();
   showPalette();
   drawNet();
+  const labels = made.cube.labels && t(made.look ? 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'
+    : 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi. Ekrandaki renkler fotoğraftakiler değil, yalnızca onların yerini tutuyor.');
+  if (!made.moves) {
+    // Solved here as if «Çöz» were pressed, so any change to the puzzle ends it the same way.
+    keep(code);
+    note([t('Bağlantıdaki bulmaca açıldı. Hamleler bağlantıda yok: çözüm burada yeniden hesaplanıyor, büyük bulmacalarda bir dakikadan uzun sürebilir. Bulmacayı çevirmek ya da değiştirmek hesaplamayı durdurur.'),
+      guessWarning(), labels].filter(Boolean).join(' '));
+    const key = stateKey(), own = solving = { code };
+    const done = await solve(made.pattern ? 'pattern:' + made.pattern : 'short',
+      { code, count: made.count, same: made.same, still: () => cube === made.cube && stateKey() === key });
+    if (solving === own) solving = null;
+    if (!done && !solving && history.state?.shared === code) leave();
+    return done;
+  }
   showSolution({ moves: made.moves, stages: made.stages, shared: code });
   keep(code);
   note([t(made.solves ? 'Paylaşılan bir çözüm: {n} hamle. ▶ ile adım adım izle.'
     : made.solves === false ? 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Sonunda küp tümüyle çözülmüş olmaz.'
-      : 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Küpü çözüp çözmedikleri denenmedi.', { n: made.moves.length }), guessWarning(),
-    made.cube.labels && t(made.look ? 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'
-      : 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi. Ekrandaki renkler fotoğraftakiler değil, yalnızca onların yerini tutuyor.'),
+      : 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Küpü çözüp çözmedikleri denenmedi.', { n: made.moves.length }), guessWarning(), labels,
     made.photo && t('Fotoğraflar bağlantıyla gitmez: yüzlerde örnek resimler var, hamleler aynı.')].filter(Boolean).join(' '));
   return true;
 }

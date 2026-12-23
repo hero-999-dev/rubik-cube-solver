@@ -201,7 +201,7 @@ export function createTimer(host) {
     const ms = Math.max(0, timer.now() - startAt);
     stopClock();
     showTime(ms);
-    const solve = { t: Math.round(ms), p: penalty, s: scrambleText, d: Date.now() };
+    const solve = { t: Math.floor(ms), p: penalty, s: scrambleText, d: Date.now() };
     if (penalty === 'DNF') { keep(solve); return; }
     if (isPhone()) { keep(solve); return; }
     pending = solve;

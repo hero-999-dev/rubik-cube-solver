@@ -7,6 +7,7 @@
 // sides rolled out into one strip.
 
 import { SHAPES, pieceFaces, cell, inset, twistOf, spin } from './shapes.js';
+import { halvesOf } from './twisty.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -326,6 +327,15 @@ export function colorsOf(cube) {
   return seen;
 }
 
+// Whether piece c, turned so (m), stands in the place slot. A half of the middle layer of a Square-1 is not
+// as wide on both sides of its cut: turned over, its middle lies elsewhere, but it is in the same place.
+function standsIn(cube, c, m, slot) {
+  if (near(turn(m, c.home), slot, 1e-4)) return true;
+  if (!cube.def || !cube.def.square1 || Math.abs(slot[1]) > 0.2) return false;
+  const { left, right, over } = halvesOf(cube.kind), i = cube.cubies.indexOf(c);
+  return (i === (slot[0] > 0 ? right : left)) && [0, i === right ? over : 0].some((r) => near(cube.built.group[r], m, 1e-6));
+}
+
 // A sticker of the net (from netOf) painted colour. A piece's colours belong together, so the piece
 // that shows colour there is brought to that place, turned so, and the piece standing there takes
 // its old place; of the pieces and turns that do it, the one that keeps most of the place's other
@@ -334,7 +344,8 @@ export function colorsOf(cube) {
 // puzzle out of reach of any turns is then mended first by the way the piece that was there is
 // turned, then by turning one more piece where it stands, then by sending the piece that was there
 // on to a third piece's place and that one to the free place. When nothing keeps it in reach the
-// change is not made and 'unsolvable' comes back ('unsure' when find could not tell) — unless the
+// change is not made and 'unsolvable' comes back ('unsure' when find could not tell; the middle of a
+// Square-1 has two states, both tried here, so there it is never 'unsure') — unless the
 // puzzle was out of reach already (read wrong from photos), when the plain change is made. Returns true
 // when something changed, false when the puzzle has no such piece.
 // pins: the places painted before ({ slot, dir, color }); a change that keeps them all is looked for
@@ -350,7 +361,7 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
   const wasOk = !ok || ok(cube);
   const group = cube.twisty ? cube.built.group : CUBE_TURNS;
   const posOf = (c) => turn(c.m, c.home);
-  const here = cube.cubies.find((c) => near(posOf(c), sticker.slot, 1e-4));
+  const here = cube.cubies.find((c) => standsIn(cube, c, c.m, sticker.slot));
   const showing = (c, m) => solid.faces(c).filter((f) => f.color).map((f) => ({ n: turn(m, f.normal), color: f.color }));
   const facing = (list, dir) => {
     let best = null;
@@ -363,7 +374,7 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
   for (const p of cube.cubies) {
     if (!coloured(p)) continue;
     for (const g of group) {
-      if (!near(turn(g, p.home), sticker.slot, 1e-4)) continue;
+      if (!standsIn(cube, p, g, sticker.slot)) continue;
       if (!wanted(p, g)) continue;
       const shown = showing(p, g);
       const kept = now.filter((s) => { const o = facing(shown, s.n); return o && o.color === s.color; }).length;
@@ -381,7 +392,7 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
     } else for (const [c, m] of moves) c.m = m.slice();
   };
   const seen = (slot, asked) => {
-    const c = cube.cubies.find((q) => near(posOf(q), slot, 1e-4));
+    const c = cube.cubies.find((q) => standsIn(cube, q, q.m, slot));
     return !!c && asked(c, c.m);
   };
   const shows = () => seen(sticker.slot, wanted);
@@ -472,12 +483,13 @@ export function repaint(cube, sticker, color, ok = null, { pins = [], find = nul
   }
   if (search(LAST)) return true;
   if (fallback && !wasOk) { apply(fallback); return true; }
-  return fallback ? (unsure ? 'unsure' : 'unsolvable') : false;
+  const half = cube.def && cube.def.square1 && Math.abs(sticker.slot[1]) < 0.2;
+  return fallback ? (unsure && !half ? 'unsure' : 'unsolvable') : false;
 }
 
 // Whether the puzzle shows the colour of a pin ({ slot, dir, color, side }) at its place.
 export function showing(cube, pin) {
-  const c = cube.cubies.find((q) => near(turn(q.m, q.home), pin.slot, 1e-4));
+  const c = cube.cubies.find((q) => standsIn(cube, q, q.m, pin.slot));
   return !!c && asks(cube, pin)(c, c.m);
 }
 

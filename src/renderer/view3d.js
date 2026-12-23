@@ -148,6 +148,9 @@ export class CubeView {
     this.camera.fov = w < h ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov) / 2) * h / w)) : this.baseFov;
     this.camera.updateProjectionMatrix();
     this.controls.handleResize();
+    // A canvas of another size is empty: it is drawn at once, before the page shows it.
+    if (this.instanced) this.placeInstances();
+    this.renderer.render(this.scene, this.camera);
   }
 
   // Default view: U on top, F toward the viewer, R on the right. back = the three hidden faces.

@@ -7,6 +7,7 @@ import { findFace } from './stickers.js';
 import { faceColors } from './colors.js';
 import { findCorner, nameCorner, DOUBT } from './corner.js';
 import { likeKinds, kindLetters, kindLook, clashOf, foreign, greyed } from './few-kinds.js';
+import { fitKinds } from './few-fit.js';
 import { fewPhotos, faceView, cornerView, cubeView, rehold } from './few.js';
 
 const NAMES = ['W', 'Y', 'R', 'O', 'G', 'B'];
@@ -64,14 +65,21 @@ export function nameFlat(faces, burnt = []) {
   return { cells: out, odd: offs.length > 0 && offs[offs.length >> 1] > ODD };
 }
 
+const LONGER = 30000; // the second look for a corner, when the first ran out of time (ms)
+
 // One photo read as a cube of side n. A photo of a corner shows three faces (or two, along an edge),
 // one taken straight on shows one; which it is, the photo itself says. A corner is looked for first: a
 // face of an angled photo is often found as if it were taken straight on, hardly ever the reverse. Returns
 // { ok, kind: 'corner', faces: { U, R, F: [{ name, doubt, next, rgb, hidden }] }, touch, scheme, forced, sure } or
 // { ok, kind: 'face', rgb, burnt, raw } (its colours are named together with the other photos', see
 // nameFlat; raw: as the photo shows them, the grey of the cube's body not taken off) or { ok: false, reason, size: the size it showed when that is another }.
-export function readPhoto({ image, n }) {
-  const found = findCorner(image, { size: n }), named = found.ok && found.n === n ? nameCorner(found) : { ok: false };
+// ms: how long a corner is looked for at first (findCorner's own limit when not given).
+export function readPhoto({ image, n, ms }) {
+  let found = findCorner(image, { size: n, ms });
+  // Time ran out before a cube was found: a slow phone or a busy computer, not a photo without one. A
+  // corner left there would be taken for a face, or for nothing, so it is looked for once more, longer.
+  if (!found.ok && found.late) found = findCorner(image, { size: n, ms: LONGER });
+  const named = found.ok && found.n === n ? nameCorner(found) : { ok: false };
   if (named.ok) {
     const faces = {};
     for (const { face, cells } of found.faces) faces[face] = cells.map((c) => ({ name: c.name, doubt: c.hidden ? 1 : c.doubt, next: c.next, rgb: c.rgb, hidden: c.hidden }));
@@ -201,6 +209,13 @@ function alike(a, b, n) {
   return null;
 }
 
+// Whether squares painted (null where open) are those of the cube made, held some way. The colours of a
+// cube with unusual ones may go by other names there; a usual one's are called what they are.
+const stands = (base, { likely, own }, n) => Array.from({ length: 24 }).some((_, k) => {
+  const c = rehold(likely.colors, n, k), to = {}, back = {};
+  return base.every((x, i) => !x || ((own || x === c[i]) && (to[x] ??= c[i]) === c[i] && (back[c[i]] ??= x) === x));
+});
+
 // The photo that would settle a cube in unusual colours: 'opposite' the other corner, 'rest' the faces not
 // seen yet, 'six' nothing less than a photo of each face.
 const wanted = (photos) => {
@@ -250,6 +265,14 @@ export function complete({ photos = [], base = null, kinds = null, beside = [], 
   // Then the names stay only if they are firm throughout; else the sorting has more to say.
   const firm = only && !clash.length && !usual.opened && usual.r.scheme === 'usual' && cells.every((c, i) => got.kind[i] < 0 || c.doubt <= DOUBT);
   if (usual.r.ok ? !one && (!only || shaky || (odds && !firm)) : usual.r.problem !== 'time' && faces.length > 1) {
+    // Colours too much alike for that: in two photos that show every square the pieces may bear the sorting out.
+    // Not asked where the usual names leave one usual cube: ordinary colours, faded, are no unusual ones.
+    if (!near && !(only && usual.r.scheme === 'usual') && photos.length === 2 && photos.every((p) => p.kind === 'corner') && !(sort() && laid.r.ok && laid.r.total === 1n)) {
+      const fit = fitKinds(n, got), whole = fit && byLikeness(photos, faces, fit, first, n, options), done = whole && whole.lay();
+      if (done && done.r.ok && done.r.total === 1n && (!only || alike(usual.r.likely.colors, done.r.likely.colors, n))) {
+        return told({ ...done, photos: whole.photos }, { first, base, n }, { own: true, kinds: whole.kinds, look: whole.look });
+      }
+    }
     if (sort() && laid.r.ok && (laid.r.total === 1n ? !only || alike(usual.r.likely.colors, laid.r.likely.colors, n) : !usual.r.ok && shaky)) {
       // As long as more than one cube fits, the pieces have not checked the sorting: all of it stays doubted.
       const open = one || laid.r.total !== 1n;
@@ -320,16 +343,28 @@ const unseen = (r) => r.seen.filter((s) => !s).length;
 const closer = (a, b) => (BigInt(a.total) === BigInt(b.total) ? unseen(a) < unseen(b) : BigInt(a.total) < BigInt(b.total));
 const cellsOf = (p) => (p.kind === 'corner' ? Object.values(p.faces).flat() : p.cells || []);
 
+// The cube that the first two of these photos settle by themselves, sorted by likeness and with nothing left open,
+// or null. More photos can leave it open again: a face seen twice keeps the pieces from bearing the sorting out.
+function settledBy(photos, n, options) {
+  const two = photos.slice(0, 2);
+  if (two.length < 2 || two.some((p) => p.kind !== 'corner')) return null;
+  const r = complete({ photos: two, n, options });
+  return r.ok && r.own && r.total === '1' && !r.likely.unseen.length && !Object.keys(r.doubt).length ? r : null;
+}
+
 // More photos of a cube worked on before. old: the photos it had; photos: the new ones; base: the squares
-// known, when some were painted, else null; kinds: see complete; loose: base leaves squares open that the old photos show.
+// known, when some were painted, else null; held: their marks (marks.js), or null; kinds: see complete; loose: base leaves
+// squares open that the old photos show.
 // Returns what complete gives, and besides:
 // how: 'added' to the old ones, 'replaced' one of them that did not fit, or the new photos were taken
 // alone, as they did not agree ('apart'), came to more than six with the old ones ('many') or could not be
 // compared in time ('time'); used: the old photos (their numbers) the cube was made from; based: whether
-// the squares painted were kept, unfit: they did not fit the photos; opened: they agree only with the
-// doubted squares left open.
-export function join({ old, photos, base = null, kinds = null, loose = false, n, options = {} }) {
+// the squares known went into it as they were; unfit: they did not, and some of them that no photo left in doubt
+// are not those of the cube the photos gave; opened: they agree only with the doubted squares left open.
+export function join({ old, photos, base = null, held = null, kinds = null, loose = false, n, options = {} }) {
   let how = 'many', added = null;
+  // A square still marked as doubted is the photo's word, not the user's.
+  const said = base && base.map((c, i) => (held && held[i] === 'doubt' ? null : c)), unfit = (r) => !!said && !stands(said, r, n);
   const every = old.map((_p, i) => i);
   if (old.length + photos.length <= 6) {
     if (base) {
@@ -338,7 +373,13 @@ export function join({ old, photos, base = null, kinds = null, loose = false, n,
       if (r.ok && !r.other) return { ...r, how: 'added', used: every, based: true, unfit: false };
     }
     const r = complete({ photos: [...old, ...photos], n, options });
-    if (r.ok) added = { ...r, how: 'added', used: every, based: false, unfit: !!base };
+    if (r.ok) added = { ...r, how: 'added', used: every, based: false, unfit: unfit(r) };
+    // Left open, though the first two photos settled the cube: the others are laid on that one.
+    if (!base && (!added || added.opened || added.total !== '1' || Object.keys(added.doubt).length)) {
+      const alone = settledBy(old, n, options), rest = [...old.slice(2), ...photos];
+      const more = alone && complete({ photos: rest, base: alone.likely.colors, kinds: alone.kinds, beside: old.slice(0, 2), n, options });
+      if (more && more.ok) return { ...more, how: 'added', used: every, based: false, unfit: false };
+    }
     // Agreeing only with doubted squares left open, one of the old photos may still be the one read wrong.
     if (added && !r.opened) return added;
     how = r.problem === 'time' ? 'time' : 'apart';
@@ -349,19 +390,19 @@ export function join({ old, photos, base = null, kinds = null, loose = false, n,
   let best = null;
   if (photos.length === 1 && old.length > 1) for (const out of every) {
     const used = every.filter((i) => i !== out), r = complete({ photos: [...used.map((i) => old[i]), ...photos], n, options: { repair: false, ms: 2000, ...options } });
-    if (r.ok && (r.own || r.scheme === 'usual') && (!best || closer(r, best)) && (!added || closer(r, added))) best = { ...r, how: 'replaced', used, based: false, unfit: !!base };
+    if (r.ok && (r.own || r.scheme === 'usual') && (!best || closer(r, best)) && (!added || closer(r, added))) best = { ...r, how: 'replaced', used, based: false, unfit: unfit(r) };
   }
   return best || added || { ...complete({ photos, n, options }), how, used: [], based: false, unfit: false };
 }
 
-// The same with more than one set of photos worked on before: sets: [{ photos, base, kinds, loose, screen }], tried in
+// The same with more than one set of photos worked on before: sets: [{ photos, base, held, kinds, loose, screen }], tried in
 // that order. Returns what join gives for the first set the new photos agree with as read, set being its
 // number; if they agree with some only with doubted squares left open or a photo left out, for the one
 // of those that says most; if with none, for the set of the cube on screen, or else the last one.
 export function joinAny({ sets, photos, n, options = {} }) {
   let last = null, best = null;
-  for (const [set, { photos: old, base = null, kinds = null, loose = false, screen }] of sets.entries()) {
-    const r = { ...join({ old, photos, base, kinds, loose, n, options }), set };
+  for (const [set, { photos: old, base = null, held = null, kinds = null, loose = false, screen }] of sets.entries()) {
+    const r = { ...join({ old, photos, base, held, kinds, loose, n, options }), set };
     if (r.ok && (r.how === 'added' || r.how === 'replaced')) {
       if (r.how === 'added' && !r.opened) return r;
       if (!best || closer(r, best)) best = r;

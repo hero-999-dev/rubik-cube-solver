@@ -3,6 +3,8 @@
 import { Cube, FACES, invertMove, mergeTurns } from '../core/cube.js';
 import { toFaceLetters, reachable, isValid, piecesOf } from '../core/validate.js';
 import { patternMoves, PATTERNS } from '../core/patterns.js';
+import { reachable as turnsReach } from '../core/reach.js';
+import { Twisty } from '../core/twisty.js';
 import { init, solveTwo, solveThree } from './solve.js';
 import { solveBig } from './big.js';
 import { solveLayers } from './layers.js';
@@ -205,8 +207,16 @@ function placeCentres(cube) {
   return mergeTurns(moves.map((m) => m.replace(/[UDRLFB]/, (f) => letterOf.get(f))));
 }
 
-// { n, colors, cubies, method, pattern, twists } — or { twisty, state } for a puzzle of core/twisty.js
-// (its name and one rotation index per piece), which is solved the short way only.
+// Whether no turns bring a twisty puzzle to this state.
+function beyondTurns(name, state) {
+  const model = new Twisty(name);
+  try { model.setState(state); } catch { return true; }
+  return turnsReach(model) === false;
+}
+
+// { n, colors, cubies, method, pattern, twists } — or { twisty, state, check } for a puzzle of
+// core/twisty.js (its name and one rotation index per piece), which is solved the short way only.
+//   check: whether turns can solve it is looked at first ('unreachable' when they cannot)
 //   colors: 6·n² facelets (sizes 2 and 3; sizes 4 and up when the cube was painted or read from
 //   photos, so that its pieces have to be told from its colours); cubies: one rotation matrix per
 //   cubie, in the order of new Cube(n).cubies (sizes 4 and up, and size 3 when twists is set)
@@ -214,8 +224,11 @@ function placeCentres(cube) {
 //   pattern: '' or a key of PATTERNS, made after the cube is solved
 //   twists: the centres must end the right way round too (3x3), or each in its own place (4x4)
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
-export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, twisty, state }) {
-  if (twisty) return method === 'short' && !pattern ? solveTwisty(twisty, state) : { ok: false, error: 'method' };
+export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, twisty, state, check = false }) {
+  if (twisty) {
+    if (method !== 'short' || pattern) return { ok: false, error: 'method' };
+    return check && beyondTurns(twisty, state) ? { ok: false, error: 'unreachable' } : solveTwisty(twisty, state);
+  }
   const extra = pattern ? patternMoves(pattern, n) : [];
   if (!extra) return { ok: false, error: 'pattern' };
   if (PARTIAL[method] && (n !== 3 || (pattern && method !== 'layers'))) return { ok: false, error: 'method' };

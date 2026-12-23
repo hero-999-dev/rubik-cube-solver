@@ -1233,7 +1233,7 @@ Com as quinas prontas, as arestas trocam em pares: este algoritmo troca as arest
   'move.rex.UBR': "`UBR`: em volta do canto cima-trás-direita.",
   'move.rex.DFL': "`DFL`: em volta do canto baixo-frente-esquerda.",
   'rex.edges.title': "1. As arestas",
-  'rex.edges.text': "Objetivo: as doze arestas no lugar, cores nas faces certas. As arestas são as menos numerosas e as mais fáceis de ver; as outras peças vêm depois. Um par de cantos girado ida e volta uma vez move arestas.",
+  'rex.edges.text': "Objetivo: as doze arestas no lugar, cores nas faces certas. As arestas têm duas cores, por isso são as mais fáceis de colocar; as outras peças vêm depois. Um par de cantos girado ida e volta uma vez move arestas.",
   'rex.edges.one': "Uma vez",
   'rex.edges.one.text': "As arestas foram misturadas por um par de cantos: `UFR UBR UFR' UBR'` devolve-as.",
   'rex.edges.two': "Duas vezes",

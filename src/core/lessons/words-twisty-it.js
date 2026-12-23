@@ -1233,7 +1233,7 @@ A volte sono scambiati solo due spigoli di uno strato. Nessuna mossa breve lo fa
   'move.rex.UBR': "`UBR`: attorno all'angolo alto-dietro-destra.",
   'move.rex.DFL': "`DFL`: attorno all'angolo basso-fronte-sinistra.",
   'rex.edges.title': "1. Gli spigoli",
-  'rex.edges.text': "Obiettivo: i dodici spigoli al loro posto, colori sulle facce giuste. Gli spigoli sono i meno numerosi e i più facili da vedere; gli altri pezzi vengono dopo. Una coppia di angoli girata avanti e indietro una volta sposta spigoli.",
+  'rex.edges.text': "Obiettivo: i dodici spigoli al loro posto, colori sulle facce giuste. Gli spigoli hanno due colori, quindi sono i più facili da sistemare; gli altri pezzi vengono dopo. Una coppia di angoli girata avanti e indietro una volta sposta spigoli.",
   'rex.edges.one': "Una volta",
   'rex.edges.one.text': "Gli spigoli sono stati mescolati da una coppia di angoli: `UFR UBR UFR' UBR'` li riporta.",
   'rex.edges.two': "Due volte",

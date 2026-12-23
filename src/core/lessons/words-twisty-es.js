@@ -1233,7 +1233,7 @@ A veces solo están intercambiadas dos aristas de una capa. Ningún algoritmo co
   'move.rex.UBR': "`UBR`: alrededor de la esquina arriba-atrás-derecha.",
   'move.rex.DFL': "`DFL`: alrededor de la esquina abajo-delante-izquierda.",
   'rex.edges.title': "1. Las aristas",
-  'rex.edges.text': "Objetivo: las doce aristas en su sitio, colores en las caras correctas. Las aristas son las menos y las más fáciles de ver; las demás piezas vienen después. Un par de esquinas girado de ida y vuelta una vez mueve aristas.",
+  'rex.edges.text': "Objetivo: las doce aristas en su sitio, colores en las caras correctas. Las aristas tienen dos colores, así que son las más fáciles de colocar; las demás piezas vienen después. Un par de esquinas girado de ida y vuelta una vez mueve aristas.",
   'rex.edges.one': "Una vez",
   'rex.edges.one.text': "Las aristas las mezcló un par de esquinas: `UFR UBR UFR' UBR'` las devuelve.",
   'rex.edges.two': "Dos veces",

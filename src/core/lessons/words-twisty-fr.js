@@ -1233,7 +1233,7 @@ Parfois seules deux arêtes d'une couche sont échangées. Aucun algorithme cour
   'move.rex.UBR': "`UBR` : autour du coin haut-arrière-droite.",
   'move.rex.DFL': "`DFL` : autour du coin bas-avant-gauche.",
   'rex.edges.title': "1. Les arêtes",
-  'rex.edges.text': "But : les douze arêtes à leur place, couleurs sur les bonnes faces. Les arêtes sont les moins nombreuses et les plus faciles à voir ; les autres pièces viennent ensuite. Une paire de coins tournée aller-retour une fois déplace des arêtes.",
+  'rex.edges.text': "But : les douze arêtes à leur place, couleurs sur les bonnes faces. Les arêtes ont deux couleurs, ce sont donc les plus faciles à placer ; les autres pièces viennent ensuite. Une paire de coins tournée aller-retour une fois déplace des arêtes.",
   'rex.edges.one': "Une fois",
   'rex.edges.one.text': "Les arêtes ont été mêlées par une paire de coins : `UFR UBR UFR' UBR'` les remet.",
   'rex.edges.two': "Deux fois",

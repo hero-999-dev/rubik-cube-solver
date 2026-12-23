@@ -1065,7 +1065,7 @@ const CUBOID344 = {
       c('cuboid344.centres.outer', 'U2 F2 Uw2 F2 U2 Uw2'), c('cuboid344.centres.side', "U2 R Uw2 L' Uw2 L Uw2 R' U2 Uw2"),
     ] },
     { id: 'cuboid344.slice', focus: 'tw.cuboid344.centresSlice', goal: 'c344Slice', keep: ['c344Centres'], cases: [
-      c('cuboid344.slice.three', 'R2 F2 R2 U2 R2 F2 R2 U2', 'R'),
+      c('cuboid355.slice.two', 'U2', 'R'), c('cuboid344.slice.three', 'R2 F2 R2 U2 R2 F2 R2 U2', 'R'),
     ] },
     { id: 'cuboid344.corners', focus: 'tw.cuboid344.noEdges', goal: 'c344Corners', keep: ['c344Slice'], cases: [
       c('cuboid344.corners.turn', 'R', C334_OUTER), c('cuboid344.corners.three', "R D2 R' U2 R D2 R' U2", C334_OUTER),

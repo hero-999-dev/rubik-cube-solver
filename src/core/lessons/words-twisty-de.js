@@ -1233,7 +1233,7 @@ Manchmal sind nur zwei Kanten einer Ebene vertauscht. Kein kurzer Algorithmus ma
   'move.rex.UBR': "`UBR`: um die Ecke oben-hinten-rechts.",
   'move.rex.DFL': "`DFL`: um die Ecke unten-vorne-links.",
   'rex.edges.title': "1. Die Kanten",
-  'rex.edges.text': "Ziel: die zwölf Kanten an ihren Plätzen, Farben auf den richtigen Flächen. Kanten sind die wenigsten und am leichtesten zu sehen; die anderen Teile folgen. Ein Eckenpaar einmal hin und zurück gedreht bewegt Kanten.",
+  'rex.edges.text': "Ziel: die zwölf Kanten an ihren Plätzen, Farben auf den richtigen Flächen. Kanten haben zwei Farben und sind deshalb am leichtesten einzuordnen; die anderen Teile folgen. Ein Eckenpaar einmal hin und zurück gedreht bewegt Kanten.",
   'rex.edges.one': "Einmal",
   'rex.edges.one.text': "Die Kanten hat ein Eckenpaar gemischt: `UFR UBR UFR' UBR'` bringt sie heim.",
   'rex.edges.two': "Zweimal",

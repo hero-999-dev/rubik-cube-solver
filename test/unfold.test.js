@@ -80,7 +80,9 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
       const sticker = list[(k * 7919) % list.length], colour = colours[(k * 31) % colours.length];
       if (colour === sticker.color || !repaint(puzzle, sticker, colour)) continue;
       painted++;
-      assert.ok(netOf(puzzle).stickers.some((s) => s.color === colour && near(s.slot, sticker.slot) && near(s.dir, sticker.dir)), name);
+      // (A Square-1's middle turned over has its sides a little to the side of where they were.)
+      const half = TWISTY[name] && TWISTY[name].square1 && Math.abs(sticker.slot[1]) < 0.2;
+      assert.ok(half ? showing(puzzle, { ...sticker, color: colour }) : netOf(puzzle).stickers.some((s) => s.color === colour && near(s.slot, sticker.slot) && near(s.dir, sticker.dir)), name);
       if (!(SHAPES[name] && !SHAPES[name].metal)) assert.deepEqual(counts(netOf(puzzle)), before, name);
     }
     assert.ok(painted > 0 || name === 'floppy', name + ' took no paint');
@@ -106,6 +108,24 @@ test('a scramble is entered colour by colour, each keeping the ones before', () 
     const got = netOf(cube).stickers;
     assert.ok(pins.every((p) => got.some((x) => sameAt(x, p) && x.color === p.color)), name + ': a colour painted before is gone');
   }
+});
+
+test('an Axis cube and a 3x4x4, whose pieces look alike, are entered in one go too', () => {
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-4);
+  const sameAt = (a, b) => near(a.slot, b.slot) && near(a.dir, b.dir);
+  const enter = (goal, cube) => {
+    const pins = [];
+    for (const w of netOf(goal).stickers) {
+      if (w.color === 'X') continue; // a place its piece does not cover
+      const s = netOf(cube).stickers.find((x) => sameAt(x, w)), pin = { slot: s.slot, dir: s.dir, color: w.color };
+      if (s.color !== w.color) assert.equal(repaint(cube, s, w.color, (c) => reachable(c) !== false, { pins, find: (l, ms) => reachWith(cube, l, ms) }), true, cube.kind);
+      pins.push(pin);
+      assert.ok(pins.every((p) => showing(cube, p)), cube.kind + ': a colour painted before is gone');
+    }
+    assert.equal(reachable(cube), true);
+  };
+  enter(new Cube(3, 'axis').apply("R U F' L D2 B U' R2 F D L' B2 U R'"), new Cube(3, 'axis'));
+  enter(new Twisty('cuboid344').apply("R U2 F2 R' D2 Uw2 F2 R U2 R2 B2 L D2 Uw2 R F2 U2 L'"), new Twisty('cuboid344'));
 });
 
 test('a wrong colour put on a corner gives way, and a place shown or not is told apart', () => {

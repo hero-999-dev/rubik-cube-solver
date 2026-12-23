@@ -1233,7 +1233,7 @@ Bazen bir katmanın yalnızca iki kenarı yer değiştirmiştir. Hiçbir kısa h
   'move.rex.UBR': "`UBR`: üst-arka-sağ köşenin çevresi.",
   'move.rex.DFL': "`DFL`: alt-ön-sol köşenin çevresi.",
   'rex.edges.title': "1. Kenarlar",
-  'rex.edges.text': "Hedef: on iki kenar yerinde, renkleri doğru yüzlerde. Kenarlar en az parçadır ve en kolay görülür; öbür parçalar sonraki adımlarda. Bir köşe çifti ileri geri bir kez çevrilince kenarlar yer değiştirir.",
+  'rex.edges.text': "Hedef: on iki kenar yerinde, renkleri doğru yüzlerde. Kenarların iki rengi vardır, bu yüzden yerleri en kolay bulunur; öbür parçalar sonraki adımlarda. Bir köşe çifti ileri geri bir kez çevrilince kenarlar yer değiştirir.",
   'rex.edges.one': "Bir kez",
   'rex.edges.one.text': "Kenarlar bir köşe çiftiyle karışmış: `UFR UBR UFR' UBR'` onları yerine götürür.",
   'rex.edges.two': "İki kez",

@@ -137,13 +137,21 @@ const flip = ({ data, width: w, height: h }) => {
 };
 // A face as it is when every square was set by hand.
 const byHand = (cells, face = '') => ({ kind: 'face', face, cells: cells.map((name) => ({ name, doubt: 0, next: name })) });
-const join = ({ old, base, loose, ...rest }) => fewFrom({ step: 'join', sets: [{ photos: old, base, loose }], ...rest });
+const join = ({ old, base, held, loose, ...rest }) => fewFrom({ step: 'join', sets: [{ photos: old, base, held, loose }], ...rest });
 
 test('the corner of a larger cube is not taken for a face of the size chosen', () => {
   for (const n of [3, 4]) for (let seed = 1; seed < 4; seed++) {
     const got = read(photo(n, deal(n, seed)).image, 2);
     assert.equal(got.ok, false, n + ' as 2, cube ' + seed);
     assert.equal(got.size, n);
+  }
+});
+
+test('a corner photo is read on a slow machine too', () => {
+  for (const n of [2, 3]) {
+    const { image } = photo(n, deal(n, 1)), slow = fewFrom({ step: 'read', image, n, ms: 1 }), got = read(image, n);
+    assert.equal(slow.kind, 'corner', slow.reason);
+    assert.deepEqual(slow, got);
   }
 });
 
@@ -396,11 +404,14 @@ test('photos that settle a cube by themselves are not overruled by a square pain
     const first = complete({ photos: [near], n });
     assert.ok(first.ok, at);
     const base = first.likely.colors.map((c, i) => (first.seen[i] ? c : null));
-    if (slip) { const i = first.seen.indexOf(true, first.seen.indexOf(true) + 1); base[i] = 'WYROGB'[('WYROGB'.indexOf(base[i]) + 1) % 6]; }
-    const r = join({ old: [near], photos: [far], base, n });
+    const one = first.seen.indexOf(true, first.seen.indexOf(true) + 1), held = base.map((_c, i) => (i !== one && i in first.doubt ? 'doubt' : null));
+    if (slip) base[one] = 'WYROGB'[('WYROGB'.indexOf(base[one]) + 1) % 6];
+    const r = join({ old: [near], photos: [far], base, held, n });
     assert.deepEqual([r.ok, r.total, !!r.own, r.likely.unseen.length, Object.keys(r.doubt).length], [true, '1', true, 0, 0], at);
     assert.ok(alike(whole(deal(n, seed)), r.likely.colors, n), at);
-    if (slip) assert.deepEqual([r.based, r.unfit], [false, true], at);
+    // A square confirmed rightly is not said to have been wrong for those beside it that were read wrong; one painted wrong is.
+    assert.equal(r.unfit, slip, at);
+    if (slip) assert.equal(r.based, false, at);
   }
 });
 

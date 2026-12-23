@@ -38,6 +38,21 @@ for (const [name, lesson] of Object.entries(LESSONS)) {
   });
 }
 
+test('the middle slice of the 3x4x4 and the 3x5x5 has a case for an odd order of its edges too', () => {
+  for (const name of ['cuboid344', 'cuboid355']) {
+    const step = LESSONS[name].steps.find((s) => /Slice$/.test(s.goal)), odd = [];
+    for (const c of step.cases) {
+      const p = startOf(name, step, c), at = (q, m) => [0, 3, 6].map((k) => Math.round(2 * (m[k] * q.home[0] + m[k + 1] * q.home[1] + m[k + 2] * q.home[2]))).join();
+      // The edges between R and L: in the middle along x, at the rim along y and z.
+      const rim = Math.max(...p.cubies.map((q) => Math.abs(q.home[1]))), slice = p.cubies.filter((q) => Math.abs(q.home[0]) < 0.1 && [1, 2].every((k) => Math.abs(Math.abs(q.home[k]) - rim) < 0.01));
+      assert.equal(slice.length, 4, name);
+      const homes = slice.map((q) => at(q, [1, 0, 0, 0, 1, 0, 0, 0, 1])), to = slice.map((q) => homes.indexOf(at(q, q.m)));
+      odd.push(to.reduce((n, a, i) => n + to.slice(i + 1).filter((b) => b < a).length, 0) % 2);
+    }
+    assert.ok(odd.includes(1) && odd.includes(0), name + odd);
+  }
+});
+
 // The player starts from the solved puzzle, builds the case with its setup moves, then plays the algorithm.
 test('every case as the player shows it: solved, set up, then the algorithm reaches the goal (and solved again)', () => {
   const key = (p) => JSON.stringify(p.cubies.map((q) => q.m ?? q.r));

@@ -1233,7 +1233,7 @@ Sometimes only two edges of one layer are swapped. No short move does that alone
   'move.rex.UBR': "`UBR`: round the up-back-right corner.",
   'move.rex.DFL': "`DFL`: round the down-front-left corner.",
   'rex.edges.title': "1. The edges",
-  'rex.edges.text': "Goal: the twelve edges in their places, colours on the right faces. The edges are the fewest and the easiest to see; the other pieces come in the next steps. A pair of corners turned to and fro once moves edges.",
+  'rex.edges.text': "Goal: the twelve edges in their places, colours on the right faces. The edges have two colours, so they are the easiest to place; the other pieces come in the next steps. A pair of corners turned to and fro once moves edges.",
   'rex.edges.one': "Once",
   'rex.edges.one.text': "The edges are mixed by one pair of corners: `UFR UBR UFR' UBR'` takes them home.",
   'rex.edges.two': "Twice",

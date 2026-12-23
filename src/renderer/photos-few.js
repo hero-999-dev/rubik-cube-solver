@@ -126,7 +126,7 @@ async function build(good, n, { say, quiet = false, at, stood, numbers, missing 
     .filter((s) => s && s.n === n && !s.photos.some((p) => good.some((q) => q.blob === p.blob)));
   const measured = few || (colorSet && colorSide === n && !cube.isSolved());
   const r = await ask({ step: sets.length ? 'join' : 'complete', photos: good.map(viewOf), n,
-    ...(sets.length && { sets: sets.map((s) => ({ photos: s.photos.map(viewOf), base: s.base, kinds: s.kinds, loose: s.loose, screen: !!s.screen })) }) });
+    ...(sets.length && { sets: sets.map((s) => ({ photos: s.photos.map(viewOf), base: s.base, held: s.held, kinds: s.kinds, loose: s.loose, screen: !!s.screen })) }) });
   if (!r.ok) {
     setAside({ photos: good, n, newer: true });
     if (!quiet) failed(good, r, n, numbers, missing);

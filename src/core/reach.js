@@ -1,8 +1,8 @@
 // Whether turns can bring a puzzle into the state it stands in, so that a colour fixed by hand does
 // not leave a puzzle no turn can solve. A plain cube is judged by its colours (core/validate.js), a
 // mirror, void or super cube by where its pieces stand; a Square-1 by whether every piece still shows
-// its top or bottom colour up or down (it has no other bounds: any order of its pieces can be
-// reached); every other puzzle as follows.
+// its top or bottom colour up or down and its middle is as «/» leaves it (it has no other bounds: any
+// order of its pieces can be reached); every other puzzle as follows.
 //
 // Every coloured side of a piece is marked by one point, a little out from the middle of its sticker, together with
 // the place the piece stands in. A turn moves those points as it moves the pieces; all the turns
@@ -16,7 +16,7 @@
 // elements and stops after 60 sifts in a row change nothing; should it still be short of the whole
 // group, a state that can be reached may be called out of reach, never the other way round.
 
-import { TWISTY, Twisty } from './twisty.js';
+import { TWISTY, Twisty, halvesOf } from './twisty.js';
 import { SHAPES } from './shapes.js';
 import { Cube } from './cube.js';
 import { solidOf, asks, CUBE_TURNS } from './unfold.js';
@@ -83,15 +83,20 @@ export function reachable(cube) {
 // one that can be searched so.
 export function reachWith(cube, pins, ms = PATIENCE) {
   const r = reachOf(cube), began = performance.now();
-  if (!r || !r.near) return null;
-  if (r.near(cube, pins, began + ms / 3)) return true;
-  // Too many pieces to move for that search. A chain whose first places are the painted ones needs none:
+  if (!r || r.near === undefined) return null;
+  if (r.near && r.near(cube, pins, began + ms / 3)) return true;
+  // Too many pieces to move for that search, or pieces that look alike and are not told apart in it. A chain whose first places are the painted ones needs none:
   // once those are filled right, every place after them can be filled some way. (Making one for a
   // puzzle of the Megaminx's size takes seconds.)
   if (cube.cubies.length * (cube.twisty ? cube.built.group : CUBE_TURNS).length > 2500) return null;
-  const first = new Set(pins.map((p) => keyOf(p.slot)));
-  const model = cube.twisty ? new Twisty(cube.kind) : new Cube(cube.n, cube.kind);
-  const order = model.cubies.map((_, i) => i).sort((a, b) => first.has(keyOf(model.cubies[b].home)) - first.has(keyOf(model.cubies[a].home)));
+  // The places fewest pieces can fill come first, so that a wrong way is seen early.
+  const first = new Map(pins.map((p) => [keyOf(p.slot), 0])), right = askAll(cube, pins);
+  for (const c of cube.cubies) for (const g of cube.twisty ? cube.built.group : CUBE_TURNS) {
+    const pos = turn(g, c.home), key = keyOf(pos);
+    if (first.has(key) && right(c, g, pos)) first.set(key, first.get(key) + 1);
+  }
+  const homes = cube.cubies.map((c) => first.get(keyOf(c.home)) ?? Infinity);
+  const order = homes.map((_, i) => i).sort((a, b) => (homes[a] === homes[b] ? a - b : homes[a] - homes[b]));
   const chain = build(cube.kind, null, true, [], order, began + ms);
   return chain ? chain.fill(cube, pins, order, began + ms) : null;
 }
@@ -162,25 +167,23 @@ function layersOf(name) {
   return layered.get(name);
 }
 
+// Whether the middle of a Square-1 or a Square-2 stands as turns can bring it.
+function middleGood(cube) {
+  const { left, right, over } = halvesOf(cube.kind);
+  return cube.cubies[left].r === 0 && [0, over].includes(cube.cubies[right].r);
+}
+
 const turnY = (m, v) => m[3] * v[0] + m[4] * v[1] + m[5] * v[2];
 const SQUARE1 = {
-  test: (cube) => cube.cubies.every((c) => c.faces.every((f) => !f.color || Math.abs(f.normal[1]) < 0.9 || Math.abs(turnY(c.m, f.normal)) > 0.9)),
+  test: (cube) => middleGood(cube) && cube.cubies.every((c) => c.faces.every((f) => !f.color || Math.abs(f.normal[1]) < 0.9 || Math.abs(turnY(c.m, f.normal)) > 0.9)),
 };
 
-// A Square-2: the left half of its middle never moves and the right half stands as at home or turned
-// over by «/»; its 24 wedges are all as wide as each other, so turns bring them into any order
+// A Square-2: its 24 wedges are all as wide as each other, so turns bring them into any order
 // (solver/square2.js brings every order home). What is left to ask: no two stand in one place.
-let sq2 = null;
 const SQUARE2 = {
   test: (cube) => {
-    if (!sq2) {
-      const p = new Twisty(cube.kind), { pieces } = p.built;
-      const middle = pieces.map((q, i) => i).filter((i) => Math.abs(pieces[i].home[1]) < 0.2);
-      const right = middle.find((i) => pieces[i].home[0] > 0), left = middle.find((i) => i !== right);
-      sq2 = { left, right, over: p.apply('/').cubies[right].r };
-    }
-    const { left, right, over } = sq2;
-    if (cube.cubies[left].r !== 0 || ![0, over].includes(cube.cubies[right].r)) return false;
+    if (!middleGood(cube)) return false;
+    const { left, right } = halvesOf(cube.kind);
     return new Set(cube.cubies.map((c, i) => (i === left || i === right ? '' : keyOf(cube.position(c))))).size === cube.cubies.length - 1;
   },
 };
@@ -210,7 +213,7 @@ function buildKinds(name) {
   const parts = told.flat().length <= TOGETHER ? [build(name, new Set(told.flat()), false, crowds)]
     : [...told.map((list) => build(name, new Set(list))), ...crowds.map((list) => build(name, new Set(), false, [list]))];
   if (parts.some((part) => !part)) return null;
-  return { points: parts.reduce((sum, part) => sum + part.points, 0), test: (cube) => parts.every((part) => part.test(cube)) };
+  return { points: parts.reduce((sum, part) => sum + part.points, 0), test: (cube) => parts.every((part) => part.test(cube)), near: null };
 }
 
 // only: the pieces judged (all when not given). every: a turn of a piece that cannot be seen counts too
@@ -336,7 +339,7 @@ function build(name, only = null, every = false, crowds = [], order = null, unti
       }
       return chain.has(image);
     },
-    // Not for a puzzle judged by sets or in parts: one state's pieces cannot be read off those.
+    // null for a puzzle judged by sets or in parts: one state's pieces cannot be read off those.
     near: sets.length || crowds.length || every || only ? null : nearState,
     fill: every ? fillPlaces : null,
   };

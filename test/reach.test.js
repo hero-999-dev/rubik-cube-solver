@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { solveAny } from '../src/solver/index.js';
 import { solveTwisty } from '../src/solver/twisty.js';
-import { reachable, reachOf, settle } from '../src/core/reach.js';
-import { repaint, netOf, colorsOf, paintable } from '../src/core/unfold.js';
+import { reachable, reachOf, reachWith, settle } from '../src/core/reach.js';
+import { repaint, showing, netOf, colorsOf, paintable } from '../src/core/unfold.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { Cube } from '../src/core/cube.js';
@@ -112,6 +112,50 @@ test('painting with the check keeps the puzzle solvable, or refuses', () => {
       assert.ok(r === true || r === false || r === 'unsolvable', name);
       assert.equal(reachable(c), true, name);
     }
+  }
+});
+
+test('every colour the check lets onto a Square-1 leaves one the solver solves', () => {
+  let taken = 0;
+  for (const c of [make('square1'), mix(make('square1')), mix(make('square1'))]) {
+    const home = c.state;
+    netOf(c).stickers.forEach((s, i) => {
+      if (!s.slot) return;
+      for (const color of 'WYROGB') {
+        c.setState(home);
+        const now = netOf(c).stickers[i];
+        if (now.color === color || repaint(c, now, color, (x) => reachable(x) !== false) !== true) continue;
+        taken++;
+        assert.equal(solveTwisty('square1', c.state).ok, true, i + color);
+      }
+    });
+  }
+  assert.ok(taken > 100, String(taken));
+});
+
+test('the middle of a Square-1 and a Square-2 is painted turned over and back, and stays with the colours after it', () => {
+  for (const kind of ['square1', 'square2']) {
+    const c = new Twisty(kind), ok = (x) => reachable(x) !== false, find = (list, ms) => reachWith(c, list, ms);
+    // The right half of the middle, on the side nearest the front.
+    const front = () => netOf(c).stickers.filter((s) => s.slot && Math.abs(s.slot[1]) < 0.2 && s.slot[0] > 0).sort((a, b) => b.dir[2] - a.dir[2])[0];
+    const pins = [];
+    for (const color of ['B', 'G', 'B']) {
+      const s = front(), pin = { slot: s.slot, dir: s.dir, color };
+      assert.notEqual(s.color, color);
+      assert.equal(repaint(c, s, color, ok, { pins, find }), true, kind + color);
+      assert.equal(front().color, color);
+      assert.ok(showing(c, pin));
+      assert.equal(reachable(c), true);
+      assert.equal(solveTwisty(kind, c.state).ok, true);
+      pins.splice(0, 1, pin);
+    }
+    // Another place painted next keeps it.
+    const top = netOf(c).stickers.find((s) => s.slot && s.dir[1] > 0.9), white = top.color;
+    assert.equal(repaint(c, top, white === 'W' ? 'Y' : 'W', ok, { pins, find }), true);
+    assert.ok(showing(c, pins[0]));
+    // Its other side only ever shows its one colour.
+    const side = netOf(c).stickers.filter((s) => s.slot && Math.abs(s.slot[1]) < 0.2 && s.slot[0] > 0).sort((a, b) => b.dir[0] - a.dir[0])[0];
+    for (const color of ['B', 'G', 'O', 'W']) assert.ok([false, 'unsolvable'].includes(repaint(c, side, color, ok, { find })), kind + color);
   }
 });
 

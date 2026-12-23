@@ -26,6 +26,7 @@ test('a penalty changes what a solve counts for and how it is written', () => {
   assert.equal(value(ok(10000)), 10000);
   assert.equal(value(plus(10000)), 12000);
   assert.equal(value(dnf()), Infinity);
+  assert.equal(value(plus(10009)), 12000);
   assert.equal(label(ok(10000)), '10.00');
   assert.equal(label(plus(10000)), '12.00+');
   assert.equal(label(dnf(10000)), 'DNF(10.00)');
@@ -49,6 +50,19 @@ test('ao5 leaves out the best and the worst, a DNF counting as the worst', () =>
   assert.equal(average([ok(1000), ok(10000), plus(10000), ok(12000), ok(13000), ok(14000)], 5), 12330);
   // Rounded to the hundredth: (10.001 + 10.002 + 10.004) / 3 = 10.00233…
   assert.equal(average([ok(9000), ok(10001), ok(10002), ok(10004), ok(11000)], 5), 10000);
+});
+
+test('averages are of the times as they are written', () => {
+  const five = Array(5).fill(ok(10008));
+  assert.equal(label(five[0]), '10.00');
+  assert.equal(average(five, 5), 10000);
+  assert.equal(mean(five), 10000);
+  assert.equal(stats(five).best, 10000);
+  // The average itself goes to the nearest hundredth: 10.00, 10.01, 10.01 is 10.01; 10.00, 10.00, 10.01 is 10.00.
+  assert.equal(average([ok(9000), ok(10009), ok(10010), ok(10019), dnf()], 5), 10010);
+  assert.equal(average([ok(9000), ok(10009), ok(10009), ok(10019), dnf()], 5), 10000);
+  // A time is kept as the clock stopped, not rounded up to the next hundredth.
+  assert.equal(label(solvesOf(addSolve(parseStore(''), '3x3', { t: 12349.6 }), '3x3')[0]), '12.34');
 });
 
 test('ao12 leaves out one each side, ao100 five each side', () => {
@@ -88,7 +102,7 @@ test('the store is read without trusting it and written back the same', () => {
   addSolve(store, '3x3', { t: 9000, p: '+2', s: 'F', d: 2 });
   addSolve(store, 'pyraminx', { t: 4000, s: 'U', d: 3 });
   assert.deepEqual(parseStore(writeStore(store)), store);
-  assert.deepEqual(solvesOf(store, '3x3')[0], { t: 12346, p: '', s: "R U R'", d: 1 });
+  assert.deepEqual(solvesOf(store, '3x3')[0], { t: 12345, p: '', s: "R U R'", d: 1 });
   assert.deepEqual(solvesOf(store, '4x4'), []);
 });
 

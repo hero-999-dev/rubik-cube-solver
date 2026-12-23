@@ -96,7 +96,8 @@ function writeSettings(next, list) {
 }
 
 // ---- solver processes ----
-// Two of the same: 'main' for the solvers, 'short' for the short search, so neither waits.
+// Two of the same: 'main' for the solvers, 'short' for the short search, so neither waits. A lane may keep one
+// more process beside its own, for the tables made in it (solver/lane.js).
 const lanes = {};
 const laneMaker = import('./solver/lane.js');
 async function laneOf(name) {

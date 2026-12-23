@@ -2,7 +2,9 @@
 // move, its marks and measured colours, the moves and their stages. The text is the whole of it; nothing
 // is kept on a server. Pure (the browser's own CompressionStream packs it, Node has the same).
 //
-//   text   '1' (the version), 'z' (packed, deflate-raw) or 'r' (as it is), then the bytes in base64url
+//   text   the version, 'z' (packed, deflate-raw) or 'r' (as it is), then the bytes in base64url
+//
+// Version 1 holds the moves:
 //   bytes  1. the puzzle's name: its length, its letters
 //          2. what is in it: 1 marks, 2 measured colours, 4 pictures that came from photos,
 //             8 letters that are labels only (cube.labels, marks.js)
@@ -14,9 +16,22 @@
 //          7. the moves: how many (two bytes), then their numbers in the puzzle's list of moves
 //          8. a check sum of two bytes, so a link cut short or changed on its way is known
 //
+// Version 2 leaves the moves of a big puzzle out, thousands on the biggest: whoever opens it has the
+// puzzle solved anew. It is made only where version 1 is too long, and only for a puzzle anew() names.
+//   bytes  1. and 2. as above, without 4 (pictures)
+//          3. the state as above, its numbers written as one (pack): 2.6 bits a square on a plain cube
+//          4. [1] the marks as above, as one number too: two bits a square
+//          5. [2] as above
+//          6. the pattern the cube ends in: its number in STAGES, 0 for none
+//          7. the sender's moves: how many (two bytes), then a check sum of them (four bytes, movesSum).
+//             Whoever opens it may get other moves: a later version of the app may solve another way, and
+//             the sender's may have been the way back of the turns made on the puzzle, or have come from
+//             the short search, which has a second to look. The sum tells whether they are the same.
+//          8. as above
+//
 // Links already sent must open for good: the order of STAGES, of MARKS, of the lists of moves and of the
 // rotations is part of the format (test/share.test.js keeps links made earlier). A change to any of them
-// needs a version of its own, the reader of this one kept.
+// needs a version of its own, the readers of these kept.
 //
 // A link comes from anyone, so every value is checked before it is used.
 import { Cube, FACES, QUARTER, IDENTITY, mul, parseMove } from './cube.js';
@@ -40,6 +55,7 @@ export const STAGES = [
   'Köşeler', 'Kenarlar', 'Köşeler ve orta kenarlar', 'Uçlar', 'Eşlik', 'Şekil', 'Parçalar',
   'pattern:checker', 'pattern:spots', 'pattern:incube', 'pattern:superflip',
 ].map((name) => (name.startsWith('pattern:') ? 'Desen: ' + PATTERNS[name.slice(8)].label : name));
+const PATTERN = 'Desen: '; // how the names of the patterns' stages begin
 const MOST_STAGES = 64;
 const MOST_PLAYED = 400000; // squares on the cube times moves: a fifth of a second of playing them
 
@@ -54,6 +70,9 @@ const build = (name) => {
   return new Cube(Number(size[1]));
 };
 const plain = (cube) => !cube.twisty && cube.kind === 'nxn';
+// The puzzles whose moves a link may leave out: they have one way of being solved, and reachable() can
+// tell whether turns solve a state (on a big twisty puzzle in seconds: the solver's process asks it). No other puzzle's answers get that long.
+const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.clock && !!cube.def.big);
 
 // The 24 ways a cube's piece can stand, numbered as the quarter turns reach them from the first.
 const keyOf = (m) => m.map((v) => v || 0).join();
@@ -104,12 +123,41 @@ function toText(bytes) {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 const toBytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-// FNV-1a, folded to two bytes.
-function checkSum(bytes, end) {
+// FNV-1a, and folded to two bytes.
+function fnv(bytes, end) {
   let h = 0x811c9dc5;
   for (let i = 0; i < end; i++) h = Math.imul(h ^ bytes[i], 0x01000193) >>> 0;
-  return (h ^ (h >>> 16)) & 0xffff;
+  return h;
 }
+const checkSum = (bytes, end) => { const h = fnv(bytes, end); return (h ^ (h >>> 16)) & 0xffff; };
+// Of a run of moves, each spelt as the list writes it, a space between them.
+function movesSum(cube, moves) {
+  const text = moves.map((m) => spelt(cube, m)).join(' ');
+  return fnv(Array.from(text, (c) => c.charCodeAt(0)), text.length);
+}
+
+// Numbers below base written as the digits of one number, the first the highest: its bytes, always as
+// many as the biggest such number takes.
+const packedSize = (count, base) => ((BigInt(base) ** BigInt(count) - 1n).toString(16).length + 1) >> 1;
+function pack(values, base) {
+  let all = 0n;
+  for (const v of values) {
+    if (!Number.isInteger(v) || v < 0 || v >= base) throw new Error('value');
+    all = all * BigInt(base) + BigInt(v);
+  }
+  const hex = all.toString(16).padStart(packedSize(values.length, base) * 2, '0');
+  return hex.match(/../g).map((two) => parseInt(two, 16));
+}
+function unpack(bytes, count, base) {
+  let all = BigInt('0x' + bytes.map((v) => v.toString(16).padStart(2, '0')).join(''));
+  const out = new Array(count);
+  for (let i = count - 1; i >= 0; i--) { out[i] = Number(all % BigInt(base)); all /= BigInt(base); }
+  if (all) throw new Error('range');
+  return out;
+}
+// How many numbers a puzzle's state has, and what each is below.
+const stateSize = (cube) => (plain(cube) ? 6 * cube.n * cube.n : cube.cubies.length);
+const stateBase = (cube) => (plain(cube) ? COLORS.length : cube.clock ? 12 : cube.twisty ? cube.built.group.length : WAYS.length);
 
 // How the puzzle stands now: { state, marks, labels }, marks null when no square has one, labels: its
 // letters name no colours.
@@ -120,49 +168,100 @@ export function snapshot(cube) {
   return { state: cube.facelets().map((c) => COLORS.indexOf(c)), marks: marks.some(Boolean) ? marks : null, labels: !!cube.labels };
 }
 
+// Bytes put down one after another, each checked.
+function writer() {
+  const out = [];
+  const byte = (v) => { if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error('value'); out.push(v); };
+  return { out, byte, two: (v) => { byte(v >> 8); byte(v & 255); }, list: (values) => { for (const v of values) byte(v); } };
+}
+// The bytes with their check sum, as the text of a link of this version.
+async function textOf(version, { out, two }) {
+  two(checkSum(out, out.length));
+  if (out.length > MOST_BYTES) throw new Error('size');
+  const bytes = Uint8Array.from(out);
+  const packed = typeof CompressionStream === 'function' ? await through(bytes, new CompressionStream('deflate-raw'), Infinity).catch(() => bytes) : bytes;
+  const text = packed.length < bytes.length ? version + 'z' + toText(packed) : version + 'r' + toText(bytes);
+  if (text.length > MOST_TEXT) throw new Error('size');
+  return text;
+}
+
 // { puzzle: its name, state, marks, labels: as snapshot() gives them, look: the measured colours { W: 0xrrggbb, … } or
 // null, photo: its pictures came from photos, moves, stages: [{ label, count }] } → the text of the link.
-// Throws when it does not fit.
-export async function encodeShare({ puzzle, state, marks = null, look = null, photo = false, labels = false, moves, stages = [] }) {
-  const cube = build(puzzle), out = [];
-  const byte = (v) => { if (!Number.isInteger(v) || v < 0 || v > 255) throw new Error('value'); out.push(v); };
-  const two = (v) => { byte(v >> 8); byte(v & 255); };
-  const list = (values) => { for (const v of values) byte(v); };
+// most: how many letters it should stay within; where the moves make it longer they are left out, if
+// the puzzle can be solved anew and the text gets shorter so. Throws when it does not fit.
+export async function encodeShare({ puzzle, state, marks = null, look = null, photo = false, labels = false, moves, stages = [], most = MOST_TEXT }) {
+  const cube = build(puzzle);
   if (moves.length > MOST_MOVES) throw new Error('moves');
-  byte(puzzle.length);
-  list([...puzzle].map((c) => c.charCodeAt(0)));
-  byte((marks ? 1 : 0) | (look ? 2 : 0) | (photo ? 4 : 0) | (labels ? 8 : 0));
-  list(state);
-  if (marks) list(marks.map((m) => MARKS.indexOf(m || null)));
-  if (look) list([...COLORS].flatMap((c) => [look[c] >> 16 & 255, look[c] >> 8 & 255, look[c] & 255]));
-  // A stage this table does not know leaves the stages out: the moves are what matters.
-  const known = stages.length <= MOST_STAGES && stages.every((st) => STAGES.includes(st.label)) ? stages : [];
-  byte(known.length);
-  for (const st of known) { byte(STAGES.indexOf(st.label)); two(st.count); }
-  two(moves.length);
   const at = new Map(movesOf(cube).map((m, i) => [m, i]));
   const numbers = moves.map((m) => {
     const i = at.get(spelt(cube, m));
     if (i === undefined) throw new Error('move');
     return i;
   });
-  // A big cube has more moves than a byte holds: the turns first, then which way each goes (that packs best too).
-  if (cube.twisty) list(numbers);
-  else { list(numbers.map((i) => Math.floor(i / 3))); list(numbers.map((i) => i % 3)); }
-  two(checkSum(out, out.length));
-  if (out.length > MOST_BYTES) throw new Error('size');
-  const bytes = Uint8Array.from(out);
-  const packed = typeof CompressionStream === 'function' ? await through(bytes, new CompressionStream('deflate-raw'), Infinity).catch(() => bytes) : bytes;
-  const text = packed.length < bytes.length ? '1z' + toText(packed) : '1r' + toText(bytes);
-  if (text.length > MOST_TEXT) throw new Error('size');
+  const colours = look && [...COLORS].flatMap((c) => [look[c] >> 16 & 255, look[c] >> 8 & 255, look[c] & 255]);
+  const marked = marks && marks.map((m) => MARKS.indexOf(m || null));
+  const head = (to) => {
+    to.byte(puzzle.length);
+    to.list([...puzzle].map((c) => c.charCodeAt(0)));
+    to.byte((marks ? 1 : 0) | (look ? 2 : 0) | (photo ? 4 : 0) | (labels ? 8 : 0));
+  };
+
+  const whole = async () => {
+    const to = writer(), { byte, two, list } = to;
+    head(to);
+    list(state);
+    if (marked) list(marked);
+    if (colours) list(colours);
+    // A stage this table does not know leaves the stages out: the moves are what matters.
+    const known = stages.length <= MOST_STAGES && stages.every((st) => STAGES.includes(st.label)) ? stages : [];
+    byte(known.length);
+    for (const st of known) { byte(STAGES.indexOf(st.label)); two(st.count); }
+    two(moves.length);
+    // A big cube has more moves than a byte holds: the turns first, then which way each goes (that packs best too).
+    if (cube.twisty) list(numbers);
+    else { list(numbers.map((i) => Math.floor(i / 3))); list(numbers.map((i) => i % 3)); }
+    return textOf('1', to);
+  };
+  const without = async () => {
+    const to = writer(), { byte, two, list } = to, last = stages.at(-1);
+    const pattern = last && last.label.startsWith(PATTERN) ? STAGES.indexOf(last.label) : 0;
+    if (pattern < 0) throw new Error('pattern');
+    head(to);
+    if (state.length !== stateSize(cube)) throw new Error('value');
+    list(pack(state, stateBase(cube)));
+    if (marked) list(pack(marked, MARKS.length));
+    if (colours) list(colours);
+    byte(pattern);
+    two(moves.length);
+    const sum = movesSum(cube, moves);
+    two(sum >>> 16);
+    two(sum & 0xffff);
+    return textOf('2', to);
+  };
+
+  let text = null, problem = null;
+  try { text = await whole(); } catch (err) { if (err.message !== 'size') throw err; problem = err; }
+  if ((!text || text.length > most) && anew(cube) && !photo) {
+    const shorter = await without().catch(() => null);
+    if (shorter && (!text || shorter.length < text.length)) text = shorter;
+  }
+  if (!text) throw problem;
   return text;
 }
+// Whether the text of a link holds the moves themselves.
+export const holdsMoves = (text) => text[0] === '1';
 
-// The text of a link → { puzzle, cube: as it stood before the first move, look, photo, moves, stages }.
+// The text of a link → { puzzle, cube: as it stood before the first move, look, photo, moves, stages, solves },
+// solves: whether the moves end with the puzzle solved, null when that was not looked at.
+// A link without moves has moves null, and with it: pattern, the key of the pattern the cube ends in or
+// '', count: how many moves the sender had, and same(moves), whether these are the sender's.
+// fits: true when turns are known to solve the puzzle; null when that was not looked at: a twisty puzzle
+// without its moves (solveAny looks at it when asked to check), a plain cube with them, a part of the way.
 // Throws on anything that is not a whole, right link.
 export async function decodeShare(text) {
   if (typeof text !== 'string' || text.length > MOST_TEXT) throw new Error('size');
-  if (!/^1[rz][\w-]+$/.test(text)) throw new Error('version');
+  if (!/^[12][rz][\w-]+$/.test(text)) throw new Error('version');
+  const whole = holdsMoves(text);
   let bytes = toBytes(text.slice(2));
   if (text[1] === 'z') bytes = await through(bytes, new DecompressionStream('deflate-raw'), MOST_BYTES);
   const end = bytes.length - 2;
@@ -184,8 +283,10 @@ export async function decodeShare(text) {
   const cube = build(puzzle), flags = byte(15), squares = plain(cube);
   if (!squares && flags & 11) throw new Error('flags');
   if (flags & 4 && puzzle !== 'picture' && puzzle !== 'sudoku') throw new Error('flags');
-  const state = list(squares ? 6 * cube.n * cube.n : cube.cubies.length,
-    squares ? COLORS.length - 1 : cube.clock ? 11 : cube.twisty ? cube.built.group.length - 1 : WAYS.length - 1);
+  if (!whole && !anew(cube)) throw new Error('puzzle');
+  // So many numbers below base: a byte each, or all of them as one number.
+  const values = (count, base) => (whole ? list(count, base - 1) : unpack(list(packedSize(count, base)), count, base));
+  const state = values(stateSize(cube), stateBase(cube));
   const stand = (c) => {
     if (squares) c.setFacelets(state.map((v) => COLORS[v]));
     else if (c.twisty) c.setState(state);
@@ -193,8 +294,23 @@ export async function decodeShare(text) {
     return c;
   };
   stand(cube);
-  const marks = flags & 1 ? list(state.length, MARKS.length - 1).map((v) => MARKS[v]) : null;
+  const marks = flags & 1 ? values(state.length, MARKS.length).map((v) => MARKS[v]) : null;
   const look = flags & 2 ? Object.fromEntries([...COLORS].map((c) => [c, byte() * 65536 + byte() * 256 + byte()])) : null;
+  const mark = () => { if (marks) putMarks(cube, marks); cube.labels = !!(flags & 8); };
+  const apart = () => new Set(cube.cubies.map((c) => cube.position(c).map((v) => Math.round(v * 1000) || 0).join())).size === cube.cubies.length;
+
+  if (!whole) {
+    const last = STAGES[byte(STAGES.length - 1)], count = two(), sum = two() * 65536 + two();
+    const pattern = last.startsWith(PATTERN) ? Object.keys(PATTERNS).find((key) => PATTERN + PATTERNS[key].label === last) : '';
+    if (i !== end || !count || count > MOST_MOVES) throw new Error('moves');
+    if (!pattern && last !== STAGES[0] || pattern && (!squares || !PATTERNS[pattern].sizes(cube.n))) throw new Error('pattern');
+    // Only what is not solved yet, and no plain cube that turns cannot solve. Whether they can solve a
+    // twisty one is not asked here: this runs in the page, which would stand still meanwhile.
+    if ((squares ? reachable(cube) !== true : !apart()) || (!pattern && cube.isSolved())) throw new Error('state');
+    if (squares) mark();
+    return { puzzle, cube, look, photo: false, moves: null, stages: [], solves: null, fits: squares ? true : null, pattern, count,
+      same: (moves) => moves.length === count && movesSum(cube, moves) === sum };
+  }
   const stages = Array.from({ length: byte(MOST_STAGES) }, () => ({ label: STAGES[byte(STAGES.length - 1)], count: two() }));
   const count = two(), all = movesOf(cube);
   if (!count || count > MOST_MOVES) throw new Error('moves');
@@ -215,12 +331,11 @@ export async function decodeShare(text) {
       for (const m of moves) trial.applyParsed(read.get(m));
       solves = trial.isSolved();
       // Left unsolved only by a pattern, or on a 3x3 by a part of the way.
-      if (!solves && cube.n !== 3 && !stages.some((st) => st.label.startsWith('Desen: '))) throw new Error('state');
+      if (!solves && cube.n !== 3 && !stages.some((st) => st.label.startsWith(PATTERN))) throw new Error('state');
     }
-    if (marks) putMarks(cube, marks);
-    cube.labels = !!(flags & 8);
+    mark();
   } else {
-    if (!cube.clock && new Set(cube.cubies.map((c) => cube.position(c).map((v) => Math.round(v * 1000) || 0).join())).size !== cube.cubies.length) throw new Error('state');
+    if (!cube.clock && !apart()) throw new Error('state');
     // The moves are played on another one: each must be possible where it is made, and a puzzle they
     // solve is one that turns can reach.
     const trial = stand(build(puzzle)), read = new Map();
@@ -232,5 +347,5 @@ export async function decodeShare(text) {
     solves = trial.isSolved();
     if (!solves && (cube.twisty || cube.n !== 3 || reachable(cube) === false)) throw new Error('state');
   }
-  return { puzzle, cube, look, photo: !!(flags & 4), moves, stages, solves };
+  return { puzzle, cube, look, photo: !!(flags & 4), moves, stages, solves, fits: !squares && solves ? true : null };
 }

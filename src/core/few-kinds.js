@@ -13,6 +13,7 @@ const TINT = 0.07;   // and how far its tint is
 const GRAIN = 5;     // what a dark sticker's red, green and blue stray by, however dark it is
 const FLOOR = 8;     // added before the logarithm: next to black a small step says little
 const KIND = 5;      // what one more kind has to be worth
+const UNMET = 10;    // what a sticker costs as a kind that no other sticker is of
 const CAP = 25;      // a sticker far from every kind costs no more than about this
 const TEMPER = 3;    // a sorting this much worse is still about a third as likely
 const SAME = [0.1, 0.045]; // two photos of one face: how far brightness and tint may stray, sticker by sticker
@@ -32,7 +33,9 @@ const total = (list) => list.reduce((s, v) => s + v, 0);
 // faces: per face its n x n stickers as { rgb, hidden }, no two of them the same face. Returns null or
 // { kind: per sticker the number of its kind (-1: hidden), doubt: 0 sure to 1, next: the kind it is if not
 // that one (-1: none of them), means: per kind its red, green and blue as logarithms, light: per face, added
-// to those }. The stickers are numbered through all faces.
+// to those, tries: the best sortings, five at most, the one given first, each { kind, light }, refit(kind,
+// light): another sorting worked out as these were }. The last two are for few-fit.js. The stickers are
+// numbered through all faces.
 export function sortKinds(faces, n) {
   const each = n * n, middle = n % 2 ? (each - 1) / 2 : -1, cells = faces.flat(), ids = cells.map((_c, i) => i);
   const use = cells.map((c) => !c.hidden && c.rgb.every(Number.isFinite)), shown = ids.filter((i) => use[i]);
@@ -80,44 +83,53 @@ export function sortKinds(faces, n) {
     }
     return kind;
   };
+  // The kinds and the lights moved, step by step, to what was shared out.
+  const pull = (own, off) => {
+    const sum = [0, 0, 0], w = [0, 0, 0];
+    for (const i of own) for (let k = 0; k < 3; k++) {
+      const q = weight[i][k] / (1 + weight[i][k] * GLOW * GLOW / 3);
+      sum[k] += q * (logs[i][k] - off(i)[k]);
+      w[k] += q;
+    }
+    return [sum, w];
+  };
+  const settle = (kind, means, light, steps) => {
+    for (let step = 0; step < steps; step++) {
+      means = means.map((m, g) => { const [sum, w] = pull(shown.filter((i) => kind[i] === g), (i) => light[face[i]]); return w[0] ? sum.map((v, k) => v / w[k]) : m; });
+      light = light.map((_l, f) => {
+        const [sum, w] = pull(shown.filter((i) => face[i] === f), (i) => means[kind[i]]), gain = total(sum) / (total(w) + 1 / LIT ** 2);
+        return sum.map((v, k) => gain + (v - w[k] * gain) / (w[k] + 1 / TINT ** 2));
+      });
+      const all = [0, 1, 2].map((k) => total(light.map((l) => l[k])) / faces.length);
+      light = light.map((l) => minus(l, all));
+    }
+    return { means, light };
+  };
+  const worth = (kind, costs, light, count) => {
+    let score = total(shown.map((i) => costs[i][kind[i]])) + KIND * count;
+    for (const l of light) { const g = mean(l); score += g * g / LIT ** 2 / 2 + total(l.map((v) => (v - g) ** 2)) / TINT ** 2 / 2; }
+    return score;
+  };
   const results = new Map();
   // From one sticker for each kind and a light for each face: shares out, moves the kinds and the lights
   // to what was shared out, and so on until nothing changes.
   const run = (seeds, start) => {
     const count = seeds.length;
     let light = start.map((v) => v.slice()), means = seeds.map((i) => minus(logs[i], light[face[i]])), kind = null;
-    const pull = (own, off) => {
-      const sum = [0, 0, 0], w = [0, 0, 0];
-      for (const i of own) for (let k = 0; k < 3; k++) {
-        const q = weight[i][k] / (1 + weight[i][k] * GLOW * GLOW / 3);
-        sum[k] += q * (logs[i][k] - off(i)[k]);
-        w[k] += q;
-      }
-      return [sum, w];
-    };
     for (let round = 0; round < 15; round++) {
       const next = share(table(means, light), count);
       if (!next) return;
       const still = kind && next.every((v, i) => v === kind[i]);
       kind = next;
       if (still) break;
-      for (let step = 0; step < 4; step++) {
-        means = means.map((m, g) => { const [sum, w] = pull(shown.filter((i) => kind[i] === g), (i) => light[face[i]]); return w[0] ? sum.map((v, k) => v / w[k]) : m; });
-        light = light.map((_l, f) => {
-          const [sum, w] = pull(shown.filter((i) => face[i] === f), (i) => means[kind[i]]), gain = total(sum) / (total(w) + 1 / LIT ** 2);
-          return sum.map((v, k) => gain + (v - w[k] * gain) / (w[k] + 1 / TINT ** 2));
-        });
-        const all = [0, 1, 2].map((k) => total(light.map((l) => l[k])) / faces.length);
-        light = light.map((l) => minus(l, all));
-      }
+      ({ means, light } = settle(kind, means, light, 4));
     }
     const costs = table(means, light);
     kind = share(costs, count);
     if (!kind) return;
     // The kinds are numbered in the order they come, so that one sorting found twice is one.
     const order = [...new Set(kind.filter((k) => k >= 0))], named = kind.map((k) => (k < 0 ? -1 : order.indexOf(k))), key = named.join();
-    let score = total(shown.map((i) => costs[i][kind[i]])) + KIND * order.length;
-    for (const l of light) { const g = mean(l); score += g * g / LIT ** 2 / 2 + total(l.map((v) => (v - g) ** 2)) / TINT ** 2 / 2; }
+    const score = worth(kind, costs, light, order.length);
     if (!(results.get(key)?.score <= score)) results.set(key, { kind: named, score, costs: costs.map((row) => order.map((k) => row[k])), means: order.map((k) => means[k]), light });
   };
 
@@ -152,6 +164,14 @@ export function sortKinds(faces, n) {
   const list = ranked(), best = list[0];
   if (!best) return null;
 
+  // For few-fit.js: the kinds and lights as another sorting has them, what each sticker then costs as each of six
+  // kinds (one no sticker is of yet: the same for all; null for a sticker not seen), and how good that sorting is.
+  const refit = (kind, light) => {
+    const order = [...new Set(kind.filter((k) => k >= 0))], named = kind.map((k) => (k < 0 ? -1 : order.indexOf(k)));
+    const now = settle(named, order.map(() => [0, 0, 0]), light, 12), costs = table(now.means, now.light);
+    return { ...now, kind: named, score: worth(named, costs, now.light, order.length), costs: costs.map((row, i) => (use[i] ? Array.from({ length: 6 }, (_, k) => row[k] ?? UNMET) : null)) };
+  };
+
   // Doubt: what a sticker's own second best kind says, over all sortings nearly as good as the best.
   // Their kinds are matched with the best one's by the stickers they share; the last place is for the rest.
   const count = best.means.length, odds = ids.map(() => new Array(count + 1).fill(0));
@@ -169,7 +189,8 @@ export function sortKinds(faces, n) {
     }
   }
   const second = (i) => { let k = -1; odds[i].forEach((v, j) => { if (j !== best.kind[i] && (k < 0 || v > odds[i][k])) k = j; }); return k === count ? -1 : k; };
-  return { kind: best.kind, doubt: ids.map((i) => (use[i] ? Math.max(0, 1 - odds[i][best.kind[i]] / whole) : 1)), next: ids.map((i) => (use[i] ? second(i) : -1)), means: best.means, light: best.light };
+  return { kind: best.kind, doubt: ids.map((i) => (use[i] ? Math.max(0, 1 - odds[i][best.kind[i]] / whole) : 1)), next: ids.map((i) => (use[i] ? second(i) : -1)), means: best.means, light: best.light,
+    tries: list.slice(0, 5).map((r) => ({ kind: r.kind, light: r.light })), refit };
 }
 
 // Whether face b shows the same as face a: { same, cells: which of a's squares each of b's is, open: it
@@ -193,8 +214,9 @@ function sameFace(a, b, n) {
 }
 
 // The stickers of a few photos sorted: see sortKinds. photo: per face, the number of the photo it is from.
-// A face photographed twice is sorted once and its other photo read off the first; null as well when it
-// cannot be told whether a face is there twice.
+// A face photographed twice is sorted once and its other photo read off the first: tries and refit are null
+// then, as they number the stickers of the faces sorted only. Null as well when it cannot be told whether a
+// face is there twice.
 export function likeKinds(faces, n, photo = faces.map((_f, i) => i)) {
   const twin = faces.map(() => null), own = [];
   for (const [i, face] of faces.entries()) {
@@ -209,7 +231,7 @@ export function likeKinds(faces, n, photo = faces.map((_f, i) => i)) {
   const got = own.length <= 6 ? sortKinds(own.map((i) => faces[i]), n) : null;
   if (!got || own.length === faces.length) return got;
   const from = faces.flatMap((face, i) => face.map((c, k) => ({ hidden: c.hidden, at: own.indexOf(twin[i] ? twin[i].j : i) * n * n + (twin[i] ? twin[i].cells[k] : k) })));
-  return { ...got, light: faces.map((_f, i) => got.light[own.indexOf(twin[i] ? twin[i].j : i)]),
+  return { ...got, tries: null, refit: null, light: faces.map((_f, i) => got.light[own.indexOf(twin[i] ? twin[i].j : i)]),
     kind: from.map((x) => (x.hidden ? -1 : got.kind[x.at])), doubt: from.map((x) => (x.hidden ? 1 : got.doubt[x.at])), next: from.map((x) => got.next[x.at]) };
 }
 

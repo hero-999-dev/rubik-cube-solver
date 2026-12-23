@@ -8,13 +8,12 @@ import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
 import { hasNet, slotOf, slotFacelets } from './net.js';
 import { paintable } from '../core/unfold.js';
-import { reachable } from '../core/reach.js';
 import { t } from './i18n.js';
 import { rcs, $, puzzle, KIND, view, net, set, cube, shown, picked, timer, learn } from './state.js';
 import { showPalette } from './paint.js';
 import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
-import { buildMethods, closeSolution, cameByTurns } from './solve.js';
+import { buildMethods, closeSolution, fits } from './solve.js';
 import { pending, unread } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
@@ -47,11 +46,12 @@ function reachNote() {
   const key = cube.kind + cube.n + (cube.labels ? '*' : '') + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
   if (reachMemo.key === key) return reachMemo.text;
   let text = '';
-  if (!cameByTurns() && reachable(cube) === false) {
+  const can = fits();
+  if (can === false) {
     text = (cube.kind === 'nxn' && countsNote(cube))
       || t('Bu dizilim hiçbir hamleyle çözülemez: bir parça ters dönmüş ya da iki parça yer değiştirmiş olabilir.');
   }
-  reachMemo = { key, text };
+  if (can !== null) reachMemo = { key, text }; // not known: asked again at the next drawing
   return text;
 }
 

@@ -1,13 +1,14 @@
 // The built-in check of the links (selftest.js): a solution shared, opened again from its link, undone.
 import { Cube } from '../core/cube.js';
+import { Twisty } from '../core/twisty.js';
 import { snapshot, encodeShare, decodeShare } from '../core/share.js';
 import { t } from './i18n.js';
 import { putMarks } from '../core/marks.js';
-import { $, view, puzzle, cube, solution, queue, lastNote, set } from './state.js';
+import { rcs, $, view, puzzle, cube, solution, queue, lastNote, set } from './state.js';
 import { setPuzzle } from './stage.js';
 import { turn, undo } from './moves.js';
 import { solve, stepForward, closeSolution, stateKey } from './solve.js';
-import { linkOf, openShared } from './share.js';
+import { linkOf, openShared, linkInAddress } from './share.js';
 import { showColors, shownColors } from './view3d.js';
 
 const until = async (done) => { for (let i = 0; i < 100 && !done(); i++) await new Promise((r) => setTimeout(r, 50)); return done(); };
@@ -73,6 +74,36 @@ export async function shareSelfTest() {
   const cross = await encodeShare({ puzzle: '3x3', ...snapshot(new Cube(3).apply('R U')), moves: ["U'"] });
   out.part = await openShared(cross) && lastNote.includes(t('Paylaşılan {n} hamle. ▶ ile adım adım izle. Sonunda küp tümüyle çözülmüş olmaz.', { n: 1 }));
   closeSolution();
+
+  // A link without its moves is solved where it is opened, and a change to the puzzle ends that.
+  {
+    const c = new Cube(4).apply("R 2U' 3Fw2 D L2 2B"), way = await rcs.solve({ n: 4, colors: c.facelets() });
+    const sent = (moves) => encodeShare({ puzzle: '4x4', ...snapshot(c), moves, stages: way.stages, most: 0 });
+    const code = await sent([...way.moves, ...way.moves]);
+    await mix('skewb', ['UFR']);
+    const own = stateKey();
+    out.anew = code[0] === '2' && await openShared(code) && puzzle === '4x4' && how() === c.facelets().join('') && solution.shared === code
+      && linkInAddress() === code && $('messages').lastElementChild.textContent.includes(t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: way.moves.length * 2 }));
+    await undo('back');
+    out.anewUndone = puzzle === 'skewb' && stateKey() === own && !solution && linkInAddress() === null;
+    // Mixed further, the short search takes its whole second: time enough to turn the cube meanwhile.
+    c.apply("F 2R U2 3Rw' B 2F D' L 2U2 R' 3Uw F2 2L B' U 2D R2 F'");
+    const waiting = openShared(await sent(way.moves));
+    await until(() => $('solve').disabled);
+    await turn('U', 0);
+    closeSolution();
+    out.anewLeft = !await waiting && !solution && !$('solve').disabled && linkInAddress() === null;
+    // A broken link opened meanwhile does not take the place of the one being solved.
+    const lasting = await sent(way.moves), going = openShared(lasting);
+    await until(() => $('solve').disabled);
+    location.hash = '#s=1rAAAA';
+    out.anewKept = !!await until(() => !location.hash) && await going && solution.shared === lasting && linkInAddress() === lasting;
+    closeSolution();
+    // A Megaminx sent without its moves is opened too.
+    const mega = new Twisty('megaminx').apply('U R'), megaLink = () => encodeShare({ puzzle: 'megaminx', ...snapshot(mega), moves: ["R'", "U'"], stages: [], most: 0 });
+    out.anewTwisty = await openShared(await megaLink()) && puzzle === 'megaminx' && solution.moves.length > 0;
+    closeSolution();
+  }
 
   // A broken one changes nothing and says one thing.
   await mix('skewb', ['UFR']);

@@ -12,6 +12,7 @@ import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, p
 import { remember, pace, turn, hurry, SEEN } from './moves.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
+import { drawNet } from './stage.js';
 import { startNow, linkOf, shareSolution, forgetShared } from './share.js';
 
 // ---------- solving ----------
@@ -58,7 +59,7 @@ export function holdText() {
 }
 
 // Where every piece stands and what colours it carries, as one text.
-export const stateKey = () => cube.cubies.map((c) => c.m.join() + c.stickers.map((st) => st.color).join('')).join('|');
+export const stateKey = (c = cube) => c.cubies.map((c) => c.m.join() + c.stickers.map((st) => st.color).join('')).join('|');
 
 // ---------- the way back ----------
 // The moves made on the puzzle on screen since it was last solved (keys, pulls, scramble, steps of
@@ -66,6 +67,10 @@ export const stateKey = () => cube.cubies.map((c) => c.m.join() + c.stickers.map
 // state no longer being the one the last move left. A few turns from solved are then solved by
 // undoing them, where a solver would give a big cube hundreds of moves.
 let trail = null; // { cube, moves, key }
+// What is known of a puzzle that came from a link, as it stands: { cube, key, fits: true, false, or null
+// while nobody has looked }. Turns change nothing about it; it is lost with the line, as above.
+let given = null;
+export const cameWith = (c, fits) => { given = { cube: c, key: stateKey(c), fits }; };
 let hurried = false; // in a run of moves made at once the state is read at its two ends only
 for (const Kind of [Cube, Twisty]) {
   const own = Kind.prototype.applyParsed;
@@ -74,12 +79,14 @@ for (const Kind of [Cube, Twisty]) {
     if (hurried) { if (trail) trail.moves.push(move); return own.call(this, move); }
     const key = stateKey();
     if (!trail || trail.cube !== this || trail.key !== key) trail = this.isSolved() ? { cube: this, moves: [], key } : null;
+    if (given && (given.cube !== this || given.key !== key)) given = null;
     const out = own.call(this, move);
     if (trail) {
       trail.moves.push(move);
       trail.key = stateKey();
       if (trail.moves.length > 3000) trail = null;
     }
+    if (given) given.key = stateKey();
     return out;
   };
 }
@@ -94,10 +101,18 @@ export function applyRun(moves) {
   } finally {
     hurried = false;
     if (trail && trail.cube === cube) { if (trail.moves.length > 3000) trail = null; else trail.key = stateKey(); }
+    if (given && given.cube === cube) given.key = stateKey();
   }
 }
 // The puzzle on screen got here from solved by turns alone, so turns can solve it: no need to work that out.
-export const cameByTurns = () => !!trail && trail.cube === cube && trail.key === stateKey();
+const cameByTurns = () => !!trail && trail.cube === cube && trail.key === stateKey();
+const asGiven = () => (given && given.cube === cube && given.key === stateKey() ? given : null);
+// Whether turns can solve the puzzle on screen: true, false, or null when that is not known.
+export function fits() {
+  if (cameByTurns()) return true;
+  const from = asGiven();
+  return from ? from.fits : reachable(cube);
+}
 const wayBack = () => {
   if (!cameByTurns()) return null;
   try { return undoMoves(cube, trail.moves); } catch { return null; }
@@ -115,7 +130,10 @@ export function nameSolve() {
 }
 function freeSolve() { busy = null; nameSolve(); }
 const letGo = () => { if (busy.begun && rcs.stopSolve) rcs.stopSolve(); };
-export async function solve(choice) {
+// sent: the puzzle came from a link without its moves (share.js): { code: the link's text, count: how many
+// moves the sender had, same(moves): whether these are the sender's, still(): whether the puzzle on
+// screen is as it came }.
+export async function solve(choice, sent) {
   if (busy && typeof choice !== 'string') return false;
   if (busy) letGo();
   const mine = busy = { run: ++asks, begun: false };
@@ -123,15 +141,16 @@ export async function solve(choice) {
   try {
     // The button is drawn so before the work starts (a hidden window draws nothing: the timer ends the wait).
     await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 60); });
-    return await findAnswer(choice, mine);
+    return await findAnswer(choice, mine, sent);
   } finally {
     if (busy === mine) freeSolve();
   }
 }
-async function findAnswer(choice, mine) {
+async function findAnswer(choice, mine, sent) {
   // The turns still running are made first, and those asked for meanwhile.
   for (let last = null; last !== queue;) { last = queue; await last; await view.dragDone; }
   if (mine.run !== asks) return false;
+  if (sent && !sent.still()) { note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.')); return false; }
   closeSolution();
   mine.begun = true; // a change from here on makes another puzzle of it
   const picked = typeof choice === 'string' ? choice : $('method').value;
@@ -146,16 +165,18 @@ async function findAnswer(choice, mine) {
   if (cube.pasted) { note(t('Küpte şimdilik fotoğraflardan kesilen yüzler duruyor ({n}/6); çözüm bulunamaz. Altı yüz de eklenip okununca küp gerçek dizilimiyle kurulur ve çözülebilir.', { n: cube.pasted })); return false; }
   if (cube.isSolved() && !pattern) { note([t('Küp zaten çözülmüş.'), guessWarning()].filter(Boolean).join(' ')); return false; }
   // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
-  if (!pattern && !cameByTurns() && reachable(cube) === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
+  if (!pattern && fits() === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
   // A big cube is solved by following its pieces. One that was painted or built from photos has
   // only its colours to go by: the solver tells the pieces from them.
   const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
   const asked = cube, before = stateKey();
+  // One from a link that nobody has looked at yet: the solver looks before it solves.
+  const from = asGiven(), check = !!cube.twisty && !!from && from.fits === null;
   // The shortest answer asked for, and the moves made since solved are known: undoing them is the
   // answer on a big cube, and on a small one or a twisty puzzle when it is shorter than the solver's.
   const back = method === 'short' && !pattern ? wayBack() : null;
   // A clock is solved here, at once: its answer is a few equations in hours (core/clock.js).
-  const ask = () => cube.clock ? Promise.resolve(cube.solve()) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state } : {
+  const ask = () => cube.clock ? Promise.resolve(cube.solve()) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state, check } : {
     n: cube.n,
     colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
     cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
@@ -185,6 +206,7 @@ async function findAnswer(choice, mine) {
     note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.'));
     return false;
   }
+  if (check && (r.ok || r.error === 'unreachable')) { from.fits = r.ok; drawNet(); }
   if (!r.ok) {
     note(r.error === 'unreachable'
       ? t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')
@@ -192,13 +214,16 @@ async function findAnswer(choice, mine) {
     return false;
   }
   if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
-  remember();
-  const made = showSolution({ moves: r.moves, stages: r.stages || [] });
+  // Opening a link has kept the puzzle worked on before it: that one stays one press of «Geri al» away.
+  if (!sent) remember();
+  const made = showSolution({ moves: r.moves, stages: r.stages || [], shared: sent && sent.code });
   const stages = solution.stages.length > 1
     ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
   // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
   const teachable = !pattern && learn.has();
   const said = note([t('Hazır: {n} hamle.', { n: r.moves.length }), guessWarning()].filter(Boolean).join(' ') + stages
+    + (sent ? '\n' + (sent.same(r.moves) ? t('Hamleler, bağlantıyı gönderenin çözümüyle aynı.')
+      : t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: sent.count })) : '')
     + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
     + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
     + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })

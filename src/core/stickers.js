@@ -610,6 +610,7 @@ function face(boxes, step) {
 const FULL = 0.8; // the share of an n by n window that must hold finds for it to be taken as the face
 const DARK = 0.45; // a place with no find is a black sticker when at most this share as bright as the dimmest find
 const BLACKS = 0.4; // the least share of a window, looked at for black stickers, that must hold finds
+const BENT = 0.4; // in a face of three rows, stickers off the straight line of theirs by this share of a step are another puzzle's
 
 // The face in the rows and columns found: the largest square of them at least FULL filled. What
 // stands in line beside the cube (a part of the frame, the edge of the table) adds a row or column
@@ -710,8 +711,8 @@ function faceAt(all, step, dark) {
 
 // The stickers of one face of a cube of any size (2x2 to 21x21): what was found is sorted into the
 // rows and columns it stands in, a step apart, and the largest square of them that is nearly full
-// is the face. How large it is is how large the cube looks in this photo; the caller compares the
-// six photos before it believes the number.
+// is the face, unless it is of three rows and they bend. How large it is is how large the cube looks in this photo; the
+// caller compares the six photos before it believes the number.
 // image: { data (RGBA bytes), width, height }.
 // Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned, rows,
 // cols (rows = cols), cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its
@@ -726,6 +727,22 @@ export function findFace(image) {
   if (!first.ok) return second;
   const empty = (found) => found.cells.flat().filter((c) => Number.isNaN(c.bw)).length;
   return second.rows > first.rows || (second.rows === first.rows && empty(second) < empty(first)) ? second : first;
+}
+
+// How far the rows and columns of a face bend: the most that a find lies off the straight line from the
+// first find of its row or column to the last, as a share of the step between finds there. Straight rows
+// stay straight in a photo taken at a slant; the ten stickers round a megaminx centre stand in a ring,
+// which is sorted into three rows. In a face of more rows a bend is a sticker sorted wrong or missed:
+// most of that face is right, so it is kept.
+function bendOf(cells) {
+  let most = 0;
+  for (const line of [...cells, ...cells[0].map((_c, j) => cells.map((row) => row[j]))]) {
+    const at = line.map((c, i) => [c, i]).filter(([c]) => c && !Number.isNaN(c.w));
+    if (at.length < 3) continue;
+    const [a, i] = at[0], [b, k] = at[at.length - 1], du = b.u - a.u, dv = b.v - a.v, far = Math.hypot(du, dv);
+    for (const [c] of at) most = Math.max(most, (Math.abs(du * (c.v - a.v) - dv * (c.u - a.u)) / far) * ((k - i) / far));
+  }
+  return most;
 }
 
 // The face in what boxesOf found (seen), as findFace gives it.
@@ -789,7 +806,7 @@ function faceFrom(seen) {
     const { us, vs } = places(loose);
     best = { cells: loose.map((line, i) => line.map((b, j) => b || lone(loose, us[j], vs[i]) || { u: us[j], v: vs[i], w: NaN, h: NaN })) };
   }
-  if (!best) return { ok: false };
+  if (!best || (best.cells.length === 3 && bendOf(best.cells) > BENT)) return { ok: false };
   const { cells } = best;
   return {
     ok: true,
