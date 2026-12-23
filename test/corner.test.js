@@ -100,7 +100,15 @@ test('a wall of small coloured tiles does not keep the search busy', () => {
   const w = 1000, h = 750, data = new Uint8ClampedArray(w * h * 4), paints = Object.values(PAINT);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
     data.set(x % 18 < 3 || y % 18 < 3 ? [16, 16, 16, 255] : [...paints[(Math.floor(x / 18) * 7 + Math.floor(y / 18) * 13) % 6], 255], (y * w + x) * 4);
-  const start = performance.now(), got = findCorner({ data, width: w, height: h }, { ms: 400 });
-  assert.ok(performance.now() - start < 5000);
-  assert.equal(got.late, true);
+  // The clock moves on by a set step at every look at it, so that the speed of the machine plays no part.
+  const search = (step) => {
+    const real = performance.now;
+    let looks = 0;
+    performance.now = () => step * looks++;
+    try { return { late: findCorner({ data, width: w, height: h }, { ms: 400 }).late, looks }; } finally { performance.now = real; }
+  };
+  const whole = search(0), cut = search(100);
+  assert.equal(whole.late, false);
+  assert.equal(cut.late, true);
+  assert.ok(cut.looks < whole.looks, `${cut.looks} looks of ${whole.looks}`);
 });
