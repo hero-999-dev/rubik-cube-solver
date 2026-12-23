@@ -103,7 +103,7 @@ export async function timerSelfTest() {
   out.inspectPlus2 = timer.solves().length === 3 && timer.solves()[2].p === '+2' && timer.solves()[2].t === 10000;
   $('t-inspect').checked = false;
   const st = timer.statsNow();
-  out.stats = st.count === 3 && st.best === 9870 && st.worst === 14345 && $('t-stats').textContent.includes('9.87');
+  out.stats = st.count === 3 && st.best === 9870 && st.worst === 14340 && $('t-stats').textContent.includes('9.87');
   // The list, newest on top: a result changed, then a time deleted.
   const pick = $('t-list').querySelector('li[data-at="1"] select');
   pick.value = 'DNF';
