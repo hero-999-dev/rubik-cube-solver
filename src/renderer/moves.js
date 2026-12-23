@@ -8,6 +8,8 @@ import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
 import { describe, closeSolution, applyRun } from './solve.js';
 import { dropLeft } from './photos-few.js';
+import { showColors, shownColors } from './view3d.js';
+import { showPalette } from './paint.js';
 
 // ---------- undo ----------
 // Each change the user makes to the cube (a turn, a pull with the mouse, paint, scramble, reset,
@@ -19,6 +21,8 @@ export const keepOf = (c) => ({
   puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color + (st.mark || '')).join('')).join('|'),
   pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color), marks: p.stickers.map((st) => st.mark) })),
   few: c.few, // the photos a guess was made from (photos-few.js): they are those of the cube as it stood
+  labels: !!c.labels, // its letters name no colours (core/marks.js)
+  look: shownColors(), // the colours its photos showed
 });
 function showUndo() {
   $('undo').disabled = !undoLists.back.length;
@@ -37,6 +41,8 @@ export function remember() {
 // The same, once the turns already waiting are done: the change about to be queued starts from there.
 export const rememberLater = () => { set.queue(queue.then(() => view.dragDone).then(remember)); };
 export function putBack(k) {
+  const recolour = JSON.stringify(shownColors()) !== JSON.stringify(k.look);
+  if (recolour) showColors(k.look);
   if (cube !== k.cube) setPuzzle(k.puzzle, k.cube);
   if (cube.twisty) cube.setState(k.pieces.map((p) => p.r));
   else cube.cubies.forEach((p, i) => {
@@ -47,7 +53,11 @@ export function putBack(k) {
     });
   });
   cube.few = k.few;
+  const renamed = !!cube.labels !== k.labels;
+  cube.labels = k.labels;
   set.picked(null);
+  if (recolour) view.recolor();
+  if (recolour || renamed) showPalette();
   view.sync();
 }
 // way 'back' undoes the last change, 'ahead' puts back the last one undone.

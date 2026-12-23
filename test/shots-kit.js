@@ -25,8 +25,10 @@ export function seeded(seed) {
 
 // model: photoModel(kind); rs: rotation index per piece; face: the normal looked along (from
 // outside); turn: how far the photo is turned (radians); tilt: how far off straight the camera
-// stands (radians); margin: sticker inset in model units; arrows: draw a super cube's arrows.
-export function shoot(model, rs, face, { turn = 0, tilt = 0, size = 900, fill = 0.62, margin = 0.055, noise = 6, random = seeded(3), arrows = false, light = [0.3, 0.8, 0.5] } = {}) {
+// stands (radians); margin: sticker inset in model units; arrows: draw a super cube's arrows; away: how
+// far off the camera stands, in sizes of the puzzle (its furthest point), what is nearer it looking
+// bigger (0: so far that nothing does); shine: how many round glares lie on the face.
+export function shoot(model, rs, face, { turn = 0, tilt = 0, size = 900, fill = 0.62, margin = 0.055, noise = 6, random = seeded(3), arrows = false, light = [0.3, 0.8, 0.5], away = 0, shine = 0 } = {}) {
   // The camera: looking along −view.
   let view = unit(face);
   const side = unit(Math.abs(view[1]) > 0.9 ? cross([1, 0, 0], view) : cross([0, 1, 0], view));
@@ -41,7 +43,8 @@ export function shoot(model, rs, face, { turn = 0, tilt = 0, size = 900, fill = 
   for (const p of model.parts) for (const f of p.faces) for (const q of f.points) far = Math.max(far, Math.hypot(...q));
   const k = (size * fill) / 2 / far;
   const project = (p) => {
-    const x = dot(p, ux), y = -dot(p, uy);
+    const near = away ? (away - 1) / (away - dot(p, view) / far) : 1;
+    const x = near * dot(p, ux), y = -near * dot(p, uy);
     return [size / 2 + k * (c * x - s * y), size / 2 + k * (s * x + c * y)];
   };
   const polys = [];
@@ -85,6 +88,14 @@ export function shoot(model, rs, face, { turn = 0, tilt = 0, size = 900, fill = 
           rgb[o] = col[0]; rgb[o + 1] = col[1]; rgb[o + 2] = col[2];
         }
     }
+  }
+  for (let g = 0; g < shine; g++) {
+    const cx = size * (0.34 + 0.32 * random()), cy = size * (0.34 + 0.32 * random()), r = size * 0.045;
+    for (let y = Math.ceil(cy - r); y < cy + r; y++)
+      for (let x = Math.ceil(cx - r); x < cx + r; x++) {
+        const d = Math.hypot(x - cx, y - cy) / r;
+        if (d < 1) for (let ch = 0; ch < 3; ch++) { const o = (y * size + x) * 3 + ch; rgb[o] += (255 - rgb[o]) * (1 - d * d); }
+      }
   }
   const data = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++)

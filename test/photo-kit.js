@@ -23,8 +23,9 @@ export function deal(n, seed, paint = {}) {
 
 // A photo of the cube: for every point of the picture, where the line of sight from the camera
 // meets the cube. from: which way the camera stands; far: how many cubes away; glare: a spot of
-// light laid over the sticker { face, i, by, wide }.
-export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h = 420, glare = null, seed = 1 } = {}) {
+// light laid over the sticker { face, i, by, wide }; paint, body: the colours of the stickers and of the cube
+// between them; tint: of the light.
+export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h = 420, glare = null, seed = 1, paint = PAINT, body = [20, 20, 22], tint = [1, 1, 1] } = {}) {
   const length = Math.hypot(...from), eye = from.map((v) => v / length * far * n * 2), ahead = from.map((v) => -v / length);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const flat = cross(ahead, [0, 1, 0]), right = flat.map((v) => v / Math.hypot(...flat)), up = cross(right, ahead);
@@ -52,9 +53,9 @@ export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h =
       if (p.some((v, k) => k !== axis && Math.abs(v) > n)) continue;
       const cell = p.map((v, k) => (k === axis ? n - 1 : Math.min(n - 1, 2 * Math.floor((v + n) / 2) - n + 1)));
       const rim = p.some((v, k) => k !== axis && Math.abs(v - cell[k]) > 0.84);
-      return (rim ? [20, 20, 22] : PAINT[faces[f][at.get(f + cell.join())]]).map((v) => v * LIGHT[f]);
+      return (rim ? body : paint[faces[f][at.get(f + cell.join())]]).map((v, k) => v * LIGHT[f] * tint[k]);
     }
-    return [122, 118, 112];
+    return [122, 118, 112].map((v, k) => v * tint[k]);
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const sum = [0, 0, 0], grain = (noise() - 0.5) * 5;

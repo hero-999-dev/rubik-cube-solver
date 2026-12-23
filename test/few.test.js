@@ -275,3 +275,12 @@ test('squares put right by the user are kept when the rest is guessed again', ()
   assert.equal(more.total, 1n);
   assert.doesNotThrow(() => structuredClone(r));
 });
+
+test('colours called at random: a wrong 2x2 is never given as the only one', () => {
+  for (let i = 0; i < 12; i++) {
+    const left = COLORS.slice(), dealt = COLORS.map(() => left.splice(rnd(left.length), 1)[0]), named = deal(2).map((c) => dealt[COLORS.indexOf(c)]);
+    const r = fewPhotos(FACES.slice(0, 4).map((f) => faceOn(named, f)), 2, { repair: false, anyScheme: 'all' });
+    assert.ok(r.ok, r.problem);
+    if (r.total === 1n) assert.ok(same(named, r.likely.colors));
+  }
+});

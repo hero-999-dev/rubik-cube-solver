@@ -1,6 +1,5 @@
 // The stage: the puzzle on screen, in 3D and laid flat, and the change to another puzzle.
 import { Cube } from '../core/cube.js';
-import { colorCounts } from '../core/validate.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
 import { Clock } from '../core/clock.js';
@@ -11,7 +10,7 @@ import { hasNet, slotOf, slotFacelets } from './net.js';
 import { paintable } from '../core/unfold.js';
 import { reachable } from '../core/reach.js';
 import { t } from './i18n.js';
-import { rcs, $, puzzle, KIND, PAINT_NAME, view, net, set, cube, shown, picked, timer, learn } from './state.js';
+import { rcs, $, puzzle, KIND, view, net, set, cube, shown, picked, timer, learn } from './state.js';
 import { showPalette } from './paint.js';
 import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
@@ -20,6 +19,7 @@ import { pending, unread } from './chat.js';
 import { renderTray } from './tray.js';
 import { namePick } from './picker.js';
 import { showLegend } from './guess.js';
+import { countsNote } from './names.js';
 
 // ---------- the cube laid flat ----------
 
@@ -44,15 +44,12 @@ const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' :
 // a plain cube which colours do not add up when that is the reason.
 let reachMemo = { key: null, text: '' };
 function reachNote() {
-  const key = cube.kind + cube.n + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
+  const key = cube.kind + cube.n + (cube.labels ? '*' : '') + ':' + (cube.twisty ? cube.state.join() : cube.kind === 'nxn' ? cube.facelets().join('') : cube.cubies.map((c) => c.m.join()).join('|'));
   if (reachMemo.key === key) return reachMemo.text;
   let text = '';
   if (!cameByTurns() && reachable(cube) === false) {
-    const want = cube.kind === 'nxn' ? cube.n * cube.n : 0;
-    const off = want ? Object.entries(colorCounts(cube.facelets())).filter(([, k]) => k !== want) : [];
-    text = off.length
-      ? t('Renk sayıları tutmuyor: {list}. Her renkten {n} kare olmalı.', { list: off.map(([c, k]) => t(PAINT_NAME[c] || c) + ' ' + k).join(', '), n: want })
-      : t('Bu dizilim hiçbir hamleyle çözülemez: bir parça ters dönmüş ya da iki parça yer değiştirmiş olabilir.');
+    text = (cube.kind === 'nxn' && countsNote(cube))
+      || t('Bu dizilim hiçbir hamleyle çözülemez: bir parça ters dönmüş ya da iki parça yer değiştirmiş olabilir.');
   }
   reachMemo = { key, text };
   return text;
@@ -89,13 +86,13 @@ view.sync = () => { sync3d(); drawNet(); };
 // ---------- cube ----------
 
 // The pictures a picture cube shows: those of the cube read last from photos, and until one is read
-// six pictures drawn by the app.
+// six pictures drawn by the app. Those from photos are marked so: a link cannot carry them (share.js).
 export let pictureSet = null;
-export const setPictureSet = (v) => { pictureSet = v; };
+export const setPictureSet = (v) => { v.photo = true; pictureSet = v; };
 // The same for a Sudoku cube: the faces of the cube read last, and until one is read a cube drawn
 // by the app.
 export let sudokuSet = null;
-export const setSudokuSet = (v) => { sudokuSet = v; };
+export const setSudokuSet = (v) => { v.photo = true; sudokuSet = v; };
 // A puzzle of the kind named, solved.
 export const freshPuzzle = (name) => {
   const made = name === 'clock' ? new Clock() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));

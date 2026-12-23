@@ -73,6 +73,22 @@ test('a solved puzzle needs no move; a bad state is refused', () => {
   assert.equal(solveAny({ twisty: 'nothing', state: [] }).ok, false);
 });
 
+// No coloured piece of a 3x4x4 stays where it is, so nothing says how a mixed one stands: photos may
+// show it turned over as a whole.
+test('a mixed 3x4x4 is solved however the whole of it stands', () => {
+  const { group, mul } = new Twisty('cuboid344').built;
+  assert.equal(group.length, 8);
+  for (let i = 0; i < 2; i++) {
+    const p = new Twisty('cuboid344');
+    p.apply(p.scramble().join(' '));
+    group.forEach((_, h) => {
+      const state = p.state.map((r) => mul[h][r]), s = solveAny({ twisty: 'cuboid344', state });
+      assert.equal(s.ok, true, `whole turn ${h}: ${s.error}`);
+      assert.equal(new Twisty('cuboid344').setState(state).apply(s.moves.join(' ')).isSolved(), true);
+    });
+  }
+});
+
 test('a grip turned by hand comes to the written move', () => {
   const p = new Twisty('pyraminx');
   const tip = p.cubies.find((c) => p.grips(c).some((g) => g.turn === 'u'));

@@ -13,6 +13,7 @@ import { busy, send, growInput, forgetSent } from './chat.js';
 import { addFiles } from './tray.js';
 import { puzzleMenu } from './picker.js';
 import { welcome } from './settings.js';
+import { linkInAddress, openShared, shareSolution } from './share.js';
 import './selftest.js';
 
 // A layer pulled round with the mouse is a turn like any other: the shown solution no longer fits.
@@ -33,6 +34,7 @@ $('first').addEventListener('click', () => jumpTo(0));
 $('last').addEventListener('click', () => solution && jumpTo(solution.moves.length));
 $('play').addEventListener('click', togglePlay);
 $('close-solution').addEventListener('click', closeSolution);
+$('share').addEventListener('click', () => solution && shareSolution(solution, $('share')));
 
 $('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
 $('input').addEventListener('input', growInput);
@@ -172,3 +174,9 @@ $('learn-pick').addEventListener('click', async () => {
 setPuzzle('3x3');
 welcome();
 growInput();
+// A link to a solution: the one the page was opened with, or one opened while it is open.
+{
+  const code = linkInAddress();
+  if (code !== null) openShared(code, true);
+}
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openShared(linkInAddress()); });

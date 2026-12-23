@@ -4,7 +4,7 @@ import { $, puzzle } from './state.js';
 import { pending, FACE_TR, note } from './chat.js';
 import { showPhotoKind } from './picker.js';
 import { openMark, pasteFaces, readWhenAll } from './mark.js';
-import { readsOwn } from './photos-puzzle.js';
+import { readsOwn, facesWanted } from './photos-puzzle.js';
 
 // Phone photos are far bigger than the model needs; 1568 px on the long side is plenty.
 async function shrink(file) {
@@ -112,7 +112,7 @@ export function renderTray() {
     : mixedCount > (other || 6) && puzzle !== 'mirror' && puzzle !== 'square1' ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : digits ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })
-    : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other })
+    : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other }) + (facesWanted() && ' · ' + facesWanted())
       : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length })
         + ((puzzle === '2x2' || puzzle === '3x3') && pending.length < 6 ? ' · ' + t('az fotoğrafla küp tahmin edilir') : '');
   tray.replaceChildren(...pending.map((p, i) => {

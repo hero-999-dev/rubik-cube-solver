@@ -1,8 +1,8 @@
 // The other puzzles built from photos: which puzzle the photos show, the picture cube, the Sudoku
 // cube, and the puzzles read one photo a face.
 import { TWISTY } from '../core/twisty.js';
-import { photoModel, canRead } from '../core/layout.js';
-import { readShot, fromReads, readPhotos, photoKinds } from '../core/shots.js';
+import { photoModel, canRead, BOXES } from '../core/layout.js';
+import { readShot, fromReads, readBoth, readPhotos, photoKinds } from '../core/shots.js';
 import { readPictureCube, picturesFrom, shotFace, markedFace, findPictureFace, cutTiles, turnTile } from '../core/picture.js';
 import { slotTurns, sameFace, tilesTurned, samePicture, levelled, groupsOf } from '../core/pick.js';
 import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
@@ -22,6 +22,17 @@ import { sideOf } from '../core/colors.js';
 // face), or 0.
 export function readsOwn() {
   return canRead(puzzle) ? photoModel(puzzle).planes.length : 0;
+}
+
+// The faces of the box on screen by their size, as a photo of each is wanted ('2 yüz 3×3, 4 yüz 3×4'),
+// or '' for any other puzzle.
+export function facesWanted() {
+  if (!BOXES.includes(puzzle)) return '';
+  const { classes, planes } = photoModel(puzzle);
+  return classes.map((c) => {
+    const [a, b] = [0, 1].map((i) => new Set(planes[c.ref].slots.map((s) => Math.round(s.xy[i] * 100))).size).sort((x, y) => x - y);
+    return t('{n} yüz {size}', { n: c.planes.length, size: a + '×' + b });
+  }).join(', ');
 }
 
 // The puzzle photos look like that could not be read as the one chosen, or null: only offered, the
@@ -73,7 +84,8 @@ export async function suggestPuzzle(photos) {
       return side ? side + 'x' + side : (r.kinds.find((x) => /x/.test(x.kind) && isCube(x.kind)) || {}).kind || null;
     }
     const here = Math.max(-Infinity, ...r.kinds.filter((x) => (isCube(chosen) ? isCube(x.kind) : x.kind === chosen)).map((x) => x.fit));
-    return best.kind !== chosen && best.fit > here + 0.05 ? best.kind : plain;
+    // The big faces of a 3x4x4 are a 4x4's own, so it leads that cube by less.
+    return best.kind !== chosen && best.fit > here + (BOXES.includes(best.kind) ? 0.03 : 0.05) ? best.kind : plain;
   } catch {
     return plain;
   } finally {
@@ -399,9 +411,10 @@ export async function puzzleFromPhotos(photos, quiet) {
       if (lost.length) return fail(lostNote(lost));
       label.textContent = t('Parçalar yerleştiriliyor');
       await drawn();
-      // Upright photos settle faces that look alike turned; photos taken any way are tried after.
-      r = fromReads(model, reads, { upright: true });
-      if (!r.ok || r.cost > 2) {
+      // Upright photos settle faces that look alike turned; photos taken any way are tried after (a
+      // box's always: turned a quarter they can pass for upright ones of another box).
+      r = BOXES.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright: true });
+      if (!BOXES.includes(kind) && (!r.ok || r.cost > 2)) {
         await drawn();
         const free = fromReads(model, reads);
         if (free.ok && (!r.ok || free.cost < r.cost)) r = free;
@@ -424,7 +437,9 @@ export async function puzzleFromPhotos(photos, quiet) {
       view.resetCamera();
     };
     put(r.state);
-    const lines = [t(fitting.length > 1 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.' : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
+    const lines = [t(fitting.length > 1 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.'
+      : BOXES.includes(kind) && r.cost > 2 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: bazı karelerin rengi parçalara uymadı.'
+        : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
     if (r.wrong.length) {
       const by = [...new Set(r.wrong.map((w) => w.photo))].sort((a, b) => a - b);
       lines.push(t('{n} karenin rengi parçalara uymadı ({photos}); bu kareler parçalara göre düzeltildi.', { n: r.wrong.length, photos: by.map(name).join(', ') }));

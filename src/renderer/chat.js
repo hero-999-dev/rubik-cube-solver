@@ -2,6 +2,7 @@
 // reads itself, the rest for the AI tool), and what the AI's answer asks the app to do.
 import { FACES, parseMove, parseMoves } from '../core/cube.js';
 import { LANGS, getLang, t, maybe } from './i18n.js';
+import { cssOf } from './view3d.js';
 import { rcs, $, PUZZLES, PUZZLE_LABEL, COLOR_NAME, view, puzzle, cube, queue, set, lastNote, photoFaced } from './state.js';
 import { setPuzzle } from './stage.js';
 import { rememberLater, turn, blockedText, doScramble, doReset } from './moves.js';
@@ -51,13 +52,15 @@ export function note(text) {
   return addMessage('app', text);
 }
 
-function appState() {
+export function appState() {
   const state = { puzzle, solved: cube.isSolved() && !cube.pasted, faces: null, note: lastNote, language: LANGS[getLang()] };
   state.ways = [...$('method').options].map((o) => o.value);
   if (cube.twisty) state.turns = cube.moves();
   // Squares no photo showed, and squares read with doubt, while any are left on the cube.
   const marks = countMarks(cube);
   if (marks.guess || marks.doubt) state.guessed = marks;
+  // Letters that name no colours, with what stands on screen for each (core/marks.js).
+  if (cube.labels) state.labels = Object.fromEntries(Object.keys(COLOR_NAME).map((c) => [c, cssOf(c)]));
   if (cube.kind === 'nxn' && cube.n <= 5) {
     const f = cube.facelets(), n = cube.n;
     state.faces = {};

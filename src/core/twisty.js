@@ -538,7 +538,7 @@ export const TWISTY = {
   // Cuboids: a side that is not square turns by halves only. All three are put right three at a
   // time (big); the two with four layers also by the turn with the layer under it (deep).
   domino: {
-    label: '2x3x3 (Domino)', size: 3, look: 'o yüze bakarak', big: true, noPhotos: true,
+    label: '2x3x3 (Domino)', size: 3, look: 'o yüze bakarak', big: true,
     planes: box(1.5, 1, 1.5),
     cuts: [{ n: [0, 1, 0], d: 0 }, { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }],
     turns: {
@@ -548,7 +548,7 @@ export const TWISTY = {
     solve: ['U', 'D', 'R', 'L', 'F', 'B'], loose: [],
   },
   cuboid334: {
-    label: '3x3x4', size: 3.6, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    label: '3x3x4', size: 3.6, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'],
     planes: box(1.5, 2, 1.5),
     cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
       { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }],
@@ -560,7 +560,7 @@ export const TWISTY = {
     solve: ['U', 'Uw', 'D', 'Dw', 'R', 'L', 'F', 'B'], loose: [],
   },
   cuboid344: {
-    label: '3x4x4', size: 3.8, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'], noPhotos: true,
+    label: '3x4x4', size: 3.8, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'],
     planes: box(1.5, 2, 2),
     cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
       { n: [0, 0, 1], d: 1 }, { n: [0, 0, 1], d: 0 }, { n: [0, 0, 1], d: -1 }],
@@ -575,7 +575,7 @@ export const TWISTY = {
   },
   // The middle of each face never leaves its place: only the outer layers and the ones under them turn.
   cuboid355: {
-    label: '3x5x5', size: 4.4, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'], noPhotos: true,
+    label: '3x5x5', size: 4.4, look: 'o yüze bakarak', big: true, deep: ['R', 'U2', 'Uw2'],
     planes: box(1.5, 2.5, 2.5),
     cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 },
       { n: [0, 1, 0], d: 1.5 }, { n: [0, 1, 0], d: 0.5 }, { n: [0, 1, 0], d: -0.5 }, { n: [0, 1, 0], d: -1.5 },

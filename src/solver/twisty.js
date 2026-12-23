@@ -438,9 +438,9 @@ function isOdd(kind, cur, goal, orbit) {
 function solveBigTwisty(name, state) {
   let prep;
   try { prep = prepare(name); } catch (e) { return { ok: false, error: 'search', why: String(e && e.message) }; }
-  const { model, kinds, moving, moves, frames, free } = prep;
+  const { model, kinds, moving, moves, frames } = prep;
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
-  const { pieces, turns, mul, group } = model.built;
+  const { pieces, turns, group } = model.built;
 
   // A piece no turn of the search can move says how the solved puzzle stands (Kilominx). A loose
   // piece (a tip) does not: it only turns where it stands.
@@ -448,10 +448,24 @@ function solveBigTwisty(name, state) {
   // So do the pieces that never leave their places (the corners under the tips of a Master Pyraminx).
   const still = kinds.filter((kind) => !moving.includes(kind) && !frames.includes(kind) && !pieces[kind.pieces[0]].loose);
   const place = (kind, j, r) => kind.slotPos[kind.slotAt[j][r]];
-  const stand = group.findIndex((_, g) => still.every((kind) => kind.pieces.every((i, j) => place(kind, j, state[i]) === place(kind, j, g))));
-  if (stand < 0) return { ok: false, error: 'unreachable' };
-  const g0 = held >= 0 ? state[held] : stand;
+  const stands = group.map((_, g) => g).filter((g) => still.every((kind) => kind.pieces.every((i, j) => place(kind, j, state[i]) === place(kind, j, g))));
+  if (!stands.length) return { ok: false, error: 'unreachable' };
+  if (held >= 0) return solveStanding(prep, state, state[held]);
+  // Where no piece says it (a 3x4x4, whose middles all move), every way the solved puzzle can stand is
+  // tried until one can be reached: photos and paint may show it turned over as a whole.
+  let first = null;
+  for (const g of still.length ? stands.slice(0, 1) : stands) {
+    const s = solveStanding(prep, state, g);
+    if (s.ok) return s;
+    first ||= s;
+  }
+  return first;
+}
 
+// The same with the solved puzzle standing turned as a whole by g0.
+function solveStanding({ model, kinds, moving, moves, frames, free }, state, g0) {
+  model.setState(state);
+  const { pieces, turns, mul } = model.built;
   const out = [], stages = [];
   const deep = !!model.def.deep;
   const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours);

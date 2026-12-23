@@ -5,6 +5,7 @@ import { repaint, showing, paintable, colorsOf, netStickerOf } from '../core/unf
 import { reachable, reachWith, settle } from '../core/reach.js';
 import { t } from './i18n.js';
 import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked } from './state.js';
+import { nameOn } from './names.js';
 import { drawNet } from './stage.js';
 import { keepOf, remember, putBack } from './moves.js';
 import { closeSolution } from './solve.js';
@@ -116,6 +117,7 @@ export function showPalette() {
     b.hidden = !have.includes(b.dataset.color);
     b.style.background = cssOf(b.dataset.color);
   }
+  namePalette(); // the names go with the cube too
   if (paint && !have.includes(paint)) {
     set.paint(null);
     for (const b of $('palette').querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
@@ -124,7 +126,7 @@ export function showPalette() {
 export function namePalette() {
   $('palette').querySelector('.label').textContent = t('Boya');
   for (const b of $('palette').querySelectorAll('button')) {
-    const colour = t(PAINT_NAME[b.dataset.color]);
+    const colour = nameOn(cube, b.dataset.color);
     b.title = t('{colour} — seç, sonra bir kareye tıkla', { colour });
     b.setAttribute('aria-label', colour);
   }

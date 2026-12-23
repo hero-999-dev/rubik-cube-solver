@@ -23,6 +23,7 @@ export function showColors(map) {
   if (map) Object.assign(SEEN, map);
 }
 export const colorsShown = () => Object.keys(SEEN).length > 0;
+export const shownColors = () => (colorsShown() ? { ...SEEN } : null);
 
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 

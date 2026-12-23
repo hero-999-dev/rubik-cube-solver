@@ -488,7 +488,8 @@ const closeness = (from, to) => (CLOSE.has(from + to) ? 5 : 1);
 // is the top (face) or the top, right and front (corner), as it lies: that only says how the cube is held.
 // most: how many cubes to list; depth: turns searched (3x3); ms: time for the whole call (a table made
 // once can take a second more); patterns: lists of 54 letters U R F D L B; anyScheme: ways of painting
-// other than the usual, whatever was seen; apart: the user said that no two photos show the same face.
+// other than the usual, whatever was seen ('all': the usual one and the others counted together, for
+// colours whose names say nothing about where they lie); apart: the user said that no two photos show the same face.
 // Result { ok: true, total: BigInt, exact (false: total is an upper bound and odds is null),
 //   likely: { colors, unseen: the squares no photo showed, rule: 'only' | 'short' | 'solved' | 'pattern' |
 //     'squares', accidental, ties: how many are as good (more than 1: do not call it the likely one),
@@ -534,9 +535,10 @@ export function fewPhotos(views, n = 3, opts = {}) {
     }
     return { cells: v.cells, at };
   });
-  const separate = apart && !said, other = () => (n === 2 ? kinds() : others());
+  const separate = apart && !said, common = () => (n === 2 ? [COLORS] : usual()), other = () => (n === 2 ? kinds() : others());
+  const asked = anyScheme === 'all' ? [...common(), ...other()] : anyScheme ? other() : common();
   let scheme = anyScheme ? 'other' : 'usual', mends = [];
-  let ways = waysOf(placed, n, anyScheme ? other() : n === 2 ? [COLORS] : usual(), late, separate);
+  let ways = waysOf(placed, n, asked, late, separate);
   if (!ways) return fail('time');
   if (!ways.length) {
     // Either a square was read wrong or the cube is painted another way. Photos of single faces never
@@ -546,7 +548,7 @@ export function fewPhotos(views, n = 3, opts = {}) {
     const strange = anyScheme ? [] : waysOf(placed, n, other(), by(began + ms / 2), separate);
     let cut = !strange;
     if (repair) {
-      const sets = anyScheme ? [other()] : refused && !strange?.length ? [n === 2 ? [COLORS] : usual(), other()] : [n === 2 ? [COLORS] : usual()];
+      const sets = anyScheme ? [asked] : refused && !strange?.length ? [common(), other()] : [common()];
       for (const set of sets) if (!mends.length) { const r = repairs(placed, n, set, weigh, late, separate); mends = r.list; cut ||= r.cut; }
       mends = mends.map((r) => ({ ...r, view: used[r.view] }));
     }
@@ -555,6 +557,7 @@ export function fewPhotos(views, n = 3, opts = {}) {
     if (!strange?.length || sum(strange) * PAINTED < wrong) return fail('none', { refused, painting: !!strange?.length, repairs: mends, cut });
     ways = strange; scheme = 'other';
   }
+  if (anyScheme === 'all' && ways.every((w) => common().some((c) => c.join() === w.scheme.join()))) scheme = 'usual';
 
   let total = ways.reduce((s, w) => s + w.total, 0n), exact = true, listed = null;
   const nameOf = (colors, way) => standing(colors, n, ways[way].scheme).join('');

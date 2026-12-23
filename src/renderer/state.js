@@ -50,9 +50,7 @@ export const photoFaced = () => puzzle === 'picture' || puzzle === 'sudoku';
 // Puzzles whose centre pieces show which way they are turned.
 // A bigger mirror cube is not one of them: its centres of one face look alike and may change places.
 export const twisted = () => (cube.n === 3 && cube.kind === 'super') || (!!SHAPES[cube.kind] && !(SHAPES[cube.kind].metal && cube.n > 3));
-export const COLOR_NAME = { W: 'Beyaz', Y: 'Sarı', R: 'Kırmızı', O: 'Turuncu', G: 'Yeşil', B: 'Mavi' };
-// The palette also has the colours of puzzles with more than six (Megaminx, Diamond, Barrel…).
-export const PAINT_NAME = { ...COLOR_NAME, P: 'Mor', K: 'Pembe', C: 'Turkuaz', L: 'Açık yeşil', E: 'Gri', N: 'Krem' };
+export { COLOR_NAME, PAINT_NAME } from './names.js';
 const FACE_NAME = { U: 'Üst', D: 'Alt', R: 'Sağ', L: 'Sol', F: 'Ön', B: 'Arka' };
 export const FACE_FROM = { U: 'Üstten', D: 'Alttan', R: 'Sağdan', L: 'Soldan', F: 'Önden', B: 'Arkadan' };
 export const FACE_ACC = { U: 'Üst yüzü', D: 'Alt yüzü', R: 'Sağ yüzü', L: 'Sol yüzü', F: 'Ön yüzü', B: 'Arka yüzü' };
@@ -61,7 +59,7 @@ export const view = new CubeView($('view3d'));
 export const net = new NetView($('net-svg'));
 export let puzzle = '3x3';
 export let cube = null;
-export let solution = null; // { moves, stages, at } — at = how many moves are already on the cube
+export let solution = null; // { moves, stages, at, start } — at = how many moves are already on the cube; start: share.js
 export let playing = false;
 export let paint = null;
 export let queue = Promise.resolve();

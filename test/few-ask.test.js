@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fewFrom, nameFlat } from '../src/core/few-ask.js';
-import { countMarks, clearMarks, marksNow, putMarks } from '../src/core/marks.js';
+import { countMarks, clearMarks, marksNow, putMarks, middles } from '../src/core/marks.js';
 import { rehold } from '../src/core/few.js';
 import { Cube } from '../src/core/cube.js';
 import { solveAny } from '../src/solver/index.js';
+import { nameOn, countsNote } from '../src/renderer/names.js';
+import { setLang } from '../src/renderer/i18n.js';
 import { PAINT, deal, photo, numbers } from './photo-kit.js';
 
 const FACES = ['U', 'R', 'F', 'D', 'L', 'B'], turns = [...Array(24).keys()];
@@ -83,7 +86,10 @@ test('colours of a few faces are named in dim and in yellowish light, or doubted
 
 test('a cube in pastel colours is not named from a few photos', () => {
   const rgb = [[150, 120, 200], [200, 150, 165], [175, 140, 60], [140, 160, 160], [30, 28, 40], [170, 130, 195], [150, 120, 200], [30, 28, 40], [205, 155, 170]];
-  assert.equal(complete({ photos: [{ kind: 'face', rgb }], n: 3 }).problem, 'odd');
+  for (const more of [{}, { raw: rgb }]) {
+    const r = complete({ photos: [{ kind: 'face', rgb, ...more }], n: 3 });
+    assert.deepEqual([r.problem, r.ask], ['odd', 'rest']);
+  }
 });
 
 test('a photo with no cube in it is not read, one of another size names that size', () => {
@@ -236,4 +242,192 @@ test('a square whose place is a guess counts as doubted', () => {
   const cube = new Cube(2);
   putMarks(cube, cube.facelets().map((_c, i) => ['guess', 'place', 'doubt'][i] || null));
   assert.deepEqual(countMarks(cube), { guess: 1, doubt: 2 });
+});
+
+// ---------- unusual colours ----------
+const ODD = {
+  black: { ...PAINT, W: [24, 24, 28] },
+  pastel: { W: [240, 240, 236], Y: [244, 232, 130], R: [236, 120, 140], O: [250, 190, 130], G: [140, 214, 150], B: [130, 176, 236] },
+};
+const YELLOWISH = [1, 0.93, 0.76], DIM = [0.5, 0.5, 0.5];
+// Whether a cube is the one photographed, whatever its colours are called. only: the squares looked at.
+const alike = (truth, colors, n, only = colors.map((_c, i) => i)) => turns.some((k) => {
+  const held = rehold(truth, n, k), to = new Map(), back = new Map();
+  return only.every((i) => { const a = colors[i], b = held[i]; if (!to.has(a)) to.set(a, b); if (!back.has(b)) back.set(b, a); return to.get(a) === b && back.get(b) === a; });
+});
+const corners = (n, seed, how) => { const faces = deal(n, seed); return [faces, turnedRound(faces, n)].map((f) => read(photo(n, f, how).image, n)); };
+
+test('two opposite corners of a cube in unusual colours give the cube, drawn in the colours of the photos', () => {
+  for (const [name, paint] of Object.entries(ODD)) for (const n of [3, 2]) for (const tint of [[1, 1, 1], YELLOWISH]) {
+    const photos = corners(n, 11, { paint, tint, body: name === 'pastel' ? [225, 225, 222] : undefined }), kept = JSON.stringify(photos), r = complete({ photos, n }), at = [name, n, tint].join();
+    assert.ok(r.ok, at + ' ' + r.problem);
+    assert.equal(r.total, '1', at);
+    assert.ok(alike(whole(deal(n, 11)), r.likely.colors, n), at);
+    if (name === 'pastel') assert.ok(r.own && r.kinds && Object.keys(r.look).length === 6, at);
+    assert.equal(JSON.stringify(photos), kept, 'what was read is left as it was');
+  }
+});
+
+// Whether one of the colours a cube is drawn in is the one its stickers have.
+const drawnIn = (look, [r, g, b]) => Object.values(look).some((v) => Math.hypot((v >> 16) - r, ((v >> 8) & 255) - g, (v & 255) - b) < 60);
+
+test('one unusual colour is not taken for a usual one because its name leaves a single cube', () => {
+  const lime = { W: [240, 240, 238], Y: [248, 212, 24], R: [186, 20, 32], O: [150, 60, 170], G: [120, 200, 50], B: [40, 190, 220] };
+  const purple = { ...PAINT, O: [118, 56, 160] }, brown = { ...PAINT, O: [110, 64, 36] };
+  for (const [name, paint, odd, n, seed] of [['purple', purple, 'O', 3, 107], ['brown', brown, 'O', 2, 107], ['lime', lime, 'O', 3, 107],
+    ['black', ODD.black, 'W', 3, 107], ['black', ODD.black, 'W', 3, 163], ['black', ODD.black, 'W', 2, 114]]) {
+    const r = complete({ photos: corners(n, seed, { paint, w: 360, h: 360, seed: 1 }), n }), at = [name, n, seed].join();
+    assert.ok(r.ok && r.own, at + ' ' + r.problem);
+    assert.deepEqual([r.total, r.likely.unseen.length, Object.keys(r.doubt).length], ['1', 0, 0], at);
+    assert.ok(alike(whole(deal(n, seed)), r.likely.colors, n), at);
+    assert.ok(drawnIn(r.look, paint[odd]), at);
+  }
+});
+
+test('such a colour on five faces, or on a corner and two faces, is drawn as the photos show it', () => {
+  const faces = deal(3, 107), at = (paint) => (f, i) => { const raw = faces[f].map((c) => paint[c].map((v) => v * (1 - 0.06 * i))); return { ok: true, kind: 'face', rgb: raw, burnt: null, raw }; };
+  for (const [paint, odd] of [[ODD.black, 'W'], [{ ...PAINT, O: [118, 56, 160] }, 'O'], [PAINT, null]]) {
+    const r = complete({ photos: FACES.slice(0, 5).map(at(paint)), n: 3 });
+    assert.ok(r.ok, r.problem);
+    assert.equal(!!r.own, !!odd);
+    assert.ok(r.list.some((c) => alike(whole(faces), c, 3)));
+    if (odd) assert.ok(drawnIn(r.look, paint[odd]) && Object.keys(r.kinds).length === 6, odd);
+  }
+  const near = corners(3, 107, { paint: ODD.black, w: 360, h: 360, seed: 1 })[0], both = complete({ photos: [near, ...['D', 'L'].map(at(ODD.black))], n: 3 });
+  assert.ok(both.ok && both.own && drawnIn(both.look, ODD.black.W), both.problem);
+});
+
+test('squares left open though every face was photographed are told from those no photo shows', () => {
+  const n = 3, named = (p) => ({ ...p, faces: Object.fromEntries(Object.entries(p.faces).map(([f, l]) => [f, l.map((c) => ({ ...c, rgb: null }))])) });
+  const [near, far] = corners(n, 11).map(named), one = Object.values(far.faces)[0][0];
+  Object.assign(one, { name: one.name === 'R' ? 'O' : 'R', doubt: 0.6 });
+  const r = complete({ photos: [near, far], n });
+  assert.ok(r.ok && r.opened && r.likely.unseen.length > 0, r.problem);
+  assert.equal(r.whole, true);
+  assert.equal(complete({ photos: [near], n }).whole, false);
+});
+
+test('letters that are labels only name no colours to hold a cube by, mixed or not', () => {
+  const cube = new Cube(3), f = cube.facelets();
+  assert.deepEqual(middles(cube), { up: f[4], front: f[22] });
+  cube.labels = true;
+  cube.apply("R U F'");
+  assert.equal(middles(cube), null);
+  assert.equal(middles(new Cube(4)), null);
+});
+
+test('one corner of such a cube is a guess that names no square wrong for certain, and the opposite one is asked for', () => {
+  for (const paint of Object.values(ODD)) for (const n of [3, 2]) for (const seed of [5, 11]) {
+    const r = complete({ photos: corners(n, seed, { paint }).slice(0, 1), n });
+    if (!r.ok) { assert.equal(r.ask, 'opposite'); continue; }
+    const firm = r.seen.map((s, i) => (s && !(i in r.doubt) ? i : -1)).filter((i) => i >= 0);
+    assert.ok(alike(whole(deal(n, seed)), r.likely.colors, n, firm), n + ' ' + seed);
+    if (r.own) assert.deepEqual([firm.length, r.ask], [0, 'opposite']);
+    if (paint === ODD.pastel && n === 3) assert.ok(r.own || r.ask === 'opposite');
+  }
+});
+
+test('five faces of a pastel cube are read', () => {
+  const faces = deal(3, 7), photos = FACES.slice(0, 5).map((f, i) => {
+    const raw = faces[f].map((c) => ODD.pastel[c].map((v) => v * (0.95 - 0.08 * i)));
+    return { ok: true, kind: 'face', rgb: raw, burnt: null, raw };
+  });
+  const r = complete({ photos, n: 3 });
+  assert.ok(r.ok && r.own, r.problem);
+  assert.equal(r.seen.filter(Boolean).length, 45);
+  assert.ok(r.list.some((c) => alike(whole(faces), c, 3)));
+  // Only one cube left checks how the colours were sorted.
+  if (r.total !== '1') assert.ok(r.seen.every((s, i) => !s || i in r.doubt));
+});
+
+test('the usual colours are read by their names in dim and in yellowish light too', () => {
+  for (const n of [3, 2]) for (const tint of [[1, 1, 1], DIM, YELLOWISH]) {
+    const r = complete({ photos: corners(n, 11, { tint }), n });
+    assert.ok(r.ok, r.problem);
+    assert.equal(r.own, undefined);
+    assert.equal(r.total, '1');
+    assert.ok(sameCube(whole(deal(n, 11)), r.likely.colors, n));
+  }
+});
+
+test('the letters of a cube in unusual colours keep their meaning when squares are painted and photos added', () => {
+  const n = 3, truth = whole(deal(n, 11)), [near, far] = corners(n, 11, { paint: ODD.pastel }), first = complete({ photos: [near, far], n });
+  assert.ok(first.ok && first.own, first.problem);
+  // What the first photo shows, as the squares known of a cube on screen.
+  const base = first.likely.colors.map((c, i) => (i % 54 < 27 ? c : null)), kinds = first.kinds;
+  const rest = complete({ base, kinds, n });
+  assert.ok(rest.ok && rest.own);
+  base.forEach((c, i) => c && assert.equal(rest.likely.colors[i], c));
+  const both = fewFrom({ step: 'join', sets: [{ photos: [near], base, kinds }], photos: [far], n });
+  assert.deepEqual([both.ok, both.how, both.based, both.own, both.total], [true, 'added', true, true, '1']);
+  base.forEach((c, i) => c && assert.equal(both.likely.colors[i], c));
+  assert.ok(alike(truth, both.likely.colors, n));
+});
+
+test('a square painted between two photos does not make an unusual colour a usual one', () => {
+  const lime = { W: [240, 240, 238], Y: [248, 212, 24], R: [186, 20, 32], O: [150, 60, 170], G: [120, 200, 50], B: [40, 190, 220] };
+  const purple = { ...PAINT, O: [118, 56, 160] }, brown = { ...PAINT, O: [110, 64, 36] };
+  for (const [name, paint, odd, n, seed] of [['purple', purple, 'O', 3, 135], ['purple', purple, 'O', 2, 114], ['brown', brown, 'O', 3, 107], ['brown', brown, 'O', 2, 107], ['lime', lime, 'O', 3, 107], ['usual', PAINT, null, 3, 135]]) {
+    const [near, far] = corners(n, seed, { paint, w: 360, h: 360, seed: 1 }), first = complete({ photos: [near], n }), at = [name, n, seed].join(), truth = whole(deal(n, seed));
+    // The squares the first photo shows, and one more, painted in the colour it has as the screen names it.
+    const held = turns.map((k) => rehold(truth, n, k)).find((c) => alike(truth, first.likely.colors.map((l, i) => (first.seen[i] ? l : c[i])), n, first.likely.colors.map((_c, i) => i).filter((i) => first.seen[i])) && first.seen.every((s, i, all) => !s || all.every((q, j) => !q || (c[i] === c[j]) === (first.likely.colors[i] === first.likely.colors[j]))));
+    const called = (c) => first.likely.colors[first.seen.findIndex((s, i) => s && held[i] === c)], one = first.likely.unseen.find((i) => called(held[i]));
+    const base = first.likely.colors.map((c, i) => (first.seen[i] ? c : i === one ? called(held[i]) : null));
+    const r = join({ old: [near], photos: [far], base, n });
+    assert.deepEqual([r.ok, r.how, r.based, r.total, !!r.own], [true, 'added', true, '1', !!odd], at);
+    base.forEach((c, i) => c && assert.equal(r.likely.colors[i], c, at));
+    assert.ok(alike(truth, r.likely.colors, n), at);
+    if (!odd) continue;
+    assert.ok(drawnIn(r.look, paint[odd]), at);
+    // The colours stay with the letters painted.
+    const [v, w] = [r.look[r.likely.colors[turns.map((k) => rehold(truth, n, k)).find((c) => c.every((x, i) => c.every((y, j) => (x === y) === (r.likely.colors[i] === r.likely.colors[j])))).indexOf(odd)]], paint[odd]];
+    assert.ok(Math.hypot((v >> 16) - w[0], ((v >> 8) & 255) - w[1], (v & 255) - w[2]) < 60, at);
+    assert.equal(Object.keys(r.kinds).length, 6, at);
+    if (name === 'lime') assert.deepEqual([r.likely.unseen.length, Object.keys(r.doubt).length], [0, 0], at);
+  }
+});
+
+test('photos that settle a cube by themselves are not overruled by a square painted between them', () => {
+  const purple = { ...PAINT, O: [118, 56, 160] }, black = { ...PAINT, W: [24, 24, 28] };
+  // slip: a square the first photo shows is painted in a colour it does not have.
+  for (const [name, paint, seed, tint, flip, slip] of [['pastel', ODD.pastel, 107, [1, 1, 1], false, false], ['pastel', ODD.pastel, 107, YELLOWISH, false, false],
+    ['purple', purple, 114, YELLOWISH, true, false], ['black', black, 142, [1, 1, 1], true, false], ['purple', purple, 107, [1, 1, 1], false, true]]) {
+    const n = 3, at = [name, seed, tint, slip].join(), pair = corners(n, seed, { paint, tint, w: 360, h: 360, seed: 1 }), [near, far] = flip ? pair.reverse() : pair;
+    const first = complete({ photos: [near], n });
+    assert.ok(first.ok, at);
+    const base = first.likely.colors.map((c, i) => (first.seen[i] ? c : null));
+    if (slip) { const i = first.seen.indexOf(true, first.seen.indexOf(true) + 1); base[i] = 'WYROGB'[('WYROGB'.indexOf(base[i]) + 1) % 6]; }
+    const r = join({ old: [near], photos: [far], base, n });
+    assert.deepEqual([r.ok, r.total, !!r.own, r.likely.unseen.length, Object.keys(r.doubt).length], [true, '1', true, 0, 0], at);
+    assert.ok(alike(whole(deal(n, seed)), r.likely.colors, n), at);
+    if (slip) assert.deepEqual([r.based, r.unfit], [false, true], at);
+  }
+});
+
+test('grey in place of white is drawn as the photos show it', () => {
+  for (const [n, seed] of [[3, 107], [2, 107]]) for (const tint of [[1, 1, 1], YELLOWISH]) {
+    const r = complete({ photos: corners(n, seed, { paint: { ...PAINT, W: [120, 120, 124] }, tint, w: 360, h: 360, seed: 1 }), n }), v = r.look && r.look.W;
+    assert.ok(r.ok && r.own && r.total === '1', r.problem);
+    assert.ok((v >> 16) < 170 && sameCube(whole(deal(n, seed)), r.likely.colors, n));
+  }
+});
+
+test('colours that are labels only are numbered, never called by a name of the usual ones', () => {
+  setLang('tr');
+  const cube = new Cube(3);
+  cube.cubies.find((c) => c.stickers.length === 3).stickers[0].color = cube.facelets()[13];
+  assert.equal(nameOn(cube, 'G'), 'Yeşil');
+  assert.match(countsNote(cube), /Beyaz|Sarı|Kırmızı|Turuncu|Yeşil|Mavi/);
+  cube.labels = true;
+  assert.deepEqual([...'WYROGB'].map((l) => nameOn(cube, l)), [1, 2, 3, 4, 5, 6].map((k) => 'Renk ' + k));
+  assert.match(countsNote(cube), /Renk \d: 8/);
+  assert.doesNotMatch(countsNote(cube), /Beyaz|Sarı|Kırmızı|Turuncu|Yeşil|Mavi/);
+  assert.equal(countsNote(new Cube(3)), '');
+});
+
+test('the note and the palette ask for the names by the cube on screen', () => {
+  const src = (f) => readFileSync(new URL('../src/renderer/' + f, import.meta.url), 'utf8');
+  assert.match(src('stage.js'), /countsNote\(cube\)/);
+  assert.match(src('paint.js'), /nameOn\(cube, b\.dataset\.color\)/);
+  for (const f of ['stage.js', 'paint.js']) assert.doesNotMatch(src(f), /t\(PAINT_NAME\[/);
 });

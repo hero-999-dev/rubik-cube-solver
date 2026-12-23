@@ -5,12 +5,14 @@ import { Twisty } from '../core/twisty.js';
 import { undoMoves } from '../core/rewind.js';
 import { shortPayload } from '../core/short.js';
 import { reachable } from '../core/reach.js';
+import { middles } from '../core/marks.js';
 import { inverse } from '../core/lessons/index.js';
 import { t, maybe } from './i18n.js';
 import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, puzzle, cube, set, solution, playing, queue, timer, learn } from './state.js';
 import { remember, pace, turn, hurry, SEEN } from './moves.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
+import { startNow, linkOf, shareSolution, forgetShared } from './share.js';
 
 // ---------- solving ----------
 
@@ -51,10 +53,8 @@ export function buildMethods(keep) {
 }
 
 export function holdText() {
-  if (cube.kind !== 'nxn' || cube.n % 2 === 0) return t('Küpü ekrandaki gibi tut');
-  const f = cube.facelets();
-  const a = cube.n * cube.n, mid = (a - 1) / 2;
-  return t('Küpü böyle tut — üstte {up}, önde {front} merkez', { up: t(COLOR_NAME[f[mid]]), front: t(COLOR_NAME[f[2 * a + mid]]) });
+  const by = middles(cube);
+  return by ? t('Küpü böyle tut — üstte {up}, önde {front} merkez', { up: t(COLOR_NAME[by.up]), front: t(COLOR_NAME[by.front]) }) : t('Küpü ekrandaki gibi tut');
 }
 
 // Where every piece stands and what colours it carries, as one text.
@@ -193,12 +193,7 @@ async function findAnswer(choice, mine) {
   }
   if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
   remember();
-  set.solution({ moves: r.moves, stages: r.stages || [], at: 0 });
-  view.resetCamera();
-  $('hold').textContent = holdText();
-  $('hold').hidden = false;
-  $('solution').hidden = false;
-  renderSolution();
+  const made = showSolution({ moves: r.moves, stages: r.stages || [] });
   const stages = solution.stages.length > 1
     ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
   // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
@@ -221,9 +216,30 @@ async function findAnswer(choice, mine) {
       learn.open('mine');
     });
     said.appendChild(teach);
-    $('messages').scrollTop = $('messages').scrollHeight; // the button came after the message was scrolled to
   }
+  // Its own solution's link, also once another one is on the page.
+  const share = document.createElement('button');
+  share.type = 'button';
+  share.className = 'share';
+  share.textContent = t('Çözümü paylaş');
+  share.addEventListener('click', () => shareSolution(made, share));
+  said.appendChild(share);
+  $('messages').scrollTop = $('messages').scrollHeight; // the buttons came after the message was scrolled to
   return true;
+}
+// Puts a way on the page for the puzzle on screen, before its first move. shared: the text of the link
+// it came with (share.js).
+export function showSolution({ moves, stages, shared }) {
+  for (const old of document.querySelectorAll('#solution .share-out')) old.remove();
+  const made = { moves, stages, at: 0, shared, start: startNow() };
+  set.solution(made);
+  linkOf(made);
+  view.resetCamera();
+  $('hold').textContent = holdText();
+  $('hold').hidden = false;
+  $('solution').hidden = false;
+  renderSolution();
+  return made;
 }
 
 // Name of the stage a step belongs to (steps count from 1).
@@ -238,7 +254,9 @@ const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', {
 export function closeSolution() {
   if (busy && busy.begun) { letGo(); freeSolve(); }
   set.playing(false);
+  forgetShared(solution);
   set.solution(null);
+  for (const old of document.querySelectorAll('#solution .share-out')) old.remove();
   $('solution').hidden = true;
   $('hold').hidden = true;
   $('chips').replaceChildren();

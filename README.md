@@ -19,12 +19,19 @@ or the copy on GitHub Pages, built from this repository:
   itself, as the puzzle named in the box in the chat (the one on screen until you pick another);
   if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
   than the puzzle has faces are fine: photos of the same face are found and one is kept for each
-  face (not for the mirror cube and the Square-1, which need the exact number).
+  face (not for the mirror cube and the Square-1, which need the exact number). The boxes 1x3x3, 2x2x3,
+  2x3x3, 3x3x4, 3x4x4 and 3x5x5 are read the same way, one photo of each face, the top up on the side
+  faces; when the photos fit more than one real puzzle, the app says so and shows them in turn. So are
+  Void, Super 3x3, Pyraminx, Skewb, Skewb Diamond, Dino (6 colours), FTO, Megaminx, Gigaminx, Kilominx
+  and Square-1. The rest are set by hand, on the net or on the 3D puzzle.
 - **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six
   faces. With less, even one angled photo, the app fills in the squares no photo shows with a cube
   that fits and marks them with `?` (and squares it read with doubt with `!`). That is a guess: the
   solution solves the cube on screen, and your own only if the guess is right. Add another photo,
-  or paint the squares you know and let the rest be guessed again.
+  or paint the squares you know and let the rest be guessed again. Cubes in unusual colours
+  (pastel, black for white) are read from two opposite corners or from most of the faces: colours
+  that look alike are grouped, and the cube is shown in the colours of the photos. Colours that are
+  too close to each other, such as shades of grey, still need six photos.
 - **Picture cube (new, still rough):** a 3x3 with a picture on each face, read from six photos of
   the mixed cube and, if you have them, photos of the solved pictures. Each face is cut from your
   photo and shown on the cube; where a face is not found, drag its four corners yourself. Photos
@@ -38,6 +45,8 @@ or the copy on GitHub Pages, built from this repository:
   net or on the 3D puzzle to fix a misread colour: the piece carrying that colour moves there, so the
   puzzle stays solvable. If the stickers can be in no state that turns can reach, a warning above the
   net says so (on a plain cube with the colours that do not add up).
+- **A link for each solution:** *Çözümü paylaş* copies a link; whoever opens it sees the same puzzle with
+  the same moves, ready at the first step. Everything is in the link itself, nothing is kept on a server.
 - **Works offline:** reading, building and solving all run in code on your computer, with nothing
   sent anywhere.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,

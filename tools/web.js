@@ -66,7 +66,8 @@ fs.writeFileSync(out('index.html'), `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rubik Cube Solver</title>
-  <meta http-equiv="refresh" content="0; url=renderer/">
+  <script>location.replace('renderer/' + location.search + location.hash);</script>
+  <noscript><meta http-equiv="refresh" content="0; url=renderer/"></noscript>
   <link rel="icon" href="icon.png">
 </head>
 <body><a href="renderer/">Rubik Cube Solver</a></body>

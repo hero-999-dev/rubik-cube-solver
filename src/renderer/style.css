@@ -224,6 +224,9 @@ progress { accent-color: var(--accent); }
 #step-line { display: flex; align-items: baseline; gap: 10px; min-height: 28px; }
 #step-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 #step-move { flex: none; font: 700 var(--fs-big)/1.2 var(--mono); color: var(--ok); min-width: 34px; }
+#share { flex: none; align-self: center; margin-left: auto; white-space: nowrap; }
+.share-out { margin-top: 8px; font-size: var(--fs-small); color: var(--soft); white-space: normal; }
+.share-out input { display: block; width: 100%; margin-top: 4px; font-family: var(--mono); }
 #chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; max-height: 84px; overflow-y: auto; }
 #chips button {
   padding: 2px 4px; min-width: 38px; border-radius: 6px; font-family: var(--mono);
@@ -595,6 +598,8 @@ code.mv.long { white-space: normal; }
   #stage[data-view=both] { flex-direction: column; }
   #stage[data-view=both] #net { width: auto; height: 45%; border-left: 0; border-top: 1px solid var(--line); }
   #solution { padding: 6px 10px; }
+  #share { padding: 4px 9px; }
+  #share span { display: none; }
   #chips { max-height: 30px; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0; }
   #chips button { flex: none; }
   #player { gap: 4px; flex-wrap: nowrap; }

@@ -13,7 +13,7 @@
 
 import { findBlobs } from './stickers.js';
 import { colourKinds, greyish } from './colors.js';
-import { photoModel, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
+import { photoModel, BOXES, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
 import { reachable } from './reach.js';
 
 // The colours of the 3D view, as the photos are first compared with.
@@ -25,6 +25,9 @@ const NEAR = 0.3;   // a sticker found within this share of the step to the next
 const SIZE = [0.4, 2.5]; // and its area is within these times the pattern's
 const SAMPLE = 0.6; // the colour is measured on this share of the sticker, round its middle
 const BEAM = 120;   // ways of laying the photos kept at each step
+// And of a box, whose faces look alike turned: on one turned little up to a thousand are as good as
+// each other, the right one anywhere among them.
+const BOX_BEAM = 1200;
 
 // ---------- 1. the pattern of a face over a photo ----------
 
@@ -257,12 +260,14 @@ export function readSeen(seen, model, only = null, turn = null) {
       const back = turnTo(laid, slots, seen.blobs, want);
       if (back.count >= laid.count - 1) laid = back;
     }
-    const share = laid.count / slots.length;
+    // The small faces of a box lie on part of its big ones: what goes on past the pattern counts too.
+    const share = BOXES.includes(model.kind) ? faceFit(seen, slots, laid) : laid.count / slots.length;
     if (!best || share > best.share + 1e-9 || (Math.abs(share - best.share) < 1e-9 && laid.count > best.count)) best = { ...laid, share, cls: ci };
   });
+  if (best) best.share = best.count / model.planes[model.classes[best.cls].ref].slots.length;
   if (!best || best.share < 0.5) return { ok: false, blobs: seen.blobs.length };
   const slots = model.planes[model.classes[best.cls].ref].slots;
-  return { ok: true, cls: best.cls, count: best.count, share: best.share, map: best.map, colors: slots.map((s) => colourAt(seen, s, best.map)), seen };
+  return { ok: true, cls: best.cls, count: best.count, share: best.share, map: best.map, hits: best.hits, colors: slots.map((s) => colourAt(seen, s, best.map)), seen };
 }
 
 // ---------- 2. colours ----------
@@ -428,7 +433,7 @@ function layPhotos(model, shots) {
         next.push({ cost, spots: spotsNow, seenAt, placeCost: pc, used: state.used | (1 << spot.plane), checked, score: cost - 0.05 * checked });
       }
     next.sort((a, b) => a.score - b.score);
-    beam = next.slice(0, BEAM);
+    beam = next.slice(0, BOXES.includes(model.kind) ? BOX_BEAM : BEAM);
   });
   return { beam, base, placeSlots };
 }
@@ -476,14 +481,17 @@ function placePieces(model, seenAt, placeSlots, extra) {
 const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[2] - b[2]) < 1e-3;
 
+// A piece with no coloured face (the inside of a 3x3x4) shows no photo where it is: it stays as it is
+// at home and does not count.
 function settle(model, rs) {
   const { group, mul, parts, still } = model;
+  const shown = parts.map((p) => !!(p.faces.length || p.centre));
   let best = null;
   group.forEach((_, h) => {
-    const next = rs.map((r) => mul[h][r]);
+    const next = rs.map((r, j) => (shown[j] ? mul[h][r] : 0));
     let off = 0;
     parts.forEach((p, j) => {
-      if (!still[j]) return;
+      if (!still[j] || !shown[j]) return;
       const g = group[next[j]];
       if (!same(carry(g, p.home), p.home)) off += 2;
       else if (still[j] === 'still' && !p.faces.every((f) => same(carry(g, f.mid), f.mid))) off += 1;
@@ -565,13 +573,14 @@ function arrowOf(n) {
 // Photos of a face are often about as good turned (a Floppy's top, a Dino's faces), and the pieces
 // they give then make a puzzle no turns can make. The group the turns (and turning the whole
 // puzzle) make on the stickers' places is kept as a Schreier–Sims table (Knuth's way), so a state
-// can be tested by sifting it through.
+// can be tested by sifting it through. That is for the 3x3 cubes; a puzzle of twisty.js is judged
+// kind by kind instead (core/reach.js): pieces that look alike may stand in each other's places, or
+// turned a way that cannot be seen, which the table takes for states no turns make, and for a puzzle
+// of many layers it would be far too big.
 const reach = new Map();
 export function reachOf(model) {
   if (reach.has(model.kind)) return reach.get(model.kind);
-  // A puzzle of many layers (a Gigaminx): the table below would be far too big, and pieces that
-  // look alike may stand in each other's places. It is judged kind by kind (core/reach.js).
-  if (model.make().def?.deep) {
+  if (model.make().twisty && model.kind !== 'square1') {
     reach.set(model.kind, (rs) => { const q = model.make(); q.setState(Array.from(rs)); return reachable(q) !== false; });
     return reach.get(model.kind);
   }
@@ -652,22 +661,76 @@ function stateOf(model, puzzle) {
 
 // images: one per face, in any order and each turned any way. Returns
 //   { ok: true, state: rotation index per piece, wrong: [{ photo, slot }] stickers whose colour
-//     the pieces placed do not show, faces: per photo the plane it was laid on, cost }
+//     the pieces placed do not show, faces: per photo the plane it was laid on, cost,
+//     fits: the turns can make it }
 //   or { ok: false, error: 'count' | 'faces' (with photos: those not read) | 'pieces' }.
 // upright: the photos were taken with the puzzle's top up (see layPhotos), which settles faces
 // that look the same turned (a Floppy's strips, a Dino's faces).
-export function readPhotos(kind, images, { upright = false } = {}) {
+export function readPhotos(kind, images, { upright } = {}) {
   if (kind === 'square1') return readSquare1(images, { upright });
   const model = photoModel(kind);
   if (images.length !== model.planes.length) return { ok: false, error: 'count', need: model.planes.length };
   const reads = images.map((img) => readShot(img, model));
   const lost = reads.map((r, i) => (r.ok ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) return { ok: false, error: 'faces', photos: lost };
-  return fromReads(model, reads, { upright });
+  return upright === undefined && BOXES.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright });
+}
+
+// A box's photos when it is not known whether they were taken top up: turned a quarter they can still
+// show a real puzzle read as if upright, and a wrong one. So they are read both ways, and every puzzle
+// the turns can make that fits about as well as the best is given, those of upright photos first.
+export function readBoth(model, reads) {
+  reads = shareClasses(model, reads);
+  if (!reads) return { ok: false, error: 'kinds' };
+  const all = [fromReads(model, reads, { upright: true }), fromReads(model, reads)];
+  const good = all.filter((r) => r.ok && r.fits), least = Math.min(...good.map((r) => r.cost));
+  const near = good.filter((r) => r.cost <= least + 0.5);
+  if (!near.length) return all.find((r) => !r.ok) || { ok: false, error: 'pieces' };
+  const looks = [], states = [];
+  for (const r of near)
+    for (const st of [r.state, ...r.others]) {
+      const look = lookOf(model, st);
+      if (!looks.includes(look)) { looks.push(look); states.push(st); }
+    }
+  return { ...near[0], others: states.slice(1) };
+}
+
+// A sticker lost to a shine can make a big face of a box look like a small one. When the photos do
+// not come to as many of each kind of face as the box has, each is given a kind anew, all together:
+// those that fit best as a whole. Null when they are the faces of another puzzle.
+function shareClasses(model, reads) {
+  const need = model.classes.map((c) => c.planes.length);
+  if (!BOXES.includes(model.kind) || reads.length !== model.planes.length || reads.some((r) => !r.seen)) return reads;
+  const ours = (list) => (list.reduce((sum, r) => sum + sizeOff(model, r), 0) > SIZE_OFF ? null : list);
+  if (need.every((n, ci) => reads.filter((r) => r.cls === ci).length === n)) return ours(reads);
+  const columns = need.flatMap((n, ci) => new Array(n).fill(ci));
+  const table = reads.map((r) => model.classes.map((c) => faceFit(r.seen, model.planes[c.ref].slots)));
+  const pick = assign(table.map((row) => columns.map((ci) => 1 - row[ci]))).map((j) => columns[j]);
+  const out = reads.map((r, i) => (pick[i] === r.cls ? r : readSeen(r.seen, model, [pick[i]])));
+  return out.every((r) => r.ok) ? ours(out) : reads;
+}
+// How far the size of the face in a photo is from the kind of face it was taken for: one for each side
+// of the pattern where no sticker was found, or past which the face goes on. SIZE_OFF: the most that
+// photos of the right puzzle add up to, as a shine hides a sticker or two; another box, or a cube, has
+// whole rows fewer or more on several of its faces and comes to more.
+const SIZE_OFF = 2;
+function sizeOff(model, { cls, map, hits, seen }) {
+  const { slots } = model.planes[model.classes[cls].ref], past = goesOn(seen, slots, { map, hits });
+  const step = Math.min(...slots.slice(1).map((s) => Math.hypot(s.xy[0] - slots[0].xy[0], s.xy[1] - slots[0].xy[1])));
+  let off = 0;
+  for (const i of [0, 1])
+    for (const way of [-1, 1]) {
+      const end = Math.max(...slots.map((s) => way * s.xy[i]));
+      if (slots.every((s, k) => way * s.xy[i] < end - 0.01 || hits[k] < 0)) off++;
+      if (past.filter((q) => way * q[i] > end + 0.5 * step).length > 1) off++;
+    }
+  return off;
 }
 
 // The same from what readShot gave for each photo.
 export function fromReads(model, reads, { upright = false } = {}) {
+  reads = shareClasses(model, reads);
+  if (!reads) return { ok: false, error: 'kinds' };
   const flat = [];
   reads.forEach((r, i) => r.colors.forEach((c, k) => { if (c) flat.push({ i, k, c }); }));
   const named = shareColours(flat.map((f) => f.c), model.counts, flat.map((f) => f.i));
@@ -681,7 +744,7 @@ export function fromReads(model, reads, { upright = false } = {}) {
   const super_ = model.kind === 'super';
   const tried = [];
   beam.sort((a, b) => a.cost - b.cost);
-  const top = beam.filter((w) => w.cost <= beam[0].cost + 1).slice(0, 60);
+  const top = beam.filter((w) => w.cost <= beam[0].cost + 1).slice(0, BOXES.includes(model.kind) ? BOX_BEAM : 60);
   for (const way of top.length >= 12 ? top : beam.slice(0, 12)) {
     const marks = super_ ? new Map() : null;
     if (super_)
@@ -737,7 +800,7 @@ export function fromReads(model, reads, { upright = false } = {}) {
   best.way.spots.forEach((spot, i) => spot.perm.forEach((sk, k) => { where[base[spot.plane] + sk] = { photo: i, slot: k }; }));
   // A model with a base (a Square-1 out of cube shape) reads rotations from there.
   const whole = (st) => (model.base ? st.map((r, j) => model.mul[r][model.base[j]]) : st);
-  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost };
+  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost, fits: best.settled.off === 0 && can(best.rs) };
 }
 
 // ---------- 6. a Square-1 in any shape ----------
@@ -979,24 +1042,28 @@ function square1Faces() {
   return sq1Faces;
 }
 
-// How well one photo shows a face's pattern (see photoKinds). A sticker the pattern leaves out
-// counts against it when it lies within a step of the pattern and is about as big as those it
-// takes in: the face goes on there, past the pattern.
-function faceFit(sn, slots) {
-  const laid = layPattern(sn.blobs, slots);
-  if (!laid) return -1;
-  const { map, hits } = laid;
+// The stickers a pattern laid on a photo leaves out though they lie within a step of it and are about
+// as big as those it takes in, as places of the pattern: the face goes on there, past it.
+function goesOn(sn, slots, { map, hits }) {
   const [a, b, c, d, tx, ty] = map, det = a * d - b * c;
   const used = new Set(hits.filter((h) => h >= 0));
   const sizes = [...used].map((i) => sn.blobs[i].area).sort((p, q) => p - q);
   const size = sizes[sizes.length >> 1];
   const step = slots.map((sl, i) => Math.min(...slots.map((o, j) => (i === j ? Infinity : Math.hypot(sl.xy[0] - o.xy[0], sl.xy[1] - o.xy[1])))));
-  let extra = 0;
+  const past = [];
   sn.blobs.forEach((bl, i) => {
     if (used.has(i) || bl.area < size / 2 || bl.area > size * 2) return;
     const px = bl.x - tx, py = bl.y - ty, q = [(d * px - b * py) / det, (-c * px + a * py) / det];
-    if (slots.some((sl, k) => Math.hypot(q[0] - sl.xy[0], q[1] - sl.xy[1]) < 1.25 * step[k])) extra++;
+    if (slots.some((sl, k) => Math.hypot(q[0] - sl.xy[0], q[1] - sl.xy[1]) < 1.25 * step[k])) past.push(q);
   });
+  return past;
+}
+// How well one photo shows a face's pattern (see photoKinds). Stickers going on past it count
+// against it. laid: the pattern as already laid.
+function faceFit(sn, slots, laid = layPattern(sn.blobs, slots)) {
+  if (!laid) return -1;
+  const { map, hits } = laid;
+  const extra = goesOn(sn, slots, laid).length;
   // Each sticker taken in: one colour all over where the slot is, and of the slot's size.
   const s2 = scaleOf(map) ** 2;
   let pure = 0;
@@ -1005,7 +1072,7 @@ function faceFit(sn, slots) {
     const r = sn.blobs[h].area / (s2 * slots[k].area);
     pure += purity(sn, slots[k], map) * Math.min(r, 1 / r);
   });
-  const n = used.size;
+  const n = hits.filter((h, k) => h >= 0 && hits.indexOf(h) === k).length;
   return n ? (Math.max(0, n - extra) / slots.length) * (pure / n) : -1;
 }
 // The share of a sticker's inside (where the slot says it is) in the colour of most of it.

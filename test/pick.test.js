@@ -102,7 +102,7 @@ test('a solved cube has six faces too, and a face seen in part is still that fac
 });
 
 test('more photos than a twisty puzzle has faces show its faces', () => {
-  for (const kind of ['megaminx', 'pyraminx', 'skewb']) {
+  for (const kind of ['megaminx', 'pyraminx', 'skewb', 'domino', 'cuboid344']) {
     const model = photoModel(kind), rnd = seeded(kind.length * 31 + 5);
     const random = Math.random;
     Math.random = rnd;

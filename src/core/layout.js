@@ -31,8 +31,11 @@ const area2 = (poly) => {
 
 // Kinds of the cube family read here.
 export const CUBE_KINDS = ['void', 'super'];
-// (A puzzle marked noPhotos, the Square-2, is set by hand: its 24 wedges are too narrow to read.)
+// (A puzzle marked noPhotos in core/twisty.js is set by hand: the 24 wedges of a Square-2 are too narrow to read, say.)
 export const canRead = (kind) => (!!TWISTY[kind] && !TWISTY[kind].noPhotos) || CUBE_KINDS.includes(kind);
+// The boxes whose sides are not all alike. The pattern of their smaller faces lies on part of a bigger
+// one too, and photos of them often fit more than one real puzzle (core/shots.js).
+export const BOXES = ['tower', 'domino', 'cuboid334', 'cuboid344', 'cuboid355'];
 
 // The 24 turns of a cube, as matrices.
 function cubeTurns() {
