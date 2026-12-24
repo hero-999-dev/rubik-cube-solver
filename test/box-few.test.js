@@ -8,6 +8,9 @@ import { fewFrom } from '../src/core/few-ask.js';
 import { countMarks, clearMarks, markPieces } from '../src/core/marks.js';
 import { solveAny } from '../src/solver/index.js';
 import { edgeFlips, PAIR, ONE } from '../src/core/edge-flip.js';
+import { Twisty, firstBlocked } from '../src/core/twisty.js';
+import { inverse } from '../src/core/lessons/index.js';
+import { encodeShare, decodeShare } from '../src/core/share.js';
 import { seeded, shoot } from './shots-kit.js';
 
 const carry = (m, v) => [0, 3, 6].map((r) => m[r] * v[0] + m[r + 1] * v[1] + m[r + 2] * v[2]);
@@ -192,4 +195,41 @@ test('the marks of a box puzzle lie on the squares of its pieces and leave them 
   assert.ok(model.parts[0].faces.length > 0);
   clearMarks(cube);
   assert.deepEqual(countMarks(cube), { guess: 0, doubt: 0 });
+});
+
+test('the 3x5x5 makes the flipping moves itself: out of shape on the way, back at the end, and in a link', async () => {
+  const kind = 'cuboid355', { rs } = flipped(kind), seen = (c) => look(kind, c.state).join(''), names = new Set();
+  const edges = boxOf(kind).model.parts.flatMap((p, i) => (p.faces.length === 2 && p.faces.every((f) => !f.normal[0] && !f.mid[0]) ? [i] : []));
+  const alone = edges.map((e) => boxOf(kind).model.group.map((_g, r) => new Twisty(kind).state.map((x, i) => (i === e ? r : x)))
+    .find((state) => (edgeFlips(kind, state) || {}).count === 1));
+  // Two at once, next to each other over every face and across.
+  const pairs = edges.flatMap((_e, a) => edges.slice(a + 1).map((b) => alone[a].map((x, i) => (i === b ? alone[edges.indexOf(b)][i] : x))));
+  assert.equal(pairs.length, 6);
+  const starts = [...alone, ...pairs, Array.from(rs), ...["R U2 Fw2 L' D2 R' Uw2 B2", "R Fw2 L U2 R' B2 L2 Dw2 R F2"].map((mix) => new Twisty(kind).setState(Array.from(rs)).apply(mix).state)];
+  for (const start of starts) {
+    const cube = new Twisty(kind).setState(start), flips = edgeFlips(kind, start), goal = new Twisty(kind).setState(flips.state);
+    const from = seen(cube);
+    let bent = 0;
+    for (const m of flips.turns) { cube.apply(m); names.add(m[0]); bent += cube.bent; }
+    assert.ok(bent > 0 && !cube.bent);
+    assert.equal(seen(cube), seen(goal));
+    // Taken back move by move it stands as before, and so it does when the way is left in the middle.
+    cube.apply(inverse(flips.turns.join(' '), kind).join(' '));
+    assert.equal(seen(cube), from);
+    cube.apply(flips.turns.slice(0, 5).join(' '));
+    assert.ok(cube.bent && !cube.isSolved());
+    assert.equal(firstBlocked(cube, ['R']), 'R');
+    assert.equal(seen(cube.straighten()), from);
+    const rest = goal.isSolved() ? { moves: [] } : solveAny({ twisty: kind, state: flips.state }), moves = [...flips.turns, ...rest.moves];
+    assert.equal(new Twisty(kind).setState(start).apply(moves.join(' ')).isSolved(), true);
+    const back = await decodeShare(await encodeShare({ puzzle: kind, state: start, moves, stages: [{ label: 'Eşlik', count: moves.length }] }));
+    assert.deepEqual([back.moves, back.solves, back.fits], [moves, true, null]);
+  }
+  assert.deepEqual([...names].sort().join(''), 'BDEFSU');
+  // Nothing made by hand changes: neither the turns there are nor their places in links already sent.
+  const plain = new Twisty(kind);
+  assert.equal(plain.built.group.length, 8);
+  assert.deepEqual(plain.moves().filter((m) => plain.extraMoves().includes(m)), []);
+  assert.ok(plain.scramble(200).every((m) => plain.moves().includes(m)));
+  assert.match(plain.describe("E'"), /orta katmanı/);
 });

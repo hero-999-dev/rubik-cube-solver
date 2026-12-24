@@ -66,6 +66,7 @@ export function reachOf(cube) {
 export function reachable(cube) {
   // Every setting of a clock's dials can be reached (its corners behind are the same gears).
   if (cube.clock) return true;
+  if (cube.bent) return null; // out of shape on the way of an answer
   if (!cube.twisty && !SHAPES[cube.kind]) {
     if (cube.kind === 'nxn') return isValid(cube.facelets(), cube.n);
     if (cube.n !== 3) return null;

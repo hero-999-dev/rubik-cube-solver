@@ -92,7 +92,8 @@ function movesOf(cube) {
   }
   // A clock's scramble also has moves of no hours; taking it back has them too.
   if (cube.clock) return [...cube.moves(), ...Object.keys(PIN_SETS).map((key) => key + '0+')];
-  if (cube.twisty) return cube.moves();
+  // The extra ones came later: they stand after all the others.
+  if (cube.twisty) return [...cube.moves(), ...cube.extraMoves()];
   const turns = [...'MESxyz', ...FACES];
   for (let d = 2; d <= cube.n; d++) turns.push(...FACES.map((f) => d + f), ...FACES.map((f) => (d > 2 ? d : '') + f + 'w'));
   return turns.flatMap((turn) => [turn, turn + "'", turn + '2']);
@@ -347,5 +348,7 @@ export async function decodeShare(text) {
     solves = trial.isSolved();
     if (!solves && (cube.twisty || cube.n !== 3 || reachable(cube) === false)) throw new Error('state');
   }
-  return { puzzle, cube, look, photo: !!(flags & 4), moves, stages, solves, fits: !squares && solves ? true : null };
+  return { puzzle, cube, look, photo: !!(flags & 4), moves, stages, solves,
+    // Solved by extra turns says nothing of the others.
+    fits: !squares && solves && !(cube.twisty && !cube.clock && cube.extraMoves().some((m) => moves.includes(m))) ? true : null };
 }

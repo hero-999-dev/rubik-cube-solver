@@ -1,6 +1,7 @@
-// Two middle edges of a 3x5x5 that stand flipped while all else is right: the turns of the app's 3x5x5
-// (the narrow faces by a half only) never lead there, but a toy whose narrow faces also make quarter turns
-// gets there, and out of shape on the way. The moves below flip such edges and nothing else.
+// Middle edges of a 3x5x5 that stand flipped while all else is right: the turns made by hand on the app's
+// 3x5x5 (the narrow faces by a half only) never lead there, but quarter turns of the narrow faces do, out of
+// shape on the way. The moves below flip such edges and nothing else; the app makes them as the extra turns of
+// its puzzle (core/twisty.js).
 //
 // Held with the wide faces on the left and right, F, U: the front and the top layer, E: the very
 // middle one of the five lying layers, turned the way the bottom one is.
@@ -29,8 +30,22 @@ function middleEdges(model, state) {
   return out;
 }
 
+// The moves of a pass, written for a puzzle held with the face up on top and front in front, by the names
+// of the faces they are made on.
+const SIDE = { U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1], B: [0, 0, -1] };
+function placed(moves, up, front) {
+  const face = (n) => Object.keys(SIDE).find((k) => same(SIDE[k], n)), U = face(up), F = face(front);
+  // E turns the way the layer at the bottom does; the puzzle's own E does as D, its S as F.
+  const [middle, other] = { U: ['E', false], D: ['E', true], B: ['S', false], F: ['S', true] }[U];
+  return moves.split(' ').map((m) => {
+    if (m[0] !== 'E') return (m[0] === 'U' ? U : F) + m.slice(1);
+    return middle + (m[1] === '2' ? '2' : (m[1] === "'") !== other ? "'" : '');
+  });
+}
+
 // For a state turns cannot solve: the fewest middle edges to flip so that they can, or null when that is
-// not what is wrong. { state (after it), count, passes: [{ up, front (the letter in the middle of that face), moves }] }
+// not what is wrong. { state (after it), count, passes: [{ up, front (the letter in the middle of that face), moves }],
+// turns: the moves of all passes by the names they have on the app's puzzle as it stands }
 export function edgeFlips(kind, state) {
   if (kind !== 'cuboid355') return null;
   const model = photoModel(kind), edges = middleEdges(model, state), cube = model.make();
@@ -49,9 +64,10 @@ export function edgeFlips(kind, state) {
     const top = set.length === 2 && set[0].sides.find((n) => set[1].sides.some((o) => same(n, o)));
     const passes = (top ? [set[0]] : set).map(({ sides }) => {
       const up = top || sides[0], front = sides.find((n) => !same(n, up));
-      return { up: middle(up), front: middle(front), moves: top ? PAIR : ONE };
+      const moves = top ? PAIR : ONE;
+      return { up: middle(up), front: middle(front), moves, turns: placed(moves, up, front) };
     });
-    return { state: after, count: set.length, passes };
+    return { state: after, count: set.length, passes, turns: passes.flatMap((p) => p.turns) };
   }
   return null;
 }

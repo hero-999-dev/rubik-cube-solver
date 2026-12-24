@@ -588,6 +588,13 @@ export const TWISTY = {
       B: half(9, -1, 'Arka katmanı'), Bw: { ...half(8, -1, 'Arka iki katmanı'), level: 1 },
     },
     solve: ['R', 'L', 'U', 'Uw', 'D', 'Dw', 'F', 'Fw', 'B', 'Bw'], loose: [],
+    // Turns only an answer makes (core/edge-flip.js), out of shape on the way: the narrow faces by a
+    // quarter, and the very middle layers, which lie between two cuts.
+    extra: {
+      U: { steps: [1, -1] }, D: { steps: [1, -1] }, F: { steps: [1, -1] }, B: { steps: [1, -1] },
+      E: { ...quarter(4, -1, 'Üst ile alt arasındaki orta katmanı, alt yüze bakarak {how}'), cut: 3, until: 4 },
+      S: { ...quarter(7, 1, 'Ön ile arka arasındaki orta katmanı, ön yüze bakarak {how}'), cut: 8, until: 7 },
+    },
   },
   // The three below are far too big for the shortest-way search: big: true puts their pieces right
   // three at a time (solver/twisty.js).
@@ -820,8 +827,47 @@ function build(name) {
   }
   const solved = group.map((_, g) => new Set(pieces.map((p) => p.look[g])));
   const all = { def, group, mul, pieces, turns, solved };
+  if (def.extra) all.full = withExtra(all);
   built.set(name, all);
   return all;
+}
+
+// The same puzzle with its extra turns: { group, mul, turns, low }. The rotations of the puzzle without
+// them keep their numbers and the new ones follow, so a state in shape is written as before. low[piece][r]:
+// the rotation of the puzzle without them that looks the same as r, or r itself when there is none.
+function withExtra({ def, group: base, pieces, turns: own }) {
+  const turns = {};
+  for (const [key, t] of Object.entries(own)) turns[key] = { ...t };
+  for (const [key, t] of Object.entries(def.extra))
+    turns[key] = own[key] ? { ...own[key], steps: [...own[key].steps, ...t.steps] }
+      : { ...t, dir: def.cuts[t.cut].n.map((v) => v * t.side), unit: (2 * Math.PI) / t.order };
+  const group = base.slice();
+  const index = (m) => group.findIndex((g) => near(g, m));
+  for (let i = 0; i < group.length; i++)
+    for (const t of Object.values(turns)) {
+      const m = times(rotation(t.dir, t.steps.includes(1) ? t.unit : 2 * t.unit), group[i]);
+      if (index(m) < 0) group.push(m);
+    }
+  const mul = group.map((a) => group.map((b) => index(times(a, b))));
+  for (const t of Object.values(turns)) {
+    t.g = Object.fromEntries(t.steps.map((step) => [step, index(rotation(t.dir, -step * t.unit))]));
+    const beyond = (cut, side, q) => side * (dot(cut.n, q) - cut.d) > 1e-6;
+    // Of a layer between two cuts: above the lower one and below the upper one.
+    const inside = t.until === undefined ? (q) => beyond(def.cuts[t.cut], t.side, q)
+      : (q) => [t.cut, t.until].map((c) => def.cuts[c]).sort((a, b) => a.d - b.d).every((cut, i) => beyond(cut, i ? -1 : 1, q));
+    t.hit = pieces.map((p) => group.map((g) => inside(carry(g, p.home))));
+  }
+  const low = pieces.map((p) => {
+    const colored = p.faces.filter((f) => f.color);
+    const stays = group.map((g) => near(carry(g, p.home), p.home)
+      && colored.every((f) => colored.some((o) => o.color === f.color && near(carry(g, f.normal), o.normal))));
+    return group.map((_, r) => {
+      if (r < base.length) return r;
+      const least = Math.min(...group.map((__, s) => (stays[s] ? mul[r][s] : Infinity)));
+      return least < base.length ? least : r;
+    });
+  });
+  return { group, mul, turns, low };
 }
 
 export class Twisty {
@@ -840,7 +886,7 @@ export class Twisty {
   // One rotation index per piece, in the order of cubies.
   get state() { return this.cubies.map((c) => c.r); }
   setState(list) {
-    const { group } = this.built;
+    const { group } = this.built.full || this.built;
     if (!Array.isArray(list) || list.length !== this.cubies.length || list.some((r) => !group[r])) throw new Error('Bad state');
     this.cubies.forEach((c, i) => { c.r = list[i]; c.m = group[c.r]; });
     return this;
@@ -848,6 +894,15 @@ export class Twisty {
   facelets() { return this.state; }
 
   position(cubie) { return carry(cubie.m, cubie.home); }
+
+  // A turn by its name, the extra ones included.
+  turnOf(key) { return (this.built.full || this.built).turns[key]; }
+
+  // Whether an extra turn has the puzzle out of shape: no other turn is made by hand there, and it is
+  // neither judged nor solved until it is back in shape.
+  get bent() { return !!this.built.full && this.cubies.some((c) => c.r >= this.built.group.length); }
+  // Back to how it stood before it went out of shape.
+  straighten() { return this.bent && this.straight ? this.setState(this.straight) : this; }
 
   // A turn by some steps as it is written: "U2'" — on a Square-1 "(2,0)", "(0,-1)" or "/".
   moveText(turn, step) {
@@ -860,7 +915,7 @@ export class Twisty {
   parse(text) {
     const s = String(text).trim();
     const part = (key, step) => {
-      const t = this.built.turns[key];
+      const t = this.turnOf(key);
       if (!t || !t.steps.includes(step)) throw new Error('Bad move: ' + text);
       return { turn: key, step, g: t.g[step], dir: t.dir, angle: -step * t.unit, text: this.moveText(key, step) };
     };
@@ -879,28 +934,31 @@ export class Twisty {
   // Whether the move can be made as the puzzle stands: no piece lies across the cut of a blocked turn.
   allowed(move) {
     return (move.parts || [move]).every(({ turn }) => {
-      const split = this.built.turns[turn].split;
+      const split = this.turnOf(turn).split;
       return !split || this.cubies.every((c, i) => !split[i][c.r]);
     });
   }
 
   affected(move) {
     if (move.parts) return move.parts.flatMap((p) => this.affected(p));
-    const hit = this.built.turns[move.turn].hit;
+    const hit = this.turnOf(move.turn).hit;
     return this.cubies.filter((c, i) => hit[i][c.r]);
   }
 
   applyParsed(move) {
     if (!this.allowed(move)) throw new Error('Blocked move: ' + move.text);
-    const { turns, mul, group } = this.built;
+    const { turns, mul, group, low } = this.built.full || this.built;
+    const stood = low && !this.bent ? this.state : null;
     for (const part of move.parts || [move]) {
       const hit = turns[part.turn].hit;
       const moving = this.cubies.filter((c, i) => hit[i][c.r]);
       for (const c of moving) {
         c.r = mul[part.g][c.r];
+        if (low) c.r = low[this.cubies.indexOf(c)][c.r];
         c.m = group[c.r];
       }
     }
+    if (stood && this.bent) this.straight = stood;
     return this;
   }
 
@@ -915,7 +973,12 @@ export class Twisty {
     return solved.some((looks) => this.cubies.every((c, i) => !pieces[i].colored || looks.has(pieces[i].look[c.r])));
   }
 
-  // Every move there is, as text.
+  // The moves only an answer makes, as text.
+  extraMoves() {
+    return Object.entries(this.def.extra || {}).flatMap(([key, t]) => t.steps.map((step) => this.moveText(key, step)));
+  }
+
+  // Every move there is to make by hand, as text.
   moves() {
     return Object.entries(this.built.turns).flatMap(([key, t]) => t.steps.map((step) => this.moveText(key, step)));
   }
@@ -992,10 +1055,11 @@ export class Twisty {
       }).join('; ');
       return out.charAt(0).toUpperCase() + out.slice(1);
     }
-    const t = this.built.turns[move.turn];
+    const t = this.turnOf(move.turn);
     const degrees = Math.round(Math.abs(move.step) * 360 / t.order);
     const how = degrees === 180 ? say('yarım tur çevir (180°)')
       : say(move.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
+    if (t.until !== undefined) return say(t.text, { how });
     const [what, at] = [].concat(t.text);
     let turned = say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' });
     if (t.wide) turned = say(t.wide === 2 ? '{face} ve altındaki iki katmanı' : '{face} ve altındaki katmanı', { face: turned });
@@ -1006,6 +1070,7 @@ export class Twisty {
   // The turns that would carry this piece as it stands now, the ones moving fewest pieces first:
   // [{ turn, dir, unit }] — unit is the smallest angle that turn can be made by.
   grips(cubie) {
+    if (this.bent) return [];
     const i = this.cubies.indexOf(cubie);
     return Object.entries(this.built.turns)
       .filter(([key, t]) => t.hit[i][cubie.r] && (!t.split || this.allowed({ turn: key })))
@@ -1033,6 +1098,7 @@ export class Twisty {
 // locked layer, a Square-1's «/» across a piece), or null. The puzzle itself is left as it is.
 export function firstBlocked(puzzle, texts) {
   if (!puzzle.twisty || puzzle.clock) return null;
+  if (puzzle.bent && texts.length) return texts[0];
   const copy = new Twisty(puzzle.kind).setState(puzzle.state);
   for (const text of texts) {
     const move = copy.parse(text);

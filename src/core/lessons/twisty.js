@@ -450,7 +450,7 @@ export function invertTwisty(p, move) {
   if (move === '/') return move;
   const sq = /^\((-?\d+),\s*(-?\d+)\)$/.exec(move);
   if (sq) return `(${-Number(sq[1])},${-Number(sq[2])})`;
-  const x = p.parse(move), t = p.built.turns[x.turn];
+  const x = p.parse(move), t = p.turnOf(x.turn);
   return p.moveText(x.turn, stepOf(-x.step, t.order));
 }
 // Notation: the move turns some pieces, its inverse brings them back, and made again and again it

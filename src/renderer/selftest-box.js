@@ -2,10 +2,11 @@
 // one photo each, go the way dropped photos go.
 import { Twisty } from '../core/twisty.js';
 import { photoModel } from '../core/layout.js';
+import { edgeFlips } from '../core/edge-flip.js';
 import { COLOR_HEX } from './view3d.js';
-import { $, puzzle, cube, solution, queue } from './state.js';
+import { $, view, puzzle, cube, solution, queue } from './state.js';
 import { setPuzzle } from './stage.js';
-import { solve, stepForward } from './solve.js';
+import { solve, stepForward, closeSolution } from './solve.js';
 import { pending, send } from './chat.js';
 import { renderTray } from './tray.js';
 import { settings, showChoice } from './settings.js';
@@ -87,6 +88,31 @@ export async function boxSelfTest() {
   out.twice = !$('messages').lastElementChild.textContent.includes('✔');
   pending.splice(0, pending.length);
   renderTray();
+
+  // Middle edges that stand flipped: «Çöz» puts them right with quarter turns, then solves the rest.
+  setPuzzle('cuboid355');
+  const long = photoModel('cuboid355'), flipped = [...cube.state];
+  const edge = long.parts.findIndex((q) => q.faces.length === 2 && q.faces.every((f) => f.mid[0] === 0 && f.normal[0] === 0));
+  flipped[edge] = [...long.group.keys()].find((g) => {
+    if (!g) return false;
+    const c = new Twisty('cuboid355').setState(cube.state.map((r, i) => (i === edge ? g : r)));
+    return (edgeFlips('cuboid355', c.state) || {}).count === 1;
+  });
+  cube.setState(flipped);
+  for (const move of ['R', 'U2', "L'"]) cube.apply(move);
+  view.sync();
+  const stood = cube.state.join();
+  out.flipTold = await solve() && solution.stages[0].count === 12;
+  // Closed half way it stands as before.
+  for (let i = 0; i < 5; i++) stepForward(0);
+  await queue;
+  out.flipBent = cube.bent;
+  closeSolution();
+  await queue;
+  out.flipBack = !cube.bent && cube.state.join() === stood;
+  await solve();
+  if (solution) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  out.flipSolved = !!solution && cube.isSolved();
   setPuzzle('3x3');
   showChoice(real);
   return out;

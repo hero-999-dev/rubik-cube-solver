@@ -12,6 +12,7 @@ import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, p
 import { remember, pace, turn, hurry, SEEN } from './moves.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
+import { edgeFlips } from '../core/edge-flip.js';
 import { drawNet } from './stage.js';
 import { startNow, linkOf, shareSolution, forgetShared } from './share.js';
 
@@ -71,11 +72,14 @@ let trail = null; // { cube, moves, key }
 // while nobody has looked }. Turns change nothing about it; it is lost with the line, as above.
 let given = null;
 export const cameWith = (c, fits) => { given = { cube: c, key: stateKey(c), fits }; };
+// An extra turn (an answer's quarter turn on a 3x5x5) leads where the others do not: nothing known stays true.
+const extra = (move) => !!(cube.def && cube.def.extra) && cube.extraMoves().includes(move.text);
 let hurried = false; // in a run of moves made at once the state is read at its two ends only
 for (const Kind of [Cube, Twisty]) {
   const own = Kind.prototype.applyParsed;
   Kind.prototype.applyParsed = function applyParsed(move) {
     if (this !== cube) return own.call(this, move);
+    if (extra(move)) { trail = given = null; return own.call(this, move); }
     if (hurried) { if (trail) trail.moves.push(move); return own.call(this, move); }
     const key = stateKey();
     if (!trail || trail.cube !== this || trail.key !== key) trail = this.isSolved() ? { cube: this, moves: [], key } : null;
@@ -146,11 +150,19 @@ export async function solve(choice, sent) {
     if (busy === mine) freeSolve();
   }
 }
-async function findAnswer(choice, mine, sent) {
+// The middle edges that stand flipped on the puzzle on screen, with the moves for them, or null when that is
+// not what keeps turns from solving it.
+export const flipsNow = () => (cube.twisty ? edgeFlips(puzzle, cube.state) : null);
+function cannotBe() {
+  note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.'));
+}
+// flips: what flipsNow() gave, once turns made by hand are known not to solve it: the answer starts with those moves.
+async function findAnswer(choice, mine, sent, flips = null) {
   // The turns still running are made first, and those asked for meanwhile.
   for (let last = null; last !== queue;) { last = queue; await last; await view.dragDone; }
   if (mine.run !== asks) return false;
   if (sent && !sent.still()) { note(t('Çözüm hesaplanırken küp değişti. Yeniden «Çöz»e bas.')); return false; }
+  straighten();
   closeSolution();
   mine.begun = true; // a change from here on makes another puzzle of it
   const picked = typeof choice === 'string' ? choice : $('method').value;
@@ -165,18 +177,23 @@ async function findAnswer(choice, mine, sent) {
   if (cube.pasted) { note(t('Küpte şimdilik fotoğraflardan kesilen yüzler duruyor ({n}/6); çözüm bulunamaz. Altı yüz de eklenip okununca küp gerçek dizilimiyle kurulur ve çözülebilir.', { n: cube.pasted })); return false; }
   if (cube.isSolved() && !pattern) { note([t('Küp zaten çözülmüş.'), guessWarning()].filter(Boolean).join(' ')); return false; }
   // A puzzle no turns can reach is told so at once, not after a long search (core/reach.js).
-  if (!pattern && fits() === false) { note(t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')); return false; }
+  if (!flips && !pattern && fits() === false) {
+    flips = flipsNow();
+    if (!flips) { cannotBe(); return false; }
+  }
+  // What the solver is asked: the puzzle on screen, or as it stands after those moves.
+  const goal = flips ? new Twisty(puzzle).setState(flips.state) : cube, bare = !!flips && goal.isSolved();
   // A big cube is solved by following its pieces. One that was painted or built from photos has
   // only its colours to go by: the solver tells the pieces from them.
   const painted = cube.kind === 'nxn' && cube.n > 3 && cube.cubies.some((c) => c.stickers.some((st) => st.color !== DEFAULT_COLORS[st.face]));
   const asked = cube, before = stateKey();
   // One from a link that nobody has looked at yet: the solver looks before it solves.
-  const from = asGiven(), check = !!cube.twisty && !!from && from.fits === null;
+  const from = asGiven(), check = !flips && !!cube.twisty && !!from && from.fits === null;
   // The shortest answer asked for, and the moves made since solved are known: undoing them is the
   // answer on a big cube, and on a small one or a twisty puzzle when it is shorter than the solver's.
-  const back = method === 'short' && !pattern ? wayBack() : null;
+  const back = method === 'short' && !pattern && !flips ? wayBack() : null;
   // A clock is solved here, at once: its answer is a few equations in hours (core/clock.js).
-  const ask = () => cube.clock ? Promise.resolve(cube.solve()) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: cube.state, check } : {
+  const ask = () => cube.clock ? Promise.resolve(cube.solve()) : bare ? Promise.resolve({ ok: true, moves: [] }) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: goal.state, check } : {
     n: cube.n,
     colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
     cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
@@ -188,8 +205,8 @@ async function findAnswer(choice, mine, sent) {
   // Moves not known (photos, paint) or many: a short search of about a second, in a process of its
   // own while the solver works. A light mix then comes back in as few turns, where the big solvers
   // give hundreds.
-  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short && !cube.clock
-    ? rcs.short({ ...shortPayload(cube), options: { ms: 1000 } }) : null;
+  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short && !cube.clock && !bare
+    ? rcs.short({ ...shortPayload(goal), options: { ms: 1000 } }) : null;
   let r = asking ? await asking : null;
   const stopped = !!r && r.error === 'stopped'; // the puzzle was touched meanwhile, though it may stand as before
   const found = looking ? await looking : null;
@@ -208,10 +225,15 @@ async function findAnswer(choice, mine, sent) {
   }
   if (check && (r.ok || r.error === 'unreachable')) { from.fits = r.ok; drawNet(); }
   if (!r.ok) {
-    note(r.error === 'unreachable'
-      ? t('Bu dizilim gerçek bir küpte oluşamaz: en az bir kare yanlış. Alttaki renklerden birini seçip yanlış karelere tıklayarak düzelt ya da daha net fotoğraf gönder.')
-      : t('Çözücü hata verdi: {error}', { error: r.error }));
+    const turned = r.error === 'unreachable' && !flips && !pattern ? flipsNow() : null;
+    if (turned) { mine.begun = false; return findAnswer(choice, mine, sent, turned); }
+    if (r.error === 'unreachable') cannotBe();
+    else note(t('Çözücü hata verdi: {error}', { error: r.error }));
     return false;
+  }
+  if (flips) {
+    const rest = r.stages && r.stages.length ? r.stages : r.moves.length ? [{ label: 'Kısa yol', count: r.moves.length }] : [];
+    r = { ok: true, moves: [...flips.turns, ...r.moves], stages: [{ label: 'Eşlik', count: flips.turns.length }, ...rest] };
   }
   if (!r.moves.length) { note(t('Bu hedef zaten tamam; yapılacak hamle yok.')); return false; }
   // Opening a link has kept the puzzle worked on before it: that one stays one press of «Geri al» away.
@@ -225,7 +247,8 @@ async function findAnswer(choice, mine, sent) {
     + (sent ? '\n' + (sent.same(r.moves) ? t('Hamleler, bağlantıyı gönderenin çözümüyle aynı.')
       : t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: sent.count })) : '')
     + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
-    + (searched ? '\n' + t(found.shortest ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
+    + (flips ? '\n' + t('Ters duran orta kenar: {n}. İlk {m} hamle, dar yüzleri çeyrek (90°) döndürerek onları düzeltir; bulmacanın biçimi bu sırada bozulur, sonunda geri gelir. Kenarlar elindekinde ters değilse bir kare yanlış okunmuştur.', { n: flips.count, m: flips.turns.length }) : '')
+    + (searched ? '\n' + t(found.shortest && !flips ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
     + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })
     + (teachable ? '\n\n' + t('Çözmeyi öğrenmek ister misin? Eğitim bu bulmacayı adım adım anlatır.') : ''));
   if (teachable) {
@@ -276,9 +299,17 @@ function stageOf(step) {
 // The solver names its stages in Turkish; a pattern's stage carries the pattern's name.
 const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
 
+// A puzzle left out of shape in the middle of an answer goes back to how it stood before that.
+export function straighten() {
+  if (!cube || !cube.bent) return;
+  cube.straighten();
+  if (view.cube === cube) view.sync();
+}
+
 export function closeSolution() {
   if (busy && busy.begun) { letGo(); freeSolve(); }
   set.playing(false);
+  if (solution && cube.def && cube.def.extra) set.queue(queue.then(() => view.dragDone).then(straighten)); // after the step still running
   forgetShared(solution);
   set.solution(null);
   for (const old of document.querySelectorAll('#solution .share-out')) old.remove();

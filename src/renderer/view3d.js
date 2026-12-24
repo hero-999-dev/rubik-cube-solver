@@ -528,7 +528,7 @@ export class CubeView {
         groups, base: groups.map((g) => g.quaternion.clone()),
         total: part.dir ? part.angle : (part.turns === 3 ? -1 : part.turns) * (Math.PI / 2),
         axis: part.dir ? new THREE.Vector3(...part.dir) : AXES[part.axis],
-        unit: part.turn && cube.built ? cube.built.turns[part.turn].unit : 0,
+        unit: part.turn && cube.built ? cube.turnOf(part.turn).unit : 0,
       };
     });
     const q = new THREE.Quaternion();

@@ -6,7 +6,7 @@ import { clearMarks } from '../core/marks.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
-import { describe, closeSolution, applyRun } from './solve.js';
+import { describe, closeSolution, applyRun, straighten } from './solve.js';
 import { dropLeft } from './photos-few.js';
 import { showColors, shownColors } from './view3d.js';
 import { showPalette } from './paint.js';
@@ -70,6 +70,7 @@ export function undo(way) {
     const from = undoLists[way], to = undoLists[way === 'back' ? 'ahead' : 'back'];
     const k = from.pop();
     if (!k) return;
+    straighten();
     to.push(keepOf(cube));
     closeSolution();
     putBack(k);

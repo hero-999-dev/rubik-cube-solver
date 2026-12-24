@@ -42,7 +42,7 @@ export function undoMoves(puzzle, moves) {
   for (const text of back) {
     const move = puzzle.parse(text), last = out.at(-1);
     if (last && !move.parts && !last.parts && last.turn === move.turn && move.text !== '/') {
-      const turn = puzzle.built.turns[move.turn], order = Math.round((2 * Math.PI) / turn.unit);
+      const turn = puzzle.turnOf(move.turn), order = Math.round((2 * Math.PI) / turn.unit);
       const sum = last.step + move.step, step = turn.steps.find((s) => (((s - sum) % order) + order) % order === 0);
       if (step !== undefined || sum % order === 0) {
         out.pop();

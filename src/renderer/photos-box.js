@@ -4,14 +4,12 @@
 // cube (photos-few.js).
 import { clearMarks, markPieces } from '../core/marks.js';
 import { photoModel } from '../core/layout.js';
-import { edgeFlips } from '../core/edge-flip.js';
 import { t } from './i18n.js';
 import { rcs, $, view, puzzle, cube, queue } from './state.js';
 import { setPuzzle, drawNet } from './stage.js';
 import { keepOf } from './moves.js';
-import { holdText } from './solve.js';
+import { holdText, flipsNow } from './solve.js';
 import { showColors, COLOR_HEX } from './view3d.js';
-import { PAINT_NAME } from './names.js';
 import { showPalette } from './paint.js';
 import { note, busy, nameOf } from './chat.js';
 import { goOn, pixels, cap } from './photos-mirror.js';
@@ -101,24 +99,7 @@ function put(kind, r, photos) {
   view.resetCamera();
 }
 
-// Middle edges that stand flipped, and the moves that put them right on a toy that can make them.
-function flipText({ count, passes }, kind, paints) {
-  const named = (letter) => t(PAINT_NAME[(paints && paints[letter]) || letter]);
-  return [t('{n} orta kenar ters görünüyor; uygulamadaki {name} dönüşleriyle bu hale gelinmiyor. Kareler yanlış okunduysa düzelt. Gerçekten tersse ve bulmacanın dar yüzleri çeyrek de dönebiliyorsa şu hamleler yalnızca ters kenarları çevirir (arada şekil bozulur, sonunda düzelir):', { n: count, name: nameOf(kind) }),
-    ...passes.map(({ up, front, moves }) => t('Geniş yüzler sağda ve solda, üstte {up}, önde {front} merkez: {moves}', { up: named(up), front: named(front), moves })),
-    t('F ön, U üst katman; E beş yatay katmanın tam ortadakidir ve alt katmanın yönünde döner. Harf çeyrek dönüş, 2 yarım dönüş, {back} ters yönde çeyrek dönüş demek.', { back: "'" })].join('\n');
-}
-
-// Those moves were made on the toy: the puzzle on screen follows it, unless it was changed since.
-function flipDone(r, flips, photos, kind, stood) {
-  if (busy) return;
-  if (puzzle !== kind || keepOf(cube).key !== stood) { note(t('Ekrandaki bulmaca bu arada değişti; fotoğrafları yeniden gönder.')); return; }
-  put(kind, { ...r, state: flips.state, marks: r.marks.filter((m) => m.mark === 'guess'), fits: true }, photos);
-  note(cube.isSolved() ? t('Kenarlar çevrildi, bulmaca çözüldü ✔') : t('Kenarlar çevrildi.') + ' ' + goOn('same'));
-}
-
 function tell(r, photos, more, kind) {
-  const stood = keepOf(cube).key;
   const { total, seen, guessed: k, doubted: d } = r, follows = total - seen - k;
   const lines = [r.sure && !d ? t('Bulmaca fotoğraflardan ölçülerek kuruldu ✔')
     : k ? t('Bu bir tahmin ⚠: {seen}/{total} kare fotoğrafta görünüyor, {k} kare tahmin edildi.', { seen, total, k })
@@ -126,8 +107,8 @@ function tell(r, photos, more, kind) {
   if (follows > 0) lines.push(t('Fotoğraflarda görünmeyen {n} karenin rengi, görünen parçalardan çıkarıldı.', { n: follows }));
   if (k) lines.push(t('Uyanlar içinden bitmeye en yakın olanı seçildi; eldeki küp başka biri olabilir.'));
   if (k && d) lines.push(t('{d} kare de kuşkulu okundu; önce onlara bak.', { d }));
-  const flips = r.fits ? null : edgeFlips(kind, r.state);
-  if (flips) lines.push(flipText(flips, kind, r.paints));
+  const flips = r.fits ? null : flipsNow();
+  if (flips) lines.push(t('{n} orta kenar ters görünüyor. «Çöz» önce dar yüzleri çeyrek (90°) döndürerek onları düzeltir, sonra kalanı çözer. Kenarlar elindekinde ters değilse kareler yanlış okunmuştur: düzelt.', { n: flips.count }));
   else if (!r.fits) lines.push(t('Kareler fotoğraflarda görüldüğü gibi duruyor, ama uygulamadaki {name} dönüşleriyle bu hale gelinmiyor: ! işaretli kareler ya yanlış okundu ya da o parçalar gerçekten ters duruyor. Dar yüzleri çeyrek de dönebilen ya da sökülüp takılmış bir bulmacada bu olabilir; uygulama bu hali çözemez.', { name: nameOf(kind) }));
   if (r.loose) lines.push(t('Fotoğrafların bulmacada birbirine göre nasıl durduğu da bir tahmin.'));
   if (r.odd) lines.push(t('Renklerin yüzlere dizilişi alışılmış küplerdekinden farklı; bir kare yanlış okunmuş olabilir.'));
@@ -141,6 +122,5 @@ function tell(r, photos, more, kind) {
     : t('Karşılıklı iki köşenin birer fotoğrafı bütün küpü gösterir; o zaman tahmine gerek kalmaz.'));
   lines.push(t('3D modeli kendi bulmacanla karşılaştır.') + ' ' + holdText() + '.' + (r.fits ? ' ' + goOn(sure ? 'ready' : 'same') : ''));
   const said = note(lines.join('\n'));
-  if (flips) buttonOn(said, t('Bu hamleleri yaptım'), () => flipDone(r, flips, photos, kind, stood));
   if (k && corner) buttonOn(said, t('Karşı köşenin fotoğrafını ekle'), () => { if (!busy) $('files').click(); });
 }
