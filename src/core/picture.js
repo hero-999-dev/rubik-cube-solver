@@ -20,10 +20,13 @@
 import { Cube, FACES, NORMALS, faceCell, mul, rot, IDENTITY } from './cube.js';
 import { assign } from './shots.js';
 import { toFaceLetters, reachable } from './validate.js';
+import { shrink, lightOf, squareTo, THIRDS, bands, medianOf } from './quad.js';
+import { findFaces, settled } from './tilted.js';
+import { groupsOf, levelled, samePicture, tilesTurned } from './pick.js';
+export { faceFits } from './quad.js';
 
 export const TILE = 12; // a tile is compared as TILE × TILE colours
 const INSET = 0.05;     // share of a tile's own width left out at each side: its rounded rim
-const GAP = 0.012;      // half the gap between two tiles, in widths of the face, where it cannot be measured
 const N3 = TILE * TILE * 3;
 
 const CELL_OF_SIDE = [1, 5, 7, 3];   // top, right, bottom, left
@@ -98,46 +101,6 @@ export function stickersNow(cube) {
 }
 
 // ---- finding the face in a photo ----
-
-// The photo made smaller by a whole factor: { width, height, k, rgb (three floats per point) }.
-function shrink(image, most) {
-  const k = Math.max(1, Math.ceil(Math.max(image.width, image.height) / most));
-  const w = Math.floor(image.width / k), h = Math.floor(image.height / k);
-  const rgb = new Float32Array(w * h * 3);
-  const d = image.data, W = image.width, area = k * k;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      let r = 0, g = 0, b = 0;
-      for (let dy = 0; dy < k; dy++) {
-        let i = ((y * k + dy) * W + x * k) * 4;
-        for (let dx = 0; dx < k; dx++, i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-      }
-      const o = (y * w + x) * 3;
-      rgb[o] = r / area; rgb[o + 1] = g / area; rgb[o + 2] = b / area;
-    }
-  return { width: w, height: h, k, rgb };
-}
-
-function lightOf(s) {
-  const out = new Float32Array(s.width * s.height);
-  for (let i = 0, o = 0; i < out.length; i++, o += 3) out[i] = 0.299 * s.rgb[o] + 0.587 * s.rgb[o + 1] + 0.114 * s.rgb[o + 2];
-  return out;
-}
-
-// The map from the unit square (u to the right, v down) onto four corners given as top left, top
-// right, bottom right, bottom left.
-function squareTo(q) {
-  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
-  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3;
-  const dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
-  const den = dx1 * dy2 - dx2 * dy1;
-  const g = den ? (sx * dy2 - dx2 * sy) / den : 0, h = den ? (dx1 * sy - sx * dy1) / den : 0;
-  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
-  return (u, v) => {
-    const w = g * u + h * v + 1;
-    return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w];
-  };
-}
 
 const CAP = 30; // a line darker than its sides by this much counts as fully there
 // Measured on photos of real picture cubes as well: a face seen face on gives 1.0 and more for all
@@ -227,63 +190,6 @@ function quadScore(light, W, H, quad, sign, lines = null) {
   // Where every line is seen in full the score no longer tells one place from the next, so how dark
   // the lines are counts for a little as well: that sets each in the middle of its gap.
   return count >= 60 ? (total + 0.05 * soft) / count : -1;
-}
-
-const THIRDS = [0, 1, 2].map((i) => [i / 3 + GAP, (i + 1) / 3 - GAP]);
-
-// Where the tiles really begin and end: the lines between them are bands of some width, and the
-// corners found may sit a little off. For the three columns and the three rows of the face, from
-// where to where a tile runs, in widths of the face. A band that cannot be seen is taken as usual.
-function bands(light, W, H, quad, sign) {
-  const to = squareTo(quad);
-  const read = (u, v) => {
-    const [x, y] = to(u, v);
-    if (x < 0 || y < 0 || x > W - 1 || y > H - 1) return NaN;
-    const xa = Math.floor(x), ya = Math.floor(y), xb = Math.min(W - 1, xa + 1), yb = Math.min(H - 1, ya + 1), fx = x - xa, fy = y - ya;
-    return (light[ya * W + xa] * (1 - fx) + light[ya * W + xb] * fx) * (1 - fy) + (light[yb * W + xa] * (1 - fx) + light[yb * W + xb] * fx) * fy;
-  };
-  const STEP = 0.003, SPAN = 24; // the light across a line is read at 2·SPAN + 1 points, STEP apart
-  return [true, false].map((upright) => {
-    const edges = []; // per line: [where the band begins, where it ends]
-    for (let i = 0; i < 4; i++) {
-      const prof = [];
-      for (let o = -SPAN; o <= SPAN; o++) {
-        let sum = 0, n = 0;
-        for (let m = 0; m < 45; m++) {
-          const along = (m + 0.5) / 45;
-          if (Math.abs(along * 3 - Math.round(along * 3)) < 0.1) continue;
-          const v = upright ? read(i / 3 + o * STEP, along) : read(along, i / 3 + o * STEP);
-          if (!Number.isNaN(v)) { sum += v; n++; }
-        }
-        prof.push(n >= 18 ? (sum / n) * sign : NaN);
-      }
-      // The darkest point near the line, and from it out to where the picture begins on either side.
-      let low = -1;
-      for (let x = SPAN - 9; x <= SPAN + 9; x++) if (!Number.isNaN(prof[x]) && (low < 0 || prof[x] < prof[low])) low = x;
-      const edge = (dir) => {
-        if (low < 0) return NaN;
-        const flank = [];
-        for (let x = SPAN + dir * 14; x >= 0 && x <= 2 * SPAN && Math.abs(x - SPAN) <= SPAN; x += dir) if (!Number.isNaN(prof[x])) flank.push(prof[x]);
-        if (flank.length < 5) return NaN;
-        const level = medianOf(flank);
-        if (level - prof[low] < 12) return NaN;
-        const half = (level + prof[low]) / 2;
-        for (let x = low; x >= 1 && x < 2 * SPAN; x += dir) {
-          const a = prof[x], b = prof[x + dir];
-          if (Number.isNaN(b)) return NaN;
-          if (b >= half) return i / 3 + (x - SPAN + (dir * (half - a)) / Math.max(1e-6, b - a)) * STEP;
-        }
-        return NaN;
-      };
-      edges.push([i > 0 ? edge(-1) : NaN, i < 3 ? edge(1) : NaN]);
-    }
-    return [0, 1, 2].map((c) => {
-      let lo = edges[c][1], hi = edges[c + 1][0];
-      if (Number.isNaN(lo) || Math.abs(lo - c / 3) > 0.05) lo = c / 3 + GAP;
-      if (Number.isNaN(hi) || Math.abs(hi - (c + 1) / 3) > 0.05) hi = (c + 1) / 3 - GAP;
-      return [lo, hi];
-    });
-  });
 }
 
 const ASKEW = 15; // by how many degrees a cube may stand askew in a photo and still be found
@@ -503,24 +409,38 @@ export function markedFace(corners) {
   return { corners: corners.map(([x, y]) => [x, y]), score: 0, weak: false, whole: false, marked: true, cols: THIRDS, rows: THIRDS };
 }
 
-// The face of the mixed cube a photo shows: the one set by hand (mark: its four corners, or a face
-// found before), else the one found. Null when the photo shows no grid and no lines between the
-// tiles either: a cube seen from a corner, or not a cube.
-export function shotFace(image, mark = null) {
-  const face = (!mark ? null : Array.isArray(mark) ? markedFace(mark) : mark) || findPictureFace(image);
-  return face && (face.marked || !(face.whole && face.inner < INNER)) ? face : null;
+// A face set by hand: its corners on the lines near by where a grid is seen there, else as they are.
+export const handFace = (image, corners) => settled(image, corners) || markedFace(corners);
+
+// A face with the corner that counts as top left the next one round: turned clockwise by q quarter
+// turns, as it goes on the cube. The photo stays as it is.
+export function turnFace(face, q) {
+  if (Array.isArray(face)) return [0, 1, 2, 3].map((i) => face[(i - q + 8) & 3]);
+  let { cols, rows } = face;
+  for (let n = 0; n < (q & 3); n++) [cols, rows] = [rows.map(([a, b]) => [1 - b, 1 - a]).reverse(), cols];
+  return { ...face, corners: turnFace(face.corners, q), cols, rows };
 }
 
-// Whether four corners are a face that can be read: taken in turn (top left, top right, bottom
-// right, bottom left) they go round clockwise, no corner bends inwards and no side is shorter than
-// least points.
-export function faceFits(corners, least = 24) {
-  for (let i = 0; i < 4; i++) {
-    const [ax, ay] = corners[i], [bx, by] = corners[(i + 1) % 4], [cx, cy] = corners[(i + 2) % 4];
-    if (Math.hypot(bx - ax, by - ay) < least) return false;
-    if ((bx - ax) * (cy - by) - (by - ay) * (cx - bx) <= 0) return false;
-  }
-  return true;
+// The faces of the mixed cube a photo shows: { faces, guess }. One seen face on goes before all
+// others; else those of a cube held in the hand (tilted.js), as many as are seen well. guess: where
+// a face may be when none is sure, for its corners to be set by hand from there; or null.
+// asRef: a photo of the solved cube or the picture itself, which is the face as a whole when no cube is seen in it.
+export function shotFaces(image, asRef = false) {
+  const face = findPictureFace(image);
+  if (face && !(face.whole && face.inner < INNER)) return { faces: [face], guess: null };
+  const held = findFaces(image);
+  return asRef && face && !held.faces.length ? { faces: [face], guess: null } : held;
+}
+
+// The faces photos show, those that show the same one put together. list: [{ tiles (cutTiles), face, hand }];
+// returns lists of their places in it, the photo that shows the face best first: one set by hand,
+// one taken face on, then the one whose lines are seen best (a finger or a cut corner hides some).
+export function sameFaces(list) {
+  const turn = (tile) => turnTile(tile);
+  const tiles = levelled(list.map((f) => f.tiles), turn), turned = tiles.map((x) => tilesTurned(x, turn));
+  const worth = ({ face, hand }) => (hand ? 4 : 0) + (face.tilted ? 0 : 2) + face.score;
+  return groupsOf(list.map((_, i) => i), (a, b) => samePicture(turned[a], tiles[b]))
+    .map((g) => g.sort((a, b) => worth(list[b]) - worth(list[a]) || a - b));
 }
 
 // The four lines between the tiles of a face with these corners, each as its two ends: for
@@ -798,6 +718,30 @@ function sharer(tiles, refs) {
     return gain;
   };
 
+  // How much each tile tells about where it belongs, 0…1: by how much worse it sits in the next best
+  // place of its kind than where it lies. A piece of plain sky fits a dozen places as well.
+  const telling = () => {
+    const tell = new Float32Array(54), costs = [];
+    for (const kind of [1, 2]) {
+      const list = slots(kind);
+      for (const [k, j] of list) {
+        const a = at[k][j], own = fit(k, j, a.t, a.q);
+        let next = Infinity;
+        for (const [k2, j2, s2] of list) {
+          if (k2 === k && j2 === j) continue;
+          const beside = at[k2][j2];
+          at[k2][j2] = null; // it goes there instead of the tile that lies there now
+          next = Math.min(next, fit(k2, j2, a.t, (s2 - sideOf(a.t)) & 3));
+          at[k2][j2] = beside;
+        }
+        tell[a.t] = Math.max(0, next - own);
+        costs.push(own);
+      }
+    }
+    const much = Math.max(1, medianOf(costs) || 1);
+    return tell.map((v) => 0.02 + 0.98 * Math.min(1, v / much));
+  };
+
   // The picture and the place in it of every tile, and the photo that has each picture's middle.
   const names = () => {
     const pic = new Array(54), place = new Array(54), home = new Array(6);
@@ -808,7 +752,7 @@ function sharer(tiles, refs) {
         place[a.t] = j === 4 ? a.q : sideOf(j);
         if (j === 4) home[k] = (a.t / 9) | 0;
       }
-    return { pic, place, home };
+    return { pic, place, home, tell: telling() };
   };
 
   // Then piece by piece, the photos laid on the cube (way): the two tiles of an edge piece and the
@@ -947,35 +891,40 @@ const CORNER_ON = (() => {
 // The ways to lay the six photos on the cube that most tiles speak for, the first photo taken for the
 // front face as it was shot. pic[t]: the picture of tile t; place[t]: the side or the corner of the
 // picture it belongs to; home[k]: the photo that has the middle of picture k. A tile speaks for a way
-// when the piece it is part of would be a real piece of the cube.
+// when the piece it is part of would be a real piece of the cube, and as loudly as it tells where
+// it belongs (tell): a guess at one of many plain tiles must not outvote what is seen.
 // Each way: { photo: per face its photo, turn: per face the quarter turns clockwise the photo is
 // turned by to lie as the face is read, faceOf: per picture its face, rho: per picture the quarter
-// turns it is turned by on its face when solved, score: the tiles that speak for it (of 48) }.
-function layouts(pic, place, home, most = 8) {
+// turns it is turned by on its face when solved, score: what speaks for it, sure: how many tiles do (of 48) }.
+// held: { photo, turn } as in a way — only that way of laying the photos, the front one turned too.
+function layouts({ pic, place, home, tell }, held = null, most = 12) {
   const { dir, edgeList, cornerList } = GEO;
   const found = [];
   const photo = [0, 0, 0, 0, 0, 0], turn = [0, 0, 0, 0, 0, 0], faceOfPhoto = [0, 0, 0, 0, 0, 0], faceOf = [0, 0, 0, 0, 0, 0];
-  const rest = [0, 1, 3, 4, 5], votes = new Int32Array(24), t3 = [0, 0, 0], h3 = [0, 0, 0];
+  const rest = [0, 1, 3, 4, 5], votes = new Float64Array(24), t3 = [0, 0, 0], h3 = [0, 0, 0];
+  let loud = tell;
   const weigh = () => {
     votes.fill(0);
     for (const [f, a, g, b] of edgeList) {
       const tx = photo[f] * 9 + CELL_OF_SIDE[(a - turn[f]) & 3], ty = photo[g] * 9 + CELL_OF_SIDE[(b - turn[g]) & 3];
       const kx = pic[tx], ky = pic[ty], hx = faceOf[kx], hy = faceOf[ky];
       if (dir[hx][hy] < 0) continue;
-      votes[kx * 4 + ((dir[hx][hy] - place[tx]) & 3)]++;
-      votes[ky * 4 + ((dir[hy][hx] - place[ty]) & 3)]++;
+      votes[kx * 4 + ((dir[hx][hy] - place[tx]) & 3)] += loud[tx];
+      votes[ky * 4 + ((dir[hy][hx] - place[ty]) & 3)] += loud[ty];
     }
     for (const three of cornerList) {
       for (let i = 0; i < 3; i++) { const [f, a] = three[i]; t3[i] = photo[f] * 9 + CELL_OF_CORNER[(a - turn[f]) & 3]; h3[i] = faceOf[pic[t3[i]]]; }
       for (let i = 0; i < 3; i++) {
         const a = CORNER_ON[h3[i]][h3[(i + 1) % 3]][h3[(i + 2) % 3]];
-        if (a >= 0) votes[pic[t3[i]] * 4 + ((a - place[t3[i]]) & 3)]++;
+        if (a >= 0) votes[pic[t3[i]] * 4 + ((a - place[t3[i]]) & 3)] += loud[t3[i]];
       }
     }
     let s = 0;
     for (let k = 0; k < 24; k += 4) s += Math.max(votes[k], votes[k + 1], votes[k + 2], votes[k + 3]);
     return s;
   };
+  // Per picture the turn its tiles voted for in the last weighing.
+  const rhoOf = () => [0, 1, 2, 3, 4, 5].map((k) => { let r = 0; for (let x = 1; x < 4; x++) if (votes[k * 4 + x] > votes[k * 4 + r]) r = x; return r; });
   const used = [true, false, false, false, false, false];
   const lay = (i) => {
     if (i === rest.length) {
@@ -985,10 +934,9 @@ function layouts(pic, place, home, most = 8) {
         for (let n = 0; n < 5; n++) { turn[rest[n]] = (code >> (2 * n)) & 3; if (turn[rest[n]]) turned++; }
         const score = weigh();
         const last = found[found.length - 1];
-        if (found.length >= most && (score < last.score || (score === last.score && turned >= last.turned))) continue;
-        const rho = [0, 1, 2, 3, 4, 5].map((k) => { let r = 0; for (let x = 1; x < 4; x++) if (votes[k * 4 + x] > votes[k * 4 + r]) r = x; return r; });
-        found.push({ photo: photo.slice(), turn: turn.slice(), faceOf: faceOf.slice(), rho, score, turned });
-        found.sort((a, b) => b.score - a.score || a.turned - b.turned);
+        if (found.length >= most && (score < last.score - 1e-6 || (score < last.score + 1e-6 && turned >= last.turned))) continue;
+        found.push({ photo: photo.slice(), turn: turn.slice(), faceOf: faceOf.slice(), rho: rhoOf(), score, turned });
+        found.sort((a, b) => (Math.abs(b.score - a.score) > 1e-6 ? b.score - a.score : a.turned - b.turned));
         if (found.length > most) found.pop();
       }
       return;
@@ -1002,9 +950,21 @@ function layouts(pic, place, home, most = 8) {
       used[p] = false;
     }
   };
-  photo[2] = 0;
-  faceOfPhoto[0] = 2;
-  lay(0);
+  if (held) {
+    for (let f = 0; f < 6; f++) { photo[f] = held.photo[f]; turn[f] = held.turn[f] & 3; faceOfPhoto[photo[f]] = f; }
+    for (let k = 0; k < 6; k++) faceOf[k] = faceOfPhoto[home[k]];
+    const score = weigh();
+    found.push({ photo: photo.slice(), turn: turn.slice(), faceOf: faceOf.slice(), rho: rhoOf(), score, turned: 0 });
+  } else {
+    photo[2] = 0;
+    faceOfPhoto[0] = 2;
+    lay(0);
+  }
+  loud = new Float32Array(54).fill(1);
+  for (const way of found) {
+    for (let f = 0; f < 6; f++) { photo[f] = way.photo[f]; turn[f] = way.turn[f]; faceOf[f] = way.faceOf[f]; }
+    way.sure = weigh();
+  }
   return found;
 }
 
@@ -1072,8 +1032,6 @@ function turnsAlike(tile, noise) {
   return far(tile, quarter) > limit ? 2 : 4;
 }
 
-const medianOf = (list) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
-
 // shots: six photos of the mixed cube, one face each. refs: photos of faces of the solved cube, or
 // the pictures themselves; any number, none too.
 // Returns { ok: false, error: 'count' | 'face' | 'ref' | 'pieces', photo } or
@@ -1092,34 +1050,46 @@ const medianOf = (list) => { const s = [...list].sort((a, b) => a - b); return s
 //   found, refFound: the face as findPictureFace gave it, in each photo and each solved picture }.
 // marked: the faces somebody set by hand, { shots, refs }: per photo and per solved picture nothing,
 // the four corners of the face (top left, top right, bottom right, bottom left, in the photo's
-// points) or a face as it was found before. A face that is set is not looked for. When a face is
+// points) or a face as it was found before; false where a face was looked for in vain. A face that
+// is set is not looked for. guesses and refGuesses: where a face may be in a photo without one. When a face is
 // not found the answer names all of them at once: photo is the first, photos and refs list every
 // one, found and refFound hold the faces that were found (null for the others).
-export function readPictureCube(shots, refs = [], marked = {}) {
+// held: how the photos lie on the cube when somebody has set it, { photo, turn } per face as in faces;
+// the pieces are then matched that way only ('pieces' when no real cube comes of it).
+export function readPictureCube(shots, refs = [], marked = {}, held = null) {
   if (shots.length !== 6) return { ok: false, error: 'count' };
-  const quads = [], found = [], refFound = [];
+  const quads = [], found = [], refFound = [], guesses = [], refGuesses = [];
   const tiles = [];
-  const set = (list, i) => { const m = list && list[i]; return !m ? null : Array.isArray(m) ? markedFace(m) : m; };
   const lost = [], lostRefs = [];
+  const look = (image, m, asRef) => {
+    if (m) return { faces: [Array.isArray(m) ? handFace(image, m) : m], guess: null };
+    return m === false ? { faces: [], guess: null } : shotFaces(image, asRef);
+  };
   for (let p = 0; p < 6; p++) {
-    const face = set(marked.shots, p) || findPictureFace(shots[p]);
-    // No grid, and no lines between the tiles either: a cube seen from a corner, or not a cube.
-    const there = face && (face.marked || !(face.whole && face.inner < INNER));
-    found.push(there ? face : null);
-    if (!there) lost.push(p);
+    const { faces, guess } = look(shots[p], (marked.shots || [])[p]);
+    found.push(faces[0] || null);
+    guesses.push(guess);
+    if (!faces.length) lost.push(p);
   }
-  for (let i = 0; i < Math.min(6, refs.length); i++) {
-    const face = set(marked.refs, i) || findPictureFace(refs[i]);
-    refFound.push(face || null);
-    if (!face) lostRefs.push(i);
+  for (let i = 0; i < refs.length; i++) {
+    const { faces, guess } = look(refs[i], (marked.refs || [])[i], true);
+    refFound.push(faces[0] || null);
+    refGuesses.push(guess);
+    if (!faces.length) lostRefs.push(i);
   }
-  if (lost.length || lostRefs.length)
-    return { ok: false, error: lost.length ? 'face' : 'ref', photo: lost.length ? lost[0] : lostRefs[0], photos: lost, refs: lostRefs, found, refFound };
+  // Solved pictures may come more than once: the best photo of each is taken, of more than six
+  // different ones those shown most often.
+  const known = refFound.map((face, i) => ({ i, face, hand: !!(face && face.marked) })).filter((x) => x.face);
+  for (const x of known) x.tiles = cutTiles(refs[x.i], x.face);
+  const used = (known.length > 1 ? sameFaces(known) : known.map((_, n) => [n]))
+    .sort((a, b) => b.length - a.length || a[0] - b[0]).slice(0, 6).map((g) => known[g[0]]).sort((a, b) => a.i - b.i);
+  if (lost.length || (lostRefs.length && used.length < 6))
+    return { ok: false, error: lost.length ? 'face' : 'ref', photo: lost.length ? lost[0] : lostRefs[0], photos: lost, refs: used.length < 6 ? lostRefs : [], found, refFound, guesses, refGuesses };
   for (let p = 0; p < 6; p++) {
     quads.push(found[p].corners);
     for (const tile of cutTiles(shots[p], found[p])) tiles.push({ turns: [tile], rims: null });
   }
-  const solved = refFound.map((face, i) => cutTiles(refs[i], face));
+  const solved = used.map((x) => x.tiles);
   const prepare = () => {
     for (const t of tiles) {
       for (let q = 1; q < 4; q++) t.turns[q] = turnTile(t.turns[q - 1]);
@@ -1181,7 +1151,7 @@ export function readPictureCube(shots, refs = [], marked = {}) {
   };
   const first = board.names();
   const results = [];
-  for (const way of layouts(first.pic, first.place, first.home)) {
+  for (const way of layouts(first, held)) {
     const laid = board.lay(way);
     const make = () => cubeOf(way, board.names(), alike(), laid.corners());
     let made = make(), changed = 0;
@@ -1222,9 +1192,9 @@ export function readPictureCube(shots, refs = [], marked = {}) {
         tiles: where,
         quads,
         same: picOn.map((k) => alike()[k]),
-        sure: way.score,
+        sure: way.sure,
         changed,
-        given: picOn.map((k) => (k < board.R ? k : -1)),
+        given: picOn.map((k) => (k < board.R ? used[k].i : -1)),
         givenTurn: picOn.map((k) => way.rho[k]),
         found,
         refFound,
@@ -1232,11 +1202,11 @@ export function readPictureCube(shots, refs = [], marked = {}) {
     });
   }
   if (!results.length) return { ok: false, error: 'pieces' };
-  // Of the ways that needed no change, the first whose fit is as good as the best; else the best fit.
-  const clean = results.filter((r) => !r.out.changed);
-  const pool = clean.length ? clean : results;
-  const least = Math.min(...pool.map((r) => r.energy));
-  return (clean.length ? pool.find((r) => r.energy <= least * 1.03 + 1e-9) : pool.find((r) => r.energy === least)).out;
+  // The way whose stickers fit best. A way that is wrong can still come out as a cube that turns can
+  // bring about, so that alone only decides between ways that fit about as well.
+  const least = Math.min(...results.map((r) => r.energy));
+  const near = results.filter((r) => r.energy <= least * 1.03 + 1e-9);
+  return (near.find((r) => !r.out.changed) || near.find((r) => r.energy === least)).out;
 }
 
 
@@ -1244,14 +1214,14 @@ export function readPictureCube(shots, refs = [], marked = {}) {
 
 export const PIC = 64; // points across one tile of a picture kept for showing
 
-// Nine tiles (each PIC × PIC, three floats a point) set into one picture: { data (RGBA), width, height }.
-export function setTiles(tiles) {
-  const size = PIC * 3, data = new Uint8ClampedArray(size * size * 4);
+// Nine tiles (each pic × pic, three floats a point) set into one picture: { data (RGBA), width, height }.
+export function setTiles(tiles, pic = PIC) {
+  const size = pic * 3, data = new Uint8ClampedArray(size * size * 4);
   tiles.forEach((tile, j) => {
-    const r0 = ((j / 3) | 0) * PIC, c0 = (j % 3) * PIC;
-    for (let y = 0; y < PIC; y++)
-      for (let x = 0; x < PIC; x++) {
-        const from = (y * PIC + x) * 3, to = ((r0 + y) * size + c0 + x) * 4;
+    const r0 = ((j / 3) | 0) * pic, c0 = (j % 3) * pic;
+    for (let y = 0; y < pic; y++)
+      for (let x = 0; x < pic; x++) {
+        const from = (y * pic + x) * 3, to = ((r0 + y) * size + c0 + x) * 4;
         data[to] = tile[from]; data[to + 1] = tile[from + 1]; data[to + 2] = tile[from + 2]; data[to + 3] = 255;
       }
   });
@@ -1261,13 +1231,13 @@ export function setTiles(tiles) {
 // One face cut out of its photo as it is seen there, for showing it on the cube before the cube is
 // read: face is what findPictureFace or markedFace gives, or four corners (top left, top right,
 // bottom right, bottom left). Without a photo: the grey of a face not there yet.
-export function facePicture(image, face) {
+export function facePicture(image, face, pic = PIC) {
   if (!image) {
     const size = PIC * 3, data = new Uint8ClampedArray(size * size * 4);
     for (let i = 0; i < data.length; i += 4) { data[i] = 126; data[i + 1] = 130; data[i + 2] = 138; data[i + 3] = 255; }
     return { data, width: size, height: size };
   }
-  return setTiles(cutTiles(image, Array.isArray(face) ? markedFace(face) : face, PIC, 0.03));
+  return setTiles(cutTiles(image, Array.isArray(face) ? markedFace(face) : face, pic, 0.03), pic);
 }
 
 // The six pictures of a cube that was read (read: what readPictureCube gave for these shots and

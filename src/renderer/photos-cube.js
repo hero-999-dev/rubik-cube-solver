@@ -1,7 +1,7 @@
 // A plain cube of any size built from six photos: colours read, shown for checking, set right by hand.
 import { FACES } from '../core/cube.js';
 import { findFace } from '../core/stickers.js';
-import { faceColors, nameColors, sideOf, colourKinds, greyish, seenColors } from '../core/colors.js';
+import { faceColors, nameColors, sideOf, colourKinds, greyish, manyColours, seenColors } from '../core/colors.js';
 import { squareTurns, sameFace, groupsOf } from '../core/pick.js';
 import { cssOf, showColors } from './view3d.js';
 import { t } from './i18n.js';
@@ -70,10 +70,11 @@ export async function cubeFromPhotos(photos, quiet) {
 // The puzzle these photos, read as a plain cube, look like when it is not the cube of side n: a cube
 // of the size more than half of them showed at first, a mirror cube when three faces or more were read, all in
 // one colour or two (three faces of a plain cube show three colours even when it is solved; not when
-// six faces' greys run from black to white: a cube in greys). Else null.
+// six faces' greys run from black to white: a cube in greys; nor when their tones, however weak, are
+// of many colours: a cube in muted colours). Else null.
 export function otherCube(photos, n) {
   const ok = photos.filter((p) => p.colors && p.colors.ok).length, colors = photos.map((p) => p.colors).filter(Boolean);
-  if (ok >= 3 && photos.length === 6 && colourKinds(colors) <= 2 && !(ok === 6 && greyish(colors))) return 'mirror';
+  if (ok >= 3 && photos.length === 6 && colourKinds(colors) <= 2 && !(ok === 6 && greyish(colors)) && !manyColours(colors)) return 'mirror';
   const side = sideOf(photos.map((p) => ({ ok: p.side > 0, rows: p.side, cols: p.side })), n);
   return side && side !== n && photos.filter((p) => p.side === side).length * 2 > photos.length ? side + 'x' + side : null;
 }
@@ -168,7 +169,7 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
     fail(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
     return false;
   }
-  const read = given ? { ok: true, faces: given, doubts: [] } : nameColors(photos.map((p) => p.colors.cells), photos.map((p) => p.colors.burnt));
+  let read = given ? { ok: true, faces: given, doubts: [] } : nameColors(photos.map((p) => p.colors.cells), photos.map((p) => p.colors.burnt));
   if (!read.ok) {
     fail(cap(t('{a} ile {b}: orta kareler aynı renkte görünüyor. Aynı yüz iki kez çekilmiş olabilir.', { a: name(read.photos[0]), b: name(read.photos[1]) })) + again(1));
     return false;
@@ -176,7 +177,13 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
   // In U R F D L B order when the user said which photo is which face; else as they came.
   const at = marked ? FACES.map((f) => marks.indexOf(f)) : [0, 1, 2, 3, 4, 5];
   const spot = ([photo, cell]) => [at.indexOf(photo), cell];
-  const r = await rcs.fit({ n, faces: at.map((i) => read.faces[i]), placed: marked, doubts: read.doubts.map((d) => [spot(d.a), spot(d.b)]) });
+  const fit = (got) => rcs.fit({ n, faces: at.map((i) => got.faces[i]), placed: marked, doubts: got.doubts.map((d) => [spot(d.a), spot(d.b)]) });
+  let r = await fit(read);
+  // Weak colours can be shared out in more ways than one: the one that makes a real cube is right.
+  for (const other of r.ok ? [] : read.others || []) {
+    const second = await fit(other);
+    if (second.ok) { r = second; read = other; break; }
+  }
   if (!r.ok) {
     const off = Object.entries(r.counts || {}).filter(([, v]) => v !== n * n).map(([c, v]) => (COLOR_NAME[c] ? t(COLOR_NAME[c]) : c) + ' ' + v).join(', ');
     // On a big cube the corners may fit while other pieces do not: their squares are shown.

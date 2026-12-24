@@ -6,7 +6,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 import { buildClock, alignClock, animateClock } from './clock3d.js';
-import { markedMaterial } from './guess3d.js';
+import { markedMaterial, signPlaces } from './guess3d.js';
+import { markOn } from '../core/marks.js';
 import { poseWhole, easeWhole } from './whole3d.js';
 
 export const COLOR_HEX = {
@@ -258,10 +259,10 @@ export class CubeView {
         const points = f.sticker || inset(f.points, f.normal, 0.055);
         if (!points) continue;
         const lifted = points.map((p) => p.map((v, i) => v + f.normal[i] * 0.004));
-        const sticker = new THREE.Mesh(flat([{ points: lifted, n: f.normal }]), this.material(f.color));
+        const sticker = new THREE.Mesh(signPlaces(flat([{ points: lifted, n: f.normal }]), lifted, f.normal), this.material(f.color));
         // A click on it says which piece and which side of it (see onPieceClick).
         sticker.userData = { piece: ci, normal: f.normal };
-        this.shapeStickers.push({ mesh: sticker, cubie, color: f.color });
+        this.shapeStickers.push({ mesh: sticker, cubie, color: f.color, face: f });
         g.add(sticker);
         if (marked(cubie, faces)) {
           const arrow = new THREE.Mesh(flat([{ points: arrowOn(points, f.normal, cubie.home), n: f.normal }]), this.body);
@@ -475,7 +476,10 @@ export class CubeView {
       const cubie = this.cube.cubies[ci], { color, mark } = cubie.stickers[si];
       mesh.material = dim(cubie) ? this.dimmed : mesh.userData.skin || (mark ? markedMaterial(color, mark) : this.material(color));
     }
-    for (const { mesh, cubie, color } of this.shapeStickers) mesh.material = dim(cubie) ? this.dimmed : this.material(color);
+    for (const { mesh, cubie, color, face } of this.shapeStickers) {
+      const mark = markOn(cubie, face);
+      mesh.material = dim(cubie) ? this.dimmed : mark ? markedMaterial(color, mark) : this.material(color);
+    }
     for (const { mesh, cubie, metal } of this.plates) mesh.material = dim(cubie) ? this.dimmed : metal || this.mirror;
     if (this.instanced) {
       const inst = this.instanced;

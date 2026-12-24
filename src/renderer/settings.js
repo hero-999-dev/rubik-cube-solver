@@ -75,7 +75,8 @@ export function fillModels() {
     $('set-effort').replaceChildren();
     $('set-where').textContent = (settings.clis.length ? '' : t('Bu bilgisayarda bir yapay zekâ aracı bulunamadı. Claude Code, Codex, GitHub Copilot, Grok Build, Mistral Vibe, Antigravity ya da Cursor Agent kur, sonra «Yeniden ara»ya bas.') + ' ')
       + t('Çevrimdışı modda yapay zekâ çağrılmaz, her işi uygulamanın kodu yapar: düz küpleri (2x2–21x21) ve ayna küpü altı fotoğraftan ölçer. Sohbete yalnızca fotoğraf eklenir; yazı kutusunun yerinde fotoğraf ekleme ve küpü kurma düğmeleri durur. Çözme yolları, desenler, karıştır, sıfırla, geri al ve ileri al küpün altındadır.')
-      + ' ' + t('2x2 ve 3x3 küpte birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.');
+      + ' ' + t('2x2 ve 3x3 küpte ve 2x2x3, 3x5x5 gibi kutu bulmacalarda birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.')
+      + ' ' + t('4x4 ve 5x5 küp ile Skewb de karşılıklı iki köşenin birer fotoğrafından kurulur; ikisi de gerekir, tahmin yapılmaz.');
     return;
   }
   options($('set-model'), tool.models.length ? tool.models.map((m) => [m.id, modelName(m.label)]) : [['', t('Aracın kendi modeli (liste alınamadı)')]], want.model);
@@ -141,7 +142,8 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
   'Bulmacanı fotoğraflarından kur ve çöz. 70 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   ['1 · «Fotoğraf ekle» ile her yüzden bir fotoğraf ekle: küpte altı, diğer bulmacalarda yüz sayısı kadar. Her yüzü tam karşıdan, bulmacadan farklı renkte düz bir zeminde çek. Sürükleyip bırakmak ve Ctrl+V de çalışır. Fotoğraflar «Fotoğraftaki bulmaca» kutusunda yazan bulmaca olarak okunur; başka bir bulmacaysa o kutudan seç.',
     'İstersen her fotoğrafın altındaki listeden hangi yüz olduğunu seç; küp o duruşta kurulur. Seçmezsen yüzlerin yeri otomatik bulunur.',
-    '2x2 ve 3x3 küpte birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.',
+    '2x2 ve 3x3 küpte ve 2x2x3, 3x5x5 gibi kutu bulmacalarda birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.',
+    '4x4 ve 5x5 küp ile Skewb de karşılıklı iki köşenin birer fotoğrafından kurulur; ikisi de gerekir, tahmin yapılmaz.',
     '2 · «Küpü kur»a bas.',
     '3 · Bulmaca ekranda görününce altındaki «Çöz»e bas. Yanındaki listeden çözüm yolunu seçebilirsin; hamleler solda tek tek gösterilir.'],
   ['Karıştır, Sıfırla, Geri al ve İleri al düğmeleri bulmacanın altında. Bir katmanı çevirmek için bulmacanın üstünde sürükle.',
@@ -150,7 +152,8 @@ const welcomeText = () => (settings && !toolOf(settings.cli) ? [
 ] : [
   'Bulmacanın fotoğraflarını buraya sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle. 70 bulmaca desteklenir: 2x2–21x21 küpler, ayna küp, Pyraminx, Skewb, Megaminx, Square-1 ve daha fazlası; bulmacayı sol üstteki listeden seç.',
   'Her yüz görünmeli: küpte her yüz için bir fotoğraf ya da karşılıklı iki köşeden 2 fotoğraf (her birinde 3 yüz), diğer bulmacalarda her yüzden bir fotoğraf. Fotoğraflar «Fotoğraftaki bulmaca» kutusunda yazan bulmaca olarak okunur; başka bir bulmacaysa o kutudan seç. Bulmaca ekranda kurulunca «çöz» yaz; adımlar solda tek tek oynar.',
-  '2x2 ve 3x3 küpte birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.',
+  '2x2 ve 3x3 küpte ve 2x2x3, 3x5x5 gibi kutu bulmacalarda birkaç fotoğraf da yeter: karşılıklı iki köşenin birer fotoğrafı (her birinde üç yüz) bütün küpü gösterir. Daha azında görünmeyen kareler tahmin edilir ve küpte işaretlenir; tahmin eldeki küp olmayabilir.',
+  '4x4 ve 5x5 küp ile Skewb de karşılıklı iki köşenin birer fotoğrafından kurulur; ikisi de gerekir, tahmin yapılmaz.',
   'Katmanları fareyle de çevirebilirsin: bulmacanın üstünde sürükle. Çöz düğmesinin yanındaki listeden çözüm yolunu seç (en kısa, katman katman, yalnızca bir bölüm ya da bir desen); «katman katman çöz», «dama deseni yap» da yazabilirsin.',
   ['Bir renk yanlış okunduysa «Açılım»a geç, «Boya»dan doğru rengi seç ve kareye tıkla; parçalar ona göre yer değiştirir, bulmaca çözülebilir kalır.',
     'Hız denemesi için «Süre ölçer», bulmacayı adım adım öğrenmek için «Eğitim» en üstte.'],

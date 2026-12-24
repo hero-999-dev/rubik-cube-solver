@@ -7,12 +7,15 @@ import { rcs, $, PUZZLES, PUZZLE_LABEL, COLOR_NAME, view, puzzle, cube, queue, s
 import { setPuzzle } from './stage.js';
 import { rememberLater, turn, blockedText, doScramble, doReset } from './moves.js';
 import { firstBlocked } from '../core/twisty.js';
+import { BOXES } from '../core/layout.js';
 import { solve, closeSolution } from './solve.js';
 import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
 import { mirrorSet, forgetMirror, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
 import { colorSet, colorSide, forgetColors, cubeFromPhotos, sixOfMany, otherCube } from './photos-cube.js';
 import { fewFromPhotos, forgetFew } from './photos-few.js';
+import { boxFromPhotos } from './photos-box.js';
+import { pairFromPhotos, readsPair } from './photos-pair.js';
 import { countMarks } from '../core/marks.js';
 import { readsOwn, suggestPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
 import { hasAi, showChoice } from './settings.js';
@@ -112,7 +115,7 @@ function localCommand(text) {
 
 // ---------- photos read as another puzzle ----------
 
-const nameOf = (kind) => maybe(PUZZLE_LABEL[kind] || kind);
+export const nameOf = (kind) => maybe(PUZZLE_LABEL[kind] || kind);
 let lastSent = null; // the photos last read, the faces they were marked as and whether as solved: { photos, faces, solved }
 let offered = null; // the message that offers to read them again
 
@@ -197,11 +200,9 @@ export async function send() {
   if (photoFaced() && sent.length) {
     const digits = puzzle === 'sudoku';
     const mixedOnes = digits ? sent.length : sent.filter((p) => !p.solved).length, shown = sent.length - mixedOnes;
-    if (mixedOnes < 6 || shown > 6) {
-      note((mixedOnes < 6
-        ? digits ? t('Sudoku küpünü kurmak için altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: mixedOnes }) : t('Resimli küpü kurmak için karışık küpün altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf «Karışık küp» olarak işaretli.', { n: mixedOnes })
-        : t('En çok altı çözülmüş resim eklenebilir. Şu an {n} tane var.', { n: shown }))
-        + '\n' + t(shown > 6 ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+    if (mixedOnes < 6) {
+      note((digits ? t('Sudoku küpünü kurmak için altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: mixedOnes }) : t('Resimli küpü kurmak için karışık küpün altı yüzünün altı fotoğrafı gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf «Karışık küp» olarak işaretli.', { n: mixedOnes }))
+        + '\n' + t('Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
       if (!shown) await others({ waiting: true });
       return;
     }
@@ -231,7 +232,11 @@ export async function send() {
   const own = readsOwn(), mirror = cube.kind === 'mirror', plain = cube.kind === 'nxn';
   const need = own || 6, all = photos === sent, aiReads = (like) => ai && /^\d+x/.test(like);
   // A plain 2x2 or 3x3 is built from fewer photos too, what they do not show as a guess.
-  const fewer = plain && cube.n <= 3 && all && photos.length > 0 && photos.length < need;
+  // So is a box puzzle, whose photos may show a corner: also when there are more of them than faces.
+  const box = BOXES.includes(puzzle);
+  // A 4x4, a 5x5 and a Skewb from two photos, of opposite corners.
+  const pair = readsPair(), two = pair && all && photos.length === 2;
+  let fewer = two || ((box || (plain && cube.n <= 3)) && all && photos.length > 0 && photos.length < need);
   if (photos.length && !fromPhotos(puzzle) && !ai) {
     note(t('{name} fotoğraftan kurulamıyor. Fotoğraftaki bulmacayı «Fotoğraftaki bulmaca» kutusundan seç; fotoğraflar aşağıda bekliyor.', { name: nameOf(puzzle) }));
     await others({ waiting: true });
@@ -241,13 +246,16 @@ export async function send() {
   // A mirror cube's faces are all of one colour and a Square-1's are read together: not those.
   let chosen = null, hint = null;
   if (all && photos.length > need && (own || plain) && puzzle !== 'square1') {
-    chosen = await (own ? facesOfMany(photos, ai) : sixOfMany(photos, ai));
+    chosen = await (own ? facesOfMany(photos, ai || box) : sixOfMany(photos, ai));
     if (chosen) photos = chosen.photos;
+    else if (box) fewer = true;
     else if (!ai) { await others({ waiting: true }); return; }
   }
   const few = () => note((own ? t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { need, n: photos.length })
     : t('Küpü kurmak için altı yüzün altı fotoğrafı birlikte gerekiyor (her yüz tam karşıdan, ayrı bir fotoğrafta). Şu an {n} fotoğraf var.', { n: photos.length }))
-    + '\n' + t(photos.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+    + '\n' + t(photos.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.')
+    + (pair && photos.length < need ? '\n' + t('Karşılıklı iki köşenin birer fotoğrafı da yeter (her birinde üç yüz); o zaman yalnızca o iki fotoğraf kalsın.') : '')
+    + '\n' + t('Seçili bulmaca: {name}. Fotoğraflarda başka bir bulmaca varsa «Fotoğraftaki bulmaca» kutusundan onu seç.', { name: nameOf(puzzle) }));
   if (ai && all && !fewer && photos.length > 1 && (photos.length !== need || !fromPhotos(puzzle)) && !sent.some((p) => p.sure)) {
     hint = await suggestPuzzle(sent);
     if (hint && !aiReads(hint)) {
@@ -273,7 +281,7 @@ export async function send() {
   if (hint) offer(hint, { given: lastSent });
 
   if (fewer) {
-    const built = await fewFromPhotos(photos, ai);
+    const built = await (two ? pairFromPhotos : box ? boxFromPhotos : fewFromPhotos)(photos, ai);
     if (built === 'built' || built === 'part') {
       // Photos that could not be read next to some that were: they may show another puzzle altogether.
       if (built === 'part') await others({ given: lastSent, built: true });

@@ -61,7 +61,7 @@ fs.writeFileSync(out('manifest.webmanifest'), JSON.stringify({
 }, null, 2) + '\n');
 
 fs.writeFileSync(out('index.html'), `<!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

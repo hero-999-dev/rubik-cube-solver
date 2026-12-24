@@ -9,6 +9,9 @@ import { findCorner, nameCorner, DOUBT } from './corner.js';
 import { likeKinds, kindLetters, kindLook, clashOf, foreign, greyed } from './few-kinds.js';
 import { fitKinds } from './few-fit.js';
 import { fewPhotos, faceView, cornerView, cubeView, rehold } from './few.js';
+import { boxStep } from './box-few.js';
+import { readCornerOf, joinCorners } from './corner-pair.js';
+import { readSkewbCorner, joinSkewb } from './skewb-pair.js';
 
 const NAMES = ['W', 'Y', 'R', 'O', 'G', 'B'];
 const USUAL = [[232, 232, 228], [232, 200, 40], [190, 32, 40], [240, 112, 28], [28, 160, 80], [24, 84, 184]];
@@ -420,5 +423,10 @@ export function fewFrom(payload) {
   if (payload.step === 'read') return readPhoto(payload);
   if (payload.step === 'complete') return complete(payload);
   if (payload.step === 'join') return joinAny(payload);
+  if (payload.step === 'corner') return readCornerOf(payload);
+  if (payload.step === 'corners') return joinCorners(payload);
+  if (payload.step === 'skewb') return readSkewbCorner(payload);
+  if (payload.step === 'skewbs') return joinSkewb(payload);
+  if (String(payload.step).startsWith('box')) return boxStep(payload);
   return { ok: false, error: 'unknown step' };
 }

@@ -6,6 +6,10 @@
 // The cube itself has a mark too: cube.labels, its colours were sorted by their likeness only (few-ask.js),
 // so the letters W Y R O G B are labels and no names of what the cube in hand looks like. It stays as
 // long as the cube is drawn from those photos: mixed, painted, undone, sent in a link (share.js).
+//
+// A box puzzle built from few photos (box-few.js) is marked too. Its pieces share their faces with every
+// other puzzle of the kind, so there the marks are on the piece: cubie.marks, by the face's direction at
+// home. They are never changed in place, only put anew: undo keeps the old ones.
 
 const stickers = (cube) => (cube && !cube.twisty && cube.kind === 'nxn' ? cube.cubies.flatMap((c) => c.stickers) : []);
 
@@ -13,11 +17,37 @@ const stickers = (cube) => (cube && !cube.twisty && cube.kind === 'nxn' ? cube.c
 export function countMarks(cube) {
   const out = { guess: 0, doubt: 0 };
   for (const s of stickers(cube)) if (s.mark) out[s.mark === 'guess' ? 'guess' : 'doubt']++;
+  if (cube && cube.twisty) for (const c of cube.cubies) for (const m of Object.values(c.marks || {})) out[m === 'guess' ? 'guess' : 'doubt']++;
   return out;
 }
 
 export function clearMarks(cube) {
   for (const s of stickers(cube)) delete s.mark;
+  if (cube && cube.twisty) for (const c of cube.cubies) delete c.marks;
+}
+
+// The mark on a side of a piece of core/twisty.js, or null.
+export const markOn = (cubie, face) => (cubie.marks && cubie.marks[face.normal.join()]) || null;
+const sides = (cubie) => cubie.faces.filter((f) => f.color);
+// list: [{ piece, face: which of its coloured sides, mark }], all others clear.
+export function markPieces(cube, list) {
+  clearMarks(cube);
+  for (const { piece, face, mark } of list) {
+    const c = cube.cubies[piece];
+    c.marks = { ...c.marks, [sides(c)[face].normal.join()]: mark };
+  }
+}
+// The puzzle was painted: before, its state until then. The side that now shows the colour painted
+// (piece, normal: where it is at home) is known. The other pieces that made way stand where they fit, which
+// is a guess, whatever was seen there before.
+export function markPainted(cube, before, piece, normal) {
+  if (!cube.cubies.some((c) => c.marks)) return;
+  cube.cubies.forEach((c, i) => {
+    if (i !== piece && c.r !== before[i]) c.marks = Object.fromEntries(sides(c).map((f) => [f.normal.join(), 'guess']));
+  });
+  const own = cube.cubies[piece];
+  if (own.r !== before[piece]) own.marks = Object.fromEntries(sides(own).map((f) => [f.normal.join(), 'guess']));
+  if (own.marks) own.marks = Object.fromEntries(Object.entries(own.marks).filter(([n]) => n !== normal.join()));
 }
 
 // The colours in the middle of the top and the front, by which a cube is held: null when it has no such

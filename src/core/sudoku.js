@@ -729,7 +729,7 @@ function picturesOf(shots, faces, ans) {
       tiles[FACES.indexOf(s.face)][s.cell] = tile;
     }
   }
-  return tiles.map(setTiles);
+  return tiles.map((nine) => setTiles(nine));
 }
 
 // A Sudoku cube read from six photos of it mixed, one per face, in any order and turned any way.

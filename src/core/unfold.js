@@ -8,6 +8,7 @@
 
 import { SHAPES, pieceFaces, cell, inset, twistOf, spin } from './shapes.js';
 import { halvesOf } from './twisty.js';
+import { markOn } from './marks.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -245,7 +246,7 @@ export function netOf(cube) {
       if (!pick) { stickers.push({ points, color: 'X', ...place }); return; }
       const height = dot(pick.f.normal, pick.f.points[0]);
       heights.push(height);
-      stickers.push({ points, color: pick.f.color, height, ...place });
+      stickers.push({ points, color: pick.f.color, height, mark: markOn(occupant, pick.f), ...place });
     });
   });
   if (solid.metal) {

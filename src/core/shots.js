@@ -12,7 +12,7 @@
 // 4. The puzzle is turned as a whole so that the pieces that never leave home are at home.
 
 import { findBlobs } from './stickers.js';
-import { colourKinds, greyish } from './colors.js';
+import { colourKinds, greyish, manyColours } from './colors.js';
 import { photoModel, BOXES, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
 import { reachable } from './reach.js';
 
@@ -439,7 +439,7 @@ function layPhotos(model, shots) {
 }
 
 // The pieces for the colours a way of laying the photos gives: per piece its rotation index.
-function placePieces(model, seenAt, placeSlots, extra) {
+export function placePieces(model, seenAt, placeSlots, extra) {
   const { places, parts } = model;
   const rs = parts.map(() => 0);
   // Places that can hold the same pieces are settled together.
@@ -483,7 +483,7 @@ const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1
 
 // A piece with no coloured face (the inside of a 3x3x4) shows no photo where it is: it stays as it is
 // at home and does not count.
-function settle(model, rs) {
+export function settle(model, rs) {
   const { group, mul, parts, still } = model;
   const shown = parts.map((p) => !!(p.faces.length || p.centre));
   let best = null;
@@ -714,7 +714,7 @@ function shareClasses(model, reads) {
 // photos of the right puzzle add up to, as a shine hides a sticker or two; another box, or a cube, has
 // whole rows fewer or more on several of its faces and comes to more.
 const SIZE_OFF = 2;
-function sizeOff(model, { cls, map, hits, seen }) {
+export function sizeOff(model, { cls, map, hits, seen }) {
   const { slots } = model.planes[model.classes[cls].ref], past = goesOn(seen, slots, { map, hits });
   const step = Math.min(...slots.slice(1).map((s) => Math.hypot(s.xy[0] - slots[0].xy[0], s.xy[1] - slots[0].xy[1])));
   let off = 0;
@@ -1003,7 +1003,7 @@ export function photoKinds(images, kinds, loose = false, part = '') {
   const seen = images.map((img) => findBlobs(img));
   // one colour or two: a mirror cube, unless the greys run from black to white (a cube in greys)
   const faces = seen.map((sn) => ({ ok: true, cells: sn.blobs.map((b) => b.rgb) }));
-  const mirror = colourKinds(faces) <= 2 && !greyish(faces);
+  const mirror = colourKinds(faces) <= 2 && !greyish(faces) && !manyColours(faces);
   const out = kinds.map((kind) => {
     const [a, b] = kind.split('x'), size = a === b && Number(a) > 1 ? Number(a) : 0;
     // Each kind of face: how many the puzzle has, and the patterns it may show.
@@ -1130,7 +1130,7 @@ function gridSlots(n) {
 
 // What a state looks like, the same however the whole puzzle is turned: the least, over the
 // whole turns, of the colours at every sticker place.
-function lookOf(model, rs) {
+export function lookOf(model, rs) {
   const { parts, group, mul } = model;
   const key = (v) => v.map((x) => Math.round(x * 100)).join(',');
   let least = null;

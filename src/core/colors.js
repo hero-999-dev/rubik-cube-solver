@@ -13,6 +13,11 @@
 // the light differs from photo to photo. Whether the result is a cube at all is asked of
 // validate.js afterwards.
 
+const DIM = 50;           // manyColours: darker stickers than this are left out,
+const OFF_LINE = 0.03;    // a tone this far from the line is off it,
+const MANY = 0.3;         // and with more than this share off it there are several colours
+const LIGHT_BASE = 12;    // byLight: added to red, green and blue, so that noise in the dark weighs little
+const LIGHT_BRIGHT = 0.5; // byLight: how much a step in brightness counts beside one in colour
 const GRID = 11;   // points looked at per sticker, across and down
 const INNER = 0.3; // they lie within this share of the sticker's size on each side of its middle
 const BURNT = 250; // a point with red, green or blue at this or over it is burnt out by the light
@@ -306,6 +311,32 @@ export function greyish(faces) {
   return lights[Math.floor(lights.length * 0.9)] > SPAN * lights[Math.floor(lights.length * 0.1)];
 }
 
+// True when the stickers are of several colours, however weak: what tells a cube in muted colours,
+// whose tones make one kind or two (colourKinds), from a mirror cube. One metal seen in light and
+// shade, or with a glint of the lamp on it, gives tones along one line, from its own to the
+// lamp's; colours lie to every side of any line. Each photo's own light moves all its tones, so
+// they are taken from the photo's middle first. Dark stickers say nothing: their tone is noise.
+export function manyColours(faces) {
+  const middle = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1];
+  const points = [];
+  for (const face of faces) {
+    const tones = (face && face.ok ? face.cells : []).filter((c) => Math.max(...c) > DIM).map((c) => tone(c));
+    if (tones.length < 4) continue;
+    const x = middle(tones.map((p) => p[0])), y = middle(tones.map((p) => p[1]));
+    for (const p of tones) points.push([p[0] - x, p[1] - y]);
+  }
+  if (points.length < 12) return false;
+  // the line the tones lie nearest to, of those in every direction; how many lie off it
+  let least = Infinity, off = 0;
+  for (let deg = 0; deg < 180; deg += 3) {
+    const sin = Math.sin(deg * Math.PI / 180), cos = Math.cos(deg * Math.PI / 180);
+    const at = points.map((p) => p[0] * sin - p[1] * cos), m = middle(at);
+    const sum = at.reduce((all, v) => all + Math.abs(v - m), 0);
+    if (sum < least) { least = sum; off = at.filter((v) => Math.abs(v - m) > OFF_LINE).length; }
+  }
+  return off > MANY * points.length;
+}
+
 const apart = (x, y, dims = x.length) => {
   let d = 0;
   for (let i = 0; i < dims; i++) d += (x[i] - y[i]) ** 2;
@@ -424,6 +455,7 @@ function paleSplit(faces, items, rings, sorted, pair, mid) {
 // the same middle colour, or { ok, faces: six lists of n² colour letters, doubts: the pairs of
 // stickers most easily taken for each other, likeliest first, as { a: [photo, cell],
 // b: [photo, cell], extra } }: two of one ring, as only those can change over and leave a cube.
+// others: another reading, as { faces, doubts }, for when the first one makes no real cube.
 export function nameColors(faces, burnt = null) {
   const size = faces[0].length, mid = size % 2 ? (size - 1) / 2 : -1;
   // Every sticker's tone; of a burnt-out one the tones it may have had, the one seen first.
@@ -463,8 +495,13 @@ export function nameColors(faces, burnt = null) {
   // the picture, and how bright it is tells it instead.
   const lights = faces.flat().map((c) => Math.max(...c) + 12).sort((a, b) => a - b);
   const blacks = lights.filter((v) => v < 0.35 * lights[lights.length >> 1]).length;
-  if (colourKinds(faces.map((cells) => ({ ok: true, cells }))) <= 3 || blacks >= 0.7 * faces[0].length)
-    return byBrightness(faces, items, rings, ring, mid, usual);
+  if (colourKinds(faces.map((cells) => ({ ok: true, cells }))) <= 3 || blacks >= 0.7 * faces[0].length) {
+    // Two readings: byLight tells muted colours apart too, so it comes first; the other is kept
+    // for the case that the first makes no real cube.
+    const old = byBrightness(faces, items, rings, ring, mid, usual);
+    const fresh = byLight(faces, items, rings, ring, mid, usual, old.kind);
+    return { ok: true, faces: fresh.faces, doubts: fresh.doubts, others: differ(fresh, old) };
+  }
 
   // From six tones to six kinds: the stickers are shared out by how near each is to every kind's
   // tone, the tones are taken anew from what each kind got, until nothing changes hands.
@@ -546,20 +583,10 @@ export function nameColors(faces, burnt = null) {
 
   const out = faces.map((_f, f) => new Array(size).fill(letters[f]));
   items.forEach(([f, i], k) => { out[f][i] = letters[kind[k]]; });
-  if (pale) return { ok: true, faces: out, doubts: pale.doubts.map(([k, l]) => ({ a: items[k], b: items[l], extra: 0 })), pale: [letters[pale.kinds[0]], letters[pale.kinds[1]]] };
+  const others = differ({ faces: out }, byLight(faces, items, rings, ring, mid, usual, kind));
+  if (pale) return { ok: true, faces: out, others, doubts: pale.doubts.map(([k, l]) => ({ a: items[k], b: items[l], extra: 0 })), pale: [letters[pale.kinds[0]], letters[pale.kinds[1]]] };
   const far = items.map((item) => means.map((m) => near(item, m).d));
-  const doubts = [];
-  for (let k = 0; k < items.length; k++)
-    for (let l = k + 1; l < items.length; l++) {
-      if (kind[k] === kind[l] || ring[k] !== ring[l]) continue;
-      const extra = far[k][kind[l]] + far[l][kind[k]] - far[k][kind[k]] - far[l][kind[l]];
-      if (doubts.length === 8 && extra >= doubts[7].extra) continue;
-      let at = doubts.length;
-      while (at > 0 && doubts[at - 1].extra > extra) at--;
-      doubts.splice(at, 0, { a: items[k], b: items[l], extra });
-      if (doubts.length > 8) doubts.pop();
-    }
-  return { ok: true, faces: out, doubts };
+  return { ok: true, faces: out, others, doubts: closest(items, ring, kind, far) };
 }
 
 // nameColors for a cube whose tones tell three kinds or fewer apart: one in black, greys and white,
@@ -568,7 +595,6 @@ export function nameColors(faces, burnt = null) {
 // by its own amount, found with the kinds: the middle of how much brighter its stickers are than
 // the kinds they got. items, rings, ring, mid, usual: as nameColors has them.
 function byBrightness(faces, items, rings, ring, mid, usual) {
-  const size = faces[0].length;
   // the tone of a dark sticker weighs less: little of it is its own
   const seen = faces.map((cells) => cells.map((c) => {
     const most = Math.max(...c), sure = Math.min(1, most / 80);
@@ -641,13 +667,98 @@ function byBrightness(faces, items, rings, ring, mid, usual) {
     for (const light of [start, new Float64Array(6)]) { const got = attempt(first, light); if (!won || got.cost < won.cost) won = got; }
   const { kind, means } = won;
   off = won.off;
-  // Names: the usual colours, how bright each is taken as well, both sets about one middle.
   const light = (rgb) => BRIGHT * Math.log(0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2] + 12);
-  const usual3 = usual.map(([letter, tn]) => [letter, [...tn, light(USUAL[letter])]]);
+  return named(faces, items, ring, kind, means, at, usual.map(([letter, tn]) => [letter, [...tn, light(USUAL[letter])]]));
+}
+
+// The third way: a light is red, green and blue each made stronger or weaker by an amount, so in
+// logarithms every photo moves all its stickers by one step, in colour and in brightness. That
+// step is found with the kinds, for each photo, and what is left tells apart colours far too weak
+// for the tones: a cream from a light grey, a lilac from a pink. Steps and kinds start from the
+// middles as the photos show them, and once more from the reading had already (kind0); the start
+// that ends tightest is kept. Returns what named does.
+function byLight(faces, items, rings, ring, mid, usual, kind0) {
+  const measure = (rgb) => {
+    const [r, g, b] = rgb.map((v) => Math.log(Math.max(0, v) + LIGHT_BASE));
+    return [r - g, g - b, LIGHT_BRIGHT * (r + g + b) / 3];
+  };
+  const seen = faces.map((cells) => cells.map(measure));
+  const whole = mid >= 0 ? [...items, ...faces.map((_c, f) => [f, mid])] : items;
+  const attempt = (means, kind) => {
+    const step = faces.map(() => [0, 0, 0]);
+    const at = ([f, i]) => seen[f][i].map((v, d) => v - step[f][d]);
+    const suit = () => { // the steps and the kinds' middles, taken from who is of which kind
+      const of = [...kind, 0, 1, 2, 3, 4, 5];
+      for (let turn = 0; turn < 5; turn++) {
+        means = [0, 1, 2, 3, 4, 5].map((g) => {
+          const own = whole.filter((_item, k) => of[k] === g).map(at);
+          return [0, 1, 2].map((d) => own.reduce((s, p) => s + p[d], 0) / own.length);
+        });
+        const left = faces.map(() => []);
+        whole.forEach(([f, i], k) => left[f].push(seen[f][i].map((v, d) => v - means[of[k]][d])));
+        for (let d = 0; d < 3; d++) {
+          // the outermost stickers, wrongly shared out or in a glint, have no say; and a photo
+          // is moved a little less than it asks for, or steps and middles could wander together
+          left.forEach((list, f) => {
+            const v = list.map((p) => p[d]).sort((a, b) => a - b), cut = Math.round(v.length / 9);
+            const kept = v.slice(cut, v.length - cut);
+            step[f][d] = 0.9 * kept.reduce((s, x) => s + x, 0) / kept.length;
+          });
+          const level = step.reduce((s, x) => s + x[d], 0) / 6;
+          for (const x of step) x[d] -= level;
+        }
+      }
+    };
+    if (kind) suit();
+    for (let round = 0; round < 3 * ROUNDS; round++) {
+      const next = new Array(items.length);
+      for (const members of rings.values())
+        share(members.map((k) => { const p = at(items[k]); return means.map((m) => apart(p, m)); }), [4, 4, 4, 4, 4, 4])
+          .forEach((g, j) => { next[members[j]] = g; });
+      const settled = kind && next.every((g, k) => g === kind[k]);
+      kind = next;
+      if (settled) break;
+      suit();
+    }
+    return { kind, means, at, cost: items.reduce((s, item, k) => s + apart(at(item), means[kind[k]]), 0) };
+  };
+  const starts = [];
+  if (mid >= 0) starts.push(seen.map((face) => face[mid]));
+  else {
+    // no middles on an even size: six stickers each as far from the ones before as can be, first
+    // one of the darkest, of the brightest, of those between
+    const order = items.map(([f, i]) => seen[f][i]).sort((a, b) => a[2] - b[2]);
+    for (const q of [0, 0.5, 1]) {
+      const spread = [order[Math.round(q * (order.length - 1))]];
+      while (spread.length < 6) {
+        let best = null, most = -1;
+        for (const p of order) { const d = Math.min(...spread.map((x) => apart(p, x))); if (d > most) { most = d; best = p; } }
+        spread.push(best);
+      }
+      starts.push(spread);
+    }
+  }
+  let won = attempt(null, Array.from(kind0));
+  for (const start of starts) { const got = attempt(start, null); if (got.cost < won.cost) won = got; }
+  return named(faces, items, ring, won.kind, won.means, won.at, usual.map(([letter]) => [letter, measure(USUAL[letter])]));
+}
+
+// The other reading in a list, or none when it says the same but for the names of the kinds.
+function differ(first, other) {
+  const as = new Map(), flat = other.faces.flat();
+  const alike = first.faces.flat().every((c, i) => { if (!as.has(c)) as.set(c, flat[i]); return as.get(c) === flat[i]; });
+  return alike ? [] : [{ faces: other.faces, doubts: other.doubts }];
+}
+
+// The kinds found by three measures, the last of them brightness, given their names and doubts as
+// nameColors returns them. at: an item's measures; usual: [letter, measures], both sets of
+// brightness taken about one middle.
+function named(faces, items, ring, kind, means, at, usual) {
+  const size = faces[0].length;
   const centre = (list) => list.reduce((s, p) => s + p[2], 0) / list.length;
-  const shift = centre(means) - centre(usual3.map(([, p]) => p));
+  const shift = centre(means) - centre(usual.map(([, p]) => p));
   let letters = null, least = Infinity;
-  for (const order of orders(usual3)) {
+  for (const order of orders(usual)) {
     let sum = 0;
     for (let g = 0; g < 6; g++) { const u = order[g][1]; sum += apart(means[g], [u[0], u[1], u[2] + shift]); }
     if (sum < least) { least = sum; letters = order.map(([letter]) => letter); }
@@ -655,18 +766,24 @@ function byBrightness(faces, items, rings, ring, mid, usual) {
   const out = faces.map((_f, f) => new Array(size).fill(letters[f]));
   items.forEach(([f, i], k) => { out[f][i] = letters[kind[k]]; });
   const far = items.map((item) => means.map((m) => apart(at(item), m)));
+  return { ok: true, faces: out, kind, doubts: closest(items, ring, kind, far) };
+}
+
+// The eight pairs of stickers of one ring and two kinds that cost least to change over, the least
+// first. far[k][g]: how far item k lies from kind g.
+function closest(items, ring, kind, far) {
   const doubts = [];
   for (let k = 0; k < items.length; k++)
     for (let l = k + 1; l < items.length; l++) {
       if (kind[k] === kind[l] || ring[k] !== ring[l]) continue;
       const extra = far[k][kind[l]] + far[l][kind[k]] - far[k][kind[k]] - far[l][kind[l]];
       if (doubts.length === 8 && extra >= doubts[7].extra) continue;
-      let pos = doubts.length;
-      while (pos > 0 && doubts[pos - 1].extra > extra) pos--;
-      doubts.splice(pos, 0, { a: items[k], b: items[l], extra });
+      let at = doubts.length;
+      while (at > 0 && doubts[at - 1].extra > extra) at--;
+      doubts.splice(at, 0, { a: items[k], b: items[l], extra });
       if (doubts.length > 8) doubts.pop();
     }
-  return { ok: true, faces: out, doubts };
+  return doubts;
 }
 
 // The colours the photos show, one per letter, for drawing the cube as it looks instead of in the

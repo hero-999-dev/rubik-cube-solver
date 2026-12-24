@@ -321,10 +321,23 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 #tray .item button.turn { top: 46px; }
 #tray .item button.mark { left: -6px; right: auto; top: 46px; }
 #tray .item button.mark.on { background: var(--accent); }
+/* Turning the face alone, in a row under the photo: not over it, where the photo itself is turned. */
+#tray .item .turns { display: flex; gap: 4px; margin-top: 3px; }
+#tray .item .turns canvas { width: 20px; height: 20px; border-radius: 3px; flex: none; }
+#tray .item .turns button { position: static; flex: 1; min-width: 0; padding: 0; width: auto; height: 20px; border-radius: 6px; }
+.faces { margin-top: 8px; }
+.faces summary { cursor: pointer; }
+.faces .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin: 8px 0; }
+.faces .one { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.faces canvas { width: 72px; height: 72px; border-radius: 6px; }
+.faces .turns { display: flex; gap: 4px; }
+.faces .turns button { margin: 0; padding: 2px 9px; }
 #mark { width: min(900px, 94vw); }
 #mark-hint { margin: 0 0 10px; }
+#mark-body { display: flex; gap: 12px; margin-bottom: 10px; }
 #mark-stage {
-  display: flex; align-items: center; justify-content: center; height: min(60vh, 600px); margin-bottom: 10px;
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; justify-content: center; height: min(60vh, 600px);
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
 }
 #mark-svg { display: block; touch-action: none; user-select: none; }
@@ -332,6 +345,12 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 #mark-svg path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
 #mark-svg .under { stroke: #000; stroke-width: 4px; opacity: .65; }
 #mark-svg .over { stroke: #fff; stroke-width: 1.5px; }
+/* The side of the face that goes on top. */
+#mark-svg .top { stroke: var(--accent); stroke-width: 5px; stroke-linecap: round; }
+#mark-side { flex: none; width: 150px; display: flex; flex-direction: column; gap: 8px; align-self: center; font-size: var(--fs-small); }
+#mark-face { width: 144px; height: 144px; border: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: 4px; box-sizing: content-box; }
+#mark-side .turns { display: flex; gap: 8px; }
+#mark-side .turns button { flex: 1; font-size: var(--fs-head); }
 #mark-svg .knob { fill: var(--accent); fill-opacity: .3; stroke: var(--accent); stroke-width: 2.5px; vector-effect: non-scaling-stroke; cursor: grab; outline: none; }
 #mark-svg .knob:focus-visible { stroke: #fff; fill-opacity: .55; }
 #mark-warn { margin: 0 0 10px; color: var(--text); }
@@ -627,6 +646,10 @@ code.mv.long { white-space: normal; }
   #input { font-size: 16px; } /* 16px keeps a phone from zooming in when the box is tapped */
   #tray img, .msg .thumbs img { width: 56px; height: 56px; }
   #tray .item button.turn { top: 38px; }
+  #mark-body { flex-direction: column; }
+  #mark-stage { height: 46vh; flex: none; }
+  #mark-side { width: 100%; flex-direction: row; align-items: center; }
+  #mark-side canvas { flex: none; width: 96px; height: 96px; }
   #tray .item button.mark { top: 38px; }
   #tray .item select { width: 56px; }
   dialog { width: 94vw; }

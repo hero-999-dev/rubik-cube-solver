@@ -11,6 +11,19 @@ export const signOf = (mark) => (mark === 'guess' ? '?' : '!');
 // Black or white, whichever can be read on the colour.
 export const inkOn = (hex) => ((hex >> 16) * 0.3 + ((hex >> 8) & 255) * 0.59 + (hex & 255) * 0.11 > 140 ? '#111318' : '#ffffff');
 
+// Where the sign lies on a flat sticker of any outline, drawn in triangles: in its middle, upright, as
+// large as the sticker is wide.
+export function signPlaces(geo, points, normal) {
+  const n = new THREE.Vector3(...normal), up = Math.abs(normal[1]) > 0.9 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(up, n).normalize(), top = new THREE.Vector3().crossVectors(n, right);
+  const at = points.map((p) => new THREE.Vector3(...p)), ends = [right, top].map((a) => at.map((p) => p.dot(a)));
+  const mid = ends.map((v) => (Math.max(...v) + Math.min(...v)) / 2), size = Math.max(...ends.map((v) => Math.max(...v) - Math.min(...v)));
+  const from = geo.getAttribute('position'), uv = [], p = new THREE.Vector3();
+  for (let i = 0; i < from.count; i++) { p.fromBufferAttribute(from, i); uv.push((p.dot(right) - mid[0]) / size, (p.dot(top) - mid[1]) / size); }
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return geo;
+}
+
 export function markedMaterial(color, mark) {
   const hex = hexOf(color), key = hex + mark;
   if (kept.has(key)) return kept.get(key);

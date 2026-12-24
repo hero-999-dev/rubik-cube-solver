@@ -277,7 +277,17 @@
   <form method="dialog">
     <h2 id="mark-title"></h2>
     <p class="muted" id="mark-hint" data-i18n="text">Dört noktayı yüzün dört köşesine sürükle; çizgiler karelerin arasındaki çizgilere otursun. Yüz eğik ya da yandan görünüyor olabilir. Ok tuşları seçili noktayı kaydırır. Köşe fotoğrafın dışında kalıyorsa nokta kenardaki boşluğa taşınabilir.</p>
-    <div id="mark-stage"><svg id="mark-svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div id="mark-body">
+      <div id="mark-stage"><svg id="mark-svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <div id="mark-side">
+        <span class="muted" id="mark-up" data-i18n="text">Yüzün küpe konacak hali; kalın kenar üstü gösterir.</span>
+        <canvas id="mark-face" width="144" height="144" role="img" aria-labelledby="mark-up"></canvas>
+        <div class="turns">
+          <button type="button" id="mark-left" title="Yüzü sola çevir" aria-label="Yüzü sola çevir" data-i18n="title aria">↺</button>
+          <button type="button" id="mark-right" title="Yüzü sağa çevir" aria-label="Yüzü sağa çevir" data-i18n="title aria">↻</button>
+        </div>
+      </div>
+    </div>
     <p class="muted" id="mark-warn" role="status" data-i18n="text" hidden>Köşeler sırayla dursun: sol üst, sağ üst, sağ alt, sol alt. Dörtgen içe bükülmemeli ve çok küçük olmamalı.</p>
     <div class="row">
       <button type="button" id="mark-more" class="ghost" data-i18n="text">Bu fotoğraftan bir yüz daha</button>

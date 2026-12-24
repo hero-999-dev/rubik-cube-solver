@@ -106,7 +106,7 @@ export class NetView {
     // A picture cube shows, in every square, the tile that stands there, turned as it stands.
     const shown = cube.pictures && cube.kind === 'super' ? stickersNow(cube) : null;
     const tiles = shown && tilesOf(cube.pictures);
-    const marks = cube.kind === 'nxn' ? marksNow(cube) : [];
+    const marks = cube.kind === 'nxn' ? marksNow(cube) : cube.twisty ? [JSON.stringify(cube.cubies.map((c) => c.marks))] : [];
     const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), marks.join(), getLang(),
       shown ? tiles.id + shown.map((s) => s.face + s.cell + s.turn).join('') : ''].join('|');
     if (key === this.drawn) return;
@@ -138,9 +138,15 @@ export class NetView {
       flat.stickers.forEach((st, i) => {
         const fill = st.light !== undefined ? 'rgb(' + (flat.silver ? SILVER : GOLD).map((v) => Math.round(v * st.light)).join(',') + ')' : hex(hexOf(st.color));
         el('polygon', {
-          points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : ''), 'data-i': i,
+          points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : '') + (st.mark ? ' ' + st.mark : ''), 'data-i': i,
           ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}),
         });
+        if (!st.mark) return;
+        const [xs, ys] = [0, 1].map((k) => st.points.map((p) => p[k])), size = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        el('text', {
+          x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 + size * 0.24, 'text-anchor': 'middle',
+          'font-size': size * 0.7, 'font-weight': 700, fill: inkOn(hexOf(st.color)), class: 'sign',
+        }, signOf(st.mark));
       });
     } else if (mirror) {
       // A piece is as wide as its own layer is thick and grows outwards from the middle layer, so

@@ -3,6 +3,7 @@ import { cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { repaint, showing, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
 import { reachable, reachWith, settle } from '../core/reach.js';
+import { countMarks, markPainted } from '../core/marks.js';
 import { t } from './i18n.js';
 import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked } from './state.js';
 import { nameOn } from './names.js';
@@ -34,7 +35,20 @@ const paintSticker = (sticker) => {
     const pins = pinned.list, one = { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side };
     const apart = (p) => [...p.slot, ...p.dir].some((x, k) => Math.abs(x - [...one.slot, ...one.dir][k]) > 1e-4);
     const keep = () => { pinned = { cube, at: standing(cube), list: [...pins.filter((p) => apart(p) && showing(cube, p)), one] }; };
-    if (showing(cube, one)) { keep(); return; }
+    // The side that shows the colour is known from now on: its mark goes, and those of the pieces that
+    // made way for it change (core/marks.js).
+    const sign = (state) => {
+      const near = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < 1e-3), turned = (m, v) => [0, 3, 6].map((r) => m[r] * v[0] + m[r + 1] * v[1] + m[r + 2] * v[2]);
+      const i = cube.cubies.findIndex((c) => near(turned(c.m, c.home), one.slot));
+      const side = i >= 0 && cube.cubies[i].faces.find((f) => f.color && near(turned(cube.cubies[i].m, f.normal), one.dir));
+      if (side) markPainted(cube, state, i, side.normal);
+    };
+    const signed = cube.twisty && countMarks(cube).guess + countMarks(cube).doubt > 0;
+    if (showing(cube, one)) {
+      if (signed) { remember(); sign(cube.state); view.sync(); drawNet(); }
+      keep();
+      return;
+    }
     const before = keepOf(cube);
     const find = (list, ms) => reachWith(cube, list, ms);
     const done = repaint(cube, { ...sticker, color: '' }, color, (c) => reachable(c) !== false, { pins, find });
@@ -48,6 +62,7 @@ const paintSticker = (sticker) => {
       return;
     }
     settle(cube); // a piece turned unseen would leave the cube inside out of the solver's reach
+    if (signed) sign(before.pieces.map((p) => p.r));
     const after = keepOf(cube);
     keep();
     putBack(before);

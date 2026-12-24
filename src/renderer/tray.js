@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { $, puzzle } from './state.js';
 import { pending, FACE_TR, note } from './chat.js';
 import { showPhotoKind } from './picker.js';
-import { openMark, pasteFaces, readWhenAll } from './mark.js';
+import { drawSmall, hasFace, openMark, pasteFaces, readWhenAll, turnFaceOf } from './mark.js';
 import { readsOwn, facesWanted } from './photos-puzzle.js';
 
 // Phone photos are far bigger than the model needs; 1568 px on the long side is plenty.
@@ -26,8 +26,8 @@ function turnPhoto(p, quarters) {
   p.turned = (((p.turned || 0) + quarters) % 4 + 4) % 4;
   // Corners set by hand turn with the photo: a quarter to the right takes the bottom left one to the top left.
   for (let n = ((quarters % 4) + 4) % 4; p.corners && n > 0; n--) p.corners = [p.corners[3], p.corners[0], p.corners[1], p.corners[2]].map(([u, v]) => [1 - v, u]);
-  p.grid = null;
-  p.sought = false;
+  p.grid = p.others = p.more = p.guess = null;
+  p.sought = p.twin = false;
   const want = p.turned;
   p.ready = (p.ready || Promise.resolve()).then(async () => {
     if (p.turned !== want) return; // a later turn will draw it
@@ -113,6 +113,7 @@ export function renderTray() {
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : digits ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })
     : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other }) + (facesWanted() && ' · ' + facesWanted())
+        + (facesWanted() && pending.length < other ? ' · ' + t('köşesinden üç yüzü gösteren fotoğraf da olur; az fotoğrafta görünmeyen kareler tahmin edilir') : '')
       : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length })
         + ((puzzle === '2x2' || puzzle === '3x3') && pending.length < 6 ? ' · ' + t('az fotoğrafla küp tahmin edilir') : '');
   tray.replaceChildren(...pending.map((p, i) => {
@@ -177,7 +178,27 @@ export function renderTray() {
       const had = !!p.corners;
       openMark([p], (all) => { if (all && !had && p.corners) readWhenAll(); });
     });
-    item.append(img, x, look, turnIt, ...(pictured ? [markIt, what] : digits ? [markIt] : other ? [] : [face]));
+    // A face known in the photo turned alone, to the way it stands on the cube. A photo of more than
+    // one face has a row for each, with the face itself between the two buttons.
+    const several = (p.more || []).length > 0;
+    const turnsOf = (more) => {
+      const small = several ? Object.assign(document.createElement('canvas'), { width: 24, height: 24 }) : null;
+      if (small) small.setAttribute('aria-hidden', 'true');
+      const turns = document.createElement('div');
+      turns.className = 'turns';
+      for (const [quarters, sign, name, spoken] of [[-1, '↺', 'Yüzü sola çevir', 'Fotoğraf {n}: yüzü sola çevir'], [1, '↻', 'Yüzü sağa çevir', 'Fotoğraf {n}: yüzü sağa çevir']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = sign;
+        b.title = t(name);
+        b.setAttribute('aria-label', t(spoken, { n: i + 1 }));
+        b.addEventListener('click', () => { turnFaceOf(p, quarters, more); if (small) drawSmall(small, p, more).catch(() => {}); pasteFaces().catch(() => {}); });
+        turns.append(b);
+      }
+      if (small) { turns.firstChild.after(small); setTimeout(() => drawSmall(small, p, more).catch(() => {}), 0); }
+      return turns;
+    };
+    item.append(img, x, look, turnIt, ...((pictured || digits) ? [...(hasFace(p) ? [turnsOf(-1)] : []), ...(p.more || []).map((_, n) => turnsOf(n))] : []), ...(pictured ? [markIt, what] : digits ? [markIt] : other ? [] : [face]));
     return item;
   }));
   pasteFaces().catch(() => {});

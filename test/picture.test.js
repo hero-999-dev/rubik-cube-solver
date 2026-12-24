@@ -77,6 +77,22 @@ test('the hard way: no solved picture at all', () => {
   }
 });
 
+test('a face turned by hand is kept to, and turned back gives the same cube', () => {
+  const rand = rng(42), pics = pictures(78), cube = mixed(rand);
+  const { shots } = shootCube(pics, cube, rand);
+  const read = readPictureCube(shots, []);
+  const given = { shots: read.found, refs: [] }, photo = read.faces.map((f) => f.photo), turn = read.faces.map((f) => f.turn);
+  const same = readPictureCube(shots, [], given, { photo, turn });
+  assert.equal(same.ok, true);
+  sameCube(same, cube);
+  for (const f of [0, 2, 5]) {
+    const other = turn.map((q, i) => (i === f ? (q + 1) & 3 : q));
+    const made = readPictureCube(shots, [], given, { photo, turn: other });
+    if (made.ok) assert.deepEqual(made.faces.map((x) => x.turn), other);
+    else assert.equal(made.error, 'pieces');
+  }
+});
+
 test('both together: two solved pictures only', () => {
   for (const seed of [7, 8]) {
     const rand = rng(seed * 7), pics = pictures(seed * 13), cube = mixed(rand);
@@ -206,19 +222,35 @@ test('pictures with straight lines in them are not taken for a grid', () => {
 
 // A cube held so far askew that its faces are not found: the photos are named, all of them at once,
 // and with the corners of each face set by hand (a few points off, as a hand sets them) it is read.
+// A photo as if taken from far to the side: the face so narrow that it is not looked for.
+function fromTheSide({ data, width, height }, quad, by = 0.2) {
+  const w = Math.round(width * by), out = new Uint8ClampedArray(w * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < w; x++) {
+      const from = Math.floor(x / by), till = Math.max(from + 1, Math.min(width, Math.floor((x + 1) / by)));
+      for (let i = 0; i < 4; i++) {
+        let sum = 0;
+        for (let n = from; n < till; n++) sum += data[(y * width + n) * 4 + i];
+        out[(y * w + x) * 4 + i] = sum / (till - from);
+      }
+    }
+  return { image: { data: out, width: w, height }, quad: quad.map(([x, y]) => [x * by, y]) };
+}
+
 test('faces that are not found are named together, and read once their corners are set by hand', () => {
   const rand = rng(21), pics = pictures(17), cube = mixed(rand);
-  const { shots, quads } = shootCube(pics, cube, rand, { askew: 25 });
+  const { shots, quads } = shootCube(pics, cube, rand, { askew: 25, size: 420 });
+  for (const n of [1, 3, 4]) ({ image: shots[n], quad: quads[n] } = fromTheSide(shots[n], quads[n]));
   const refs = solvedShots(pics, rand, [3, 0, 5, 1, 4, 2]);
   const lost = readPictureCube(shots, refs);
   assert.equal(lost.ok, false);
   assert.equal(lost.error, 'face');
-  assert.ok(lost.photos.length > 1, 'photos without a face: ' + lost.photos);
+  assert.deepEqual(lost.photos, [1, 3, 4]);
   assert.equal(lost.photo, lost.photos[0]);
   assert.deepEqual(lost.found.flatMap((face, p) => (face ? [] : [p])), lost.photos);
   assert.deepEqual(lost.refs, []);
   assert.equal(lost.refFound.every(Boolean), true);
-  const hand = quads.map((quad) => quad.map(([x, y]) => [x + (rand() - 0.5) * 5, y + (rand() - 0.5) * 5]));
+  const hand = quads.map((quad, n) => quad.map(([x, y]) => [x + (rand() - 0.5) * (shots[n].width < 200 ? 1 : 5), y + (rand() - 0.5) * 5]));
   const read = readPictureCube(shots, refs, { shots: hand, refs: lost.refFound });
   assert.equal(read.ok, true, read.error);
   assert.equal(read.found.every((face) => face.marked), true);

@@ -10,8 +10,9 @@ import { setLang, translatePage } from './i18n.js';
 
 export const rcs = window.rcs;
 export const $ = (id) => document.getElementById(id);
-// The language is the one chosen in the settings; until one is chosen the app speaks Turkish.
-setLang(localStorage.getItem('lang'));
+// The language is the one chosen in the settings; until one is chosen the page
+// in the browser speaks English (rcs.js marks it), the desktop app Turkish.
+setLang(localStorage.getItem('lang') || (document.documentElement.classList.contains('web') ? 'en' : 'tr'));
 // Dark or light, as last chosen in Settings; dark when nothing was chosen.
 // Dark, warm light, and white (the first light theme).
 export const THEMES = ['dark', 'light', 'white'];
@@ -51,7 +52,7 @@ export const photoFaced = () => puzzle === 'picture' || puzzle === 'sudoku';
 // A bigger mirror cube is not one of them: its centres of one face look alike and may change places.
 export const twisted = () => (cube.n === 3 && cube.kind === 'super') || (!!SHAPES[cube.kind] && !(SHAPES[cube.kind].metal && cube.n > 3));
 export { COLOR_NAME, PAINT_NAME } from './names.js';
-const FACE_NAME = { U: 'Üst', D: 'Alt', R: 'Sağ', L: 'Sol', F: 'Ön', B: 'Arka' };
+export const FACE_NAME = { U: 'Üst', D: 'Alt', R: 'Sağ', L: 'Sol', F: 'Ön', B: 'Arka' };
 export const FACE_FROM = { U: 'Üstten', D: 'Alttan', R: 'Sağdan', L: 'Soldan', F: 'Önden', B: 'Arkadan' };
 export const FACE_ACC = { U: 'Üst yüzü', D: 'Alt yüzü', R: 'Sağ yüzü', L: 'Sol yüzü', F: 'Ön yüzü', B: 'Arka yüzü' };
 

@@ -610,6 +610,8 @@ function face(boxes, step) {
 const FULL = 0.8; // the share of an n by n window that must hold finds for it to be taken as the face
 const DARK = 0.45; // a place with no find is a black sticker when at most this share as bright as the dimmest find
 const BLACKS = 0.4; // the least share of a window, looked at for black stickers, that must hold finds
+const SOME = 0.6; // the least share of a window, looked at for dim stickers, that must hold finds
+const EDGED = 0.75; // the body round a dim sticker is at most this share as bright as the sticker
 const BENT = 0.4; // in a face of three rows, stickers off the straight line of theirs by this share of a step are another puzzle's
 
 // The face in the rows and columns found: the largest square of them at least FULL filled. What
@@ -784,7 +786,45 @@ function faceFrom(seen) {
     };
     const { us, vs } = places(part);
     const dimmest = Math.min(...finds.map((b) => glow(b.u, b.v)));
-    return part.every((line, i) => line.every((b, j) => b || lone(part, us[j], vs[i]) || glow(us[j], vs[i]) < dimmest * DARK));
+    if (part.every((line, i) => line.every((b, j) => b || lone(part, us[j], vs[i]) || glow(us[j], vs[i]) < dimmest * DARK))) return true;
+    // Dim stickers on a dark body (dark grey on black), or a sticker whose body a light made as bright as
+    // itself, are lost as well: most of the face being found, each empty place is asked for itself.
+    if (part.length < 3 || finds.length < part.length ** 2 * SOME) return false;
+    const mean = (line) => (line[line.length - 1] - line[0]) / (line.length - 1), step = (mean(us) + mean(vs)) / 2;
+    return part.every((line, i) => line.every((b, j) => b || lone(part, us[j], vs[i]) || edged(us[j], vs[i], size, step)));
+  };
+  // Whether a place looks like a sticker: even all over, and with something darker on each of its four
+  // sides before the next sticker begins, which neither the body nor what lies round the cube has.
+  const edged = (u0, v0, size, step) => {
+    const light = (u, v) => {
+      const x = Math.round(u * cos - v * sin), y = Math.round(u * sin + v * cos);
+      if (x < 0 || y < 0 || x >= seen.w || y >= seen.h) return NaN;
+      const o = (y * seen.w + x) * 3;
+      return Math.max(seen.rgb[o], seen.rgb[o + 1], seen.rgb[o + 2]);
+    };
+    const part = size * 0.2, blocks = []; // three by three blocks of it, their grain averaged away
+    for (const dv of [-part, 0, part])
+      for (const du of [-part, 0, part]) {
+        let sum = 0, count = 0;
+        for (let v = -part / 2; v <= part / 2; v++) for (let u = -part / 2; u <= part / 2; u++) { sum += light(u0 + du + u, v0 + dv + v); count++; }
+        blocks.push(sum / count);
+      }
+    if (blocks.some(Number.isNaN)) return false; // partly outside the picture
+    blocks.sort((a, b) => a - b);
+    if (!(blocks[0] > 12 && blocks[8] < blocks[0] * 1.6)) return false;
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([du, dv]) => {
+      const ways = [];
+      for (let off = -0.25 * size; off <= 0.25 * size; off += 2) {
+        let low = Infinity;
+        for (let far = 0.36 * step; far <= 0.66 * step; far++) {
+          let sum = 0; // five pixels along the edge, against the grain
+          for (let k = -2; k <= 2; k++) sum += light(u0 + du * far + dv * (off + k), v0 + dv * far + du * (off + k));
+          if (sum / 5 < low) low = sum / 5;
+        }
+        ways.push(low);
+      }
+      return mid(ways) < blocks[4] * EDGED;
+    });
   };
   // A sticker found at an empty place of the window but left out of the face, standing too far
   // from the others in line with it (black stickers all round it): it is the sticker there.

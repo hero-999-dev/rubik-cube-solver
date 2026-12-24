@@ -27,7 +27,7 @@ const BUDGET = 9000; // how long (ms) a cube is looked for: a plain photo takes 
 // ---------- the picture ----------
 
 // The picture at a size where its longer side is `long`: averaged down, or drawn larger.
-function resize({ data, width, height }, long) {
+export function resize({ data, width, height }, long) {
   const k = long / Math.max(width, height), w = Math.max(8, Math.round(width * k)), h = Math.max(8, Math.round(height * k));
   const mid = new Float32Array(w * height * 3), rgb = new Float32Array(w * h * 3);
   const weights = (from, to) => Array.from({ length: to }, (_v, i) => {
@@ -241,7 +241,7 @@ function byPlace(cell) {
 }
 
 // All four-sided patches of the picture, the same one found by several cuts kept once.
-function findQuads(pic, until = Infinity) {
+export function findQuads(pic, until = Infinity) {
   const { w, h } = pic, n = w * h, { steep, bright, top } = relief(pic);
   const mask = new Uint8Array(n), all = [];
   const fall = Math.log(VALLEY), dark = Math.log(12 + 22);
@@ -257,6 +257,7 @@ function findQuads(pic, until = Infinity) {
     const twins = kept.near(q.x, q.y, 0.12 * Math.sqrt(q.area)).filter((i) => kept.list[i].area < q.area * 1.35 && q.area < kept.list[i].area * 1.35);
     if (twins.length) kept.list[Math.min(...twins)].seen++; else kept.add(q);
   }
+  kept.steep = steep; // how fast the colour changes: core/box-corner.js looks along its lines
   return kept;
 }
 
@@ -269,7 +270,7 @@ const project = (P, p) => {
   return [(P[0] * p[0] + P[1] * p[1] + P[2] * p[2] + P[3]) / d, (P[4] * p[0] + P[5] * p[1] + P[6] * p[2] + P[7]) / d];
 };
 
-function solve(A, b) {
+export function solve(A, b) {
   const n = b.length;
   for (let i = 0; i < n; i++) {
     let p = i;
@@ -462,7 +463,7 @@ class Cube {
 }
 
 // Pairs of patches lying edge to edge as two faces of a cube do.
-function* seeds(quads, near) {
+export function* seeds(quads, near) {
   for (let q = 0; q < quads.length; q++) {
     const a = quads[q], size = Math.sqrt(a.area);
     for (const r of near(a.x, a.y, size * 2.2)) {
@@ -485,7 +486,7 @@ function* seeds(quads, near) {
           const Y = [(ya[0] + yb[0]) / 2, (ya[1] + yb[1]) / 2];
           if (cross(...X, ...Y) * cross(...Y, ...Z) <= 0) continue;
           if (skew(X, Y, Z) > 0.3) continue;
-          yield { q, r, X, Y, Z };
+          yield { q, r, X, Y, Z, a: [a0, a1, a2, a3], b: [b0, b1, b2, b3] };
         }
       }
     }

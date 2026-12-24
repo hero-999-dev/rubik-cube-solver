@@ -34,9 +34,10 @@ const setAside = (set) => {
 export const dropLeft = () => { left = []; }; // the cube is mixed or put back: what comes next is another one
 const fewNow = () => (cube.few && cube.few.chat === chat && cube.few.n === cube.n && cube.kind === 'nxn' ? cube.few : null);
 export const forgetFew = () => { chat = {}; left = []; };
+export const chatNow = () => chat;
 
-const wordsOf = (list) => list.map((i) => t('{n}. fotoğraf', { n: i + 1 })).join(', ');
-const buttonOn = (el, label, press) => {
+export const wordsOf = (list) => list.map((i) => t('{n}. fotoğraf', { n: i + 1 })).join(', ');
+export const buttonOn = (el, label, press) => {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = label;
@@ -54,7 +55,7 @@ function countText(total) {
 }
 
 // The line that says work goes on, with what is being done in it; run(say) does the work.
-async function whileWaiting(run) {
+export async function whileWaiting(run) {
   setBusy(true);
   $('send').disabled = true;
   const wait = addMessage('ai wait', ''), label = document.createElement('span');
@@ -73,7 +74,7 @@ async function whileWaiting(run) {
 }
 
 const viewOf = (p) => ({ ...p.few, face: p.face || '' });
-const ask = async (payload) => {
+export const ask = async (payload) => {
   const r = await rcs.few(payload);
   if (r.error) throw new Error(r.error);
   return r;

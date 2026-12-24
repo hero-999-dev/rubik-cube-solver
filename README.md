@@ -24,6 +24,8 @@ or the copy on GitHub Pages, built from this repository:
   faces; when the photos fit more than one real puzzle, the app says so and shows them in turn. So are
   Void, Super 3x3, Pyraminx, Skewb, Skewb Diamond, Dino (6 colours), FTO, Megaminx, Gigaminx, Kilominx
   and Square-1. The rest are set by hand, on the net or on the 3D puzzle.
+- **4x4, 5x5 and Skewb from two photos:** one photo of each of two opposite corners shows every
+  sticker, so nothing is guessed; both photos are needed.
 - **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six
   faces. With less, even one angled photo, the app fills in the squares no photo shows with a cube
   that fits and marks them with `?` (and squares it read with doubt with `!`). That is a guess: the

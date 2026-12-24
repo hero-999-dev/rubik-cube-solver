@@ -18,8 +18,8 @@ import { showPalette } from './paint.js';
 const UNDO_MOST = 200;
 const undoLists = { back: [], ahead: [] };
 export const keepOf = (c) => ({
-  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color + (st.mark || '')).join('')).join('|'),
-  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color), marks: p.stickers.map((st) => st.mark) })),
+  puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color + (st.mark || '')).join('') + (p.marks ? JSON.stringify(p.marks) : '')).join('|'),
+  pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color), marks: p.stickers.map((st) => st.mark), signs: p.marks })),
   few: c.few, // the photos a guess was made from (photos-few.js): they are those of the cube as it stood
   labels: !!c.labels, // its letters name no colours (core/marks.js)
   look: shownColors(), // the colours its photos showed
@@ -44,7 +44,10 @@ export function putBack(k) {
   const recolour = JSON.stringify(shownColors()) !== JSON.stringify(k.look);
   if (recolour) showColors(k.look);
   if (cube !== k.cube) setPuzzle(k.puzzle, k.cube);
-  if (cube.twisty) cube.setState(k.pieces.map((p) => p.r));
+  if (cube.twisty) {
+    cube.setState(k.pieces.map((p) => p.r));
+    cube.cubies.forEach((p, i) => { p.marks = k.pieces[i].signs; });
+  }
   else cube.cubies.forEach((p, i) => {
     p.m = k.pieces[i].m.slice();
     p.stickers.forEach((st, j) => {
