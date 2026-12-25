@@ -15,7 +15,7 @@ import { guessWarning } from './guess.js';
 import { edgeFlips } from '../core/edge-flip.js';
 import { drawNet } from './stage.js';
 import { startNow, linkOf, openCards, forgetShared } from './share.js';
-import { looksNow, closeCards } from './share-card.js';
+import { lookNow, closeCards } from './share-card.js';
 
 // ---------- solving ----------
 
@@ -305,8 +305,8 @@ async function findAnswer(choice, mine, sent, lead = null) {
 // Puts a way on the page for the puzzle on screen, before its first move. shared: the text of the link
 // it came with (share.js).
 export function showSolution({ moves, stages, shared }) {
-  // hold, guess, looks: for its cards, which may be asked for once the puzzle has been turned on.
-  const made = { moves, stages, at: 0, shared, start: startNow(), hold: holdText(), guess: guessWarning(), looks: looksNow() };
+  // hold, guess, look: for its card, which may be asked for once the puzzle has been turned on.
+  const made = { moves, stages, at: 0, shared, start: startNow(), hold: holdText(), guess: guessWarning(), look: lookNow() };
   set.solution(made);
   linkOf(made);
   view.resetCamera();

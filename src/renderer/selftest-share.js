@@ -47,9 +47,19 @@ export async function shareSelfTest() {
   await solve('short');
   const link = await linkOf(solution);
   $('share').click();
-  const dialog = $('cards'), cards = [...dialog.querySelectorAll('.card')], drawnOn = (c) => c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3] === 255;
-  out.cards = dialog.open && cards.length === 3 && [...cards[0].querySelectorAll('canvas')].filter(drawnOn).length === 2 && $('cards-watch').hidden
-    && cards[1].textContent.includes(solution.moves.join('  ')) && cards[2].querySelectorAll('dt').length === solution.stages.length;
+  const dialog = $('cards'), poster = $('cards-poster');
+  await until(() => $('cards-styles').children.length);
+  out.cards = dialog.open && poster.width === 1080 && poster.height === 1440 && $('cards-watch').hidden
+    && poster.getAttribute('aria-label').includes(solution.moves.length + ' ' + t('hamlede çözüldü'));
+  // Each of the four styles makes another picture, and the one chosen is kept.
+  {
+    let kept = null, pictures = new Set();
+    try { kept = localStorage.getItem('cardStyle'); } catch { /* nothing kept */ }
+    const styles = [...dialog.querySelectorAll('#cards-styles input')];
+    for (const input of styles) { input.click(); pictures.add(poster.toDataURL()); }
+    out.styles = styles.length === 4 && pictures.size === 4 && localStorage.getItem('cardStyle') === styles[3].value;
+    if (kept === null) localStorage.removeItem('cardStyle'); else localStorage.setItem('cardStyle', kept);
+  }
   out.picture = !!await until(() => !$('cards-picture').disabled);
   $('cards-link').click();
   const box = await until(() => $('cards-out').textContent && $('cards-out'));

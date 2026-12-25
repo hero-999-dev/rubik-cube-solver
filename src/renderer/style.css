@@ -399,21 +399,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 dialog h2 { margin: 0 0 12px; font-size: var(--fs-head); }
 dialog label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--muted); }
 dialog label input, dialog label select { color: var(--text); }
-/* The cards of a solution, side by side; under one another on a phone. */
-#cards { width: min(860px, 94vw); }
+/* The card of a solution, its styles beside it; under it on a phone. */
+#cards { width: min(664px, 94vw); }
 #cards .row { margin-top: 14px; }
-#cards-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; max-height: 62dvh; overflow-y: auto; }
-#cards .card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
-#cards .card[hidden] { display: none; }
-#cards h3 { margin: 0 0 8px; font-size: var(--fs-body); }
-#cards .card p { margin: 6px 0 0; font-size: var(--fs-small); }
-#cards .looks { display: flex; }
-#cards .looks canvas { width: 50%; height: auto; }
-#cards .card p.count { margin: 0; font-size: var(--fs-big); font-weight: 700; color: var(--ok); }
-#cards .card p.moves { max-height: 190px; overflow-y: auto; white-space: pre-wrap; font: 600 var(--fs-body)/1.7 var(--mono); }
-#cards dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-size: var(--fs-small); }
-#cards dt { color: var(--soft); }
-#cards dd { margin: 0; font-variant-numeric: tabular-nums; }
+#cards-body { display: flex; gap: 18px; max-height: 66dvh; margin: 0 -5px; padding: 5px; overflow: hidden auto; }
+#cards-poster { flex: none; align-self: flex-start; width: min(54%, 49dvh); height: auto; border-radius: 12px; }
+#cards-side { flex: 1; min-width: 0; }
+#cards fieldset { margin: 0; padding: 0; border: 0; }
+#cards legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+#cards-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 17dvh)); gap: 10px; }
+#cards-styles label { position: relative; display: block; min-width: 0; margin: 0; text-align: center; font-size: var(--fs-small); cursor: pointer; }
+#cards-styles input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+#cards-styles canvas { display: block; width: 100%; height: auto; margin-bottom: 4px; border-radius: 8px; outline: 2px solid transparent; outline-offset: 2px; }
+#cards-styles input:checked + canvas { outline-color: var(--accent); }
+#cards-styles input:focus-visible + canvas { outline: 3px solid var(--text); }
+#cards-styles input:checked ~ span { font-weight: 700; }
+#cards-notes p { margin: 10px 0 0; font-size: var(--fs-small); overflow-wrap: anywhere; }
 dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
 dialog .row .gap { flex: 1; }
 dialog .line { display: flex; gap: 6px; }
@@ -672,7 +673,12 @@ code.mv.long { white-space: normal; }
   #cards .row { flex-wrap: wrap; }
   #cards .row .gap { display: none; }
   #cards .row button { flex: 1 1 auto; }
-  #cards-body { grid-template-columns: 1fr; }
+  #cards-body { flex-direction: column; gap: 12px; max-height: 70dvh; }
+  #cards-poster { align-self: center; width: min(84%, 39dvh); }
+  /* All in one row; their names are left to screen readers. */
+  #cards-styles { grid-template-columns: repeat(4, 1fr); }
+  #cards-styles span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #cards-side { flex: none; }
   /* One panel at a time. */
   html:not([data-tab=keys]) #controls, html:not([data-tab=chat]) #chat { display: none; }
   #tabs { display: flex; flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }

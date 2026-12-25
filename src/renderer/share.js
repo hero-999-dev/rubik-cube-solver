@@ -11,7 +11,7 @@ import { remember } from './moves.js';
 import { solve, showSolution, stopPlay, stateKey, cameWith, stageName } from './solve.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
-import { cardWords, showCards, cardPicture, savePicture } from './share-card.js';
+import { posterOf, drawPoster, showStyles, styleNow, pictureOf, savePicture } from './share-card.js';
 import { showColors, shownColors } from './view3d.js';
 
 // Where a link leads: this page itself in a browser, the app's web page from the desktop app.
@@ -37,32 +37,50 @@ export function linkOf(solution) {
   return solution.link;
 }
 
-// ---------- the cards ----------
+// ---------- the card ----------
 
-let carded = null; // the solution whose cards are open: { solution, words, blob }
-// The cards of a solution (share-card.js), with the buttons that hand it on. received: it came from a
-// link; notes: what is to be told about it.
-export function openCards(solution, received, notes) {
-  const words = cardWords({ ...solution, stageName, notes }), own = carded = { solution, blob: null };
+let carded = null; // the solution whose card is open: { solution, blob }
+// The card of a solution (share-card.js) in the style chosen, with the buttons that hand it on.
+// received: it came from a link; solves: its moves solve the puzzle; notes: what is to be told about it.
+export async function openCards(solution, received, { solves = !solution.stages.some((st) => st.label.startsWith('Desen: ')), notes = [] } = {}) {
+  const own = carded = { solution, blob: null }, poster = $('cards-poster');
   $('cards-title').textContent = t(received ? 'Paylaşılan çözüm' : 'Çözümü paylaş');
-  showCards($('cards-body'), words, solution.looks);
+  $('cards-notes').replaceChildren(...[received && solution.hold, solution.guess, ...notes].filter(Boolean).map((text) => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    return p;
+  }));
   $('cards-out').replaceChildren();
   $('cards-watch').hidden = !received;
   $('cards-link').classList.toggle('primary', !received);
   $('cards-link').textContent = t(phone() ? 'Bağlantıyı paylaş' : 'Bağlantıyı kopyala');
   $('cards-picture').textContent = t('Görseli kaydet');
   $('cards-picture').disabled = true;
-  linkOf(solution);
-  // Drawn before its button is pressed: a browser opens its list of apps only right after a press.
-  cardPicture(words, solution.looks, base().replace(/^\w+:\/\/|\/renderer\/.*$|\/$/g, '')).then((blob) => {
-    if (carded !== own) return;
-    own.blob = blob;
-    if (sendable(blob)) $('cards-picture').textContent = t('Görseli paylaş');
-    $('cards-picture').disabled = false;
-  }, () => {}); // no picture: its button stays grey
+  $('cards-styles').replaceChildren();
+  poster.width = 1080; // empties it of the card before
   if (!$('cards').open) $('cards').showModal();
   $('cards-body').scrollTop = 0;
   $(received ? 'cards-watch' : 'cards-link').focus();
+  const link = await linkOf(solution).catch(() => null);
+  if (carded !== own || !$('cards').open) return;
+  const card = posterOf(solution, solves, link, base());
+  poster.setAttribute('aria-label', [card.name, card.guess, card.n + ' ' + card.did].filter(Boolean).join(', '));
+  // Made before its button is pressed: a browser opens its list of apps only right after a press.
+  let drawn = 0;
+  const draw = (style) => {
+    const mine = ++drawn;
+    own.blob = null;
+    $('cards-picture').disabled = true;
+    drawPoster(poster, card, style);
+    pictureOf(poster).then((blob) => {
+      if (carded !== own || mine !== drawn) return;
+      own.blob = blob;
+      if (sendable(blob)) $('cards-picture').textContent = t('Görseli paylaş');
+      $('cards-picture').disabled = false;
+    }, () => {}); // no picture: its button stays grey
+  };
+  draw(styleNow());
+  showStyles($('cards-styles'), card, draw);
 }
 
 const phone = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
@@ -82,7 +100,7 @@ export async function sharePicture() {
   }
 }
 
-// What came of the press, under the cards; link: shown to be copied by hand.
+// What came of the press, under the card; link: shown to be copied by hand.
 function tell(text, link) {
   const box = $('cards-out');
   box.replaceChildren();
@@ -201,7 +219,7 @@ export async function openShared(code, first) {
     : made.solves === false ? 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Sonunda küp tümüyle çözülmüş olmaz.'
       : 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Küpü çözüp çözmedikleri denenmedi.', { n: made.moves.length }), guessWarning(), labels,
     photo].filter(Boolean).join(' '));
-  openCards(way, true, [made.solves === false ? t('Hamlelerin sonunda küp tümüyle çözülmüş olmaz.')
-    : made.solves ? '' : t('Hamlelerin küpü çözüp çözmediği denenmedi.'), photo]);
+  openCards(way, true, { solves: !!made.solves, notes: [made.solves === false ? t('Hamlelerin sonunda küp tümüyle çözülmüş olmaz.')
+    : made.solves ? '' : t('Hamlelerin küpü çözüp çözmediği denenmedi.'), photo] });
   return true;
 }

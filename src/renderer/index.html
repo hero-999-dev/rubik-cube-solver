@@ -303,7 +303,16 @@
 <dialog id="cards" aria-labelledby="cards-title">
   <form method="dialog">
     <h2 id="cards-title"></h2>
-    <div id="cards-body"></div>
+    <div id="cards-body">
+      <canvas id="cards-poster" role="img" width="1080" height="1440"></canvas>
+      <div id="cards-side">
+        <fieldset>
+          <legend data-i18n="text">Kart stili</legend>
+          <div id="cards-styles"></div>
+        </fieldset>
+        <div id="cards-notes" class="muted"></div>
+      </div>
+    </div>
     <div id="cards-out" class="share-out" role="status"></div>
     <div class="row">
       <button type="button" id="cards-link"></button>
