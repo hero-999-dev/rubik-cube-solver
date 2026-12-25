@@ -50,6 +50,8 @@ export function addMessage(kind, text, urls) {
   return el;
 }
 // A line from the app itself (not the AI). Remembered so the AI hears about it next turn.
+// A message of several lines: the first says what happened, each of the others is a point of its own.
+export const bullets = ([first, ...rest]) => [first, ...rest.filter(Boolean).map((line) => '• ' + line)].join('\n');
 export function note(text) {
   set.lastNote(text.split('\n')[0]);
   return addMessage('app', text);
@@ -418,7 +420,7 @@ async function loadFromFaces(name, faces) {
   if (before !== puzzle) note(t('Fotoğraflarda {name} küp var; o küpe geçildi.', { name: puzzle }));
   cube.setFacelets(r.colors);
   view.sync();
-  const check = ' ' + t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.');
+  const check = ' ' + t('Küpünle karşılaştır; yanlış kare varsa alttan rengi seç, kareye tıkla.');
   if (r.ok && r.change === 'none') {
     note(t('Küp fotoğraflardan kuruldu ve geçerli ✔') + check + ' ' + goOn('ready'));
   } else if (r.ok) {

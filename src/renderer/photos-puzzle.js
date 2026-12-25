@@ -9,7 +9,7 @@ import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, photoFaced } from './state.js';
 import { setSudokuSet, setPuzzle } from './stage.js';
-import { setBusy, busy, addMessage, note } from './chat.js';
+import { bullets, setBusy, busy, addMessage, note } from './chat.js';
 import { setLostFaces, lostFaces } from './mark.js';
 import { pixels, goOn, cap } from './photos-mirror.js';
 import { otherCube } from './photos-cube.js';
@@ -206,7 +206,7 @@ export async function pictureFromPhotos(photos) {
     if (r.changed) lines.push(t('{n} parça, gerçek bir küp oluşsun diye en iyi eşleşmeden farklı yerleştirildi ⚠.', { n: r.changed }));
     if (r.same.some((s) => s > 1)) lines.push(t('Ortası döndürülünce aynı görünen yüzlerde ortanın yönü serbest bırakıldı.'));
     lines.push(t(all > 6 ? '{n}. fotoğraf ön yüz olarak alındı.' : 'İlk fotoğraf ön yüz olarak alındı.', { n: front }) + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
-    faceTurns(note(lines.join('\n')), r, mixedOnes, shown);
+    faceTurns(note(bullets(lines)), r, mixedOnes, shown);
     return true;
   } catch (err) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
@@ -315,7 +315,7 @@ export async function sudokuFromPhotos(photos) {
     if (r.alike) lines.push(t('6 ile 9 aynı şekilde basılmış: ikisi birbirinin yerine geçebilir sayıldı.'));
     if (r.same) lines.push(t('Baş aşağı çevrilince aynı görünen rakamlarda iki yön de doğru sayıldı.'));
     lines.push(t(sent.length > 6 ? '{n}. fotoğraf ön yüz olarak alındı.' : 'İlk fotoğraf ön yüz olarak alındı.', { n: sent.indexOf(photos[0]) + 1 }) + ' ' + t('3D modeli kendi küpünle karşılaştır.') + ' ' + goOn('ready'));
-    note(lines.join('\n'));
+    note(bullets(lines));
     return true;
   } catch (err) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
@@ -483,7 +483,7 @@ async function fromEachFace(photos, quiet, tell = note) {
       });
       el.append(button);
     };
-    const said = note(lines.join('\n'));
+    const said = note(bullets(lines));
     if (fitting.length > 1) other(said);
     return true;
   } catch (err) {

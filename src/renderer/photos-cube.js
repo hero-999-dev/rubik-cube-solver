@@ -8,7 +8,7 @@ import { t } from './i18n.js';
 import { rcs, $, COLOR_NAME, view, puzzle, cube } from './state.js';
 import { setPuzzle, drawNet } from './stage.js';
 import { showPalette } from './paint.js';
-import { setBusy, busy, addMessage, note, pending, send } from './chat.js';
+import { bullets, setBusy, busy, addMessage, note, pending, send } from './chat.js';
 import { renderTray } from './tray.js';
 import { SPOT, pixels, goOn, photoWords, cap } from './photos-mirror.js';
 
@@ -240,7 +240,7 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
   else if (!marked) lines.push(t(marks.some(Boolean)
     ? 'Altı yüzün hepsi seçilmediği için seçimler kullanılmadı; yüzlerin yeri parçalara göre belirlendi.'
     : 'Yüzler seçilmediği için yerleri parçalara göre belirlendi.'));
-  lines.push(t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.') + ' ' + goOn('ready'));
+  lines.push(t('Küpünle karşılaştır; yanlış kare varsa alttan rengi seç, kareye tıkla.') + ' ' + goOn('ready'));
   if (fitting.length > 1) lines.push(t('3D model küpüne benzemiyorsa «Öbür küp»e bas.'));
   // The other cubes the photos fit come one after another, each with a note of its own.
   let now = 0;
@@ -257,7 +257,7 @@ export async function cubeFromColors(photos, given, quiet, n = Math.round(Math.s
     });
     el.append(button);
   };
-  const said = note(lines.join('\n'));
+  const said = note(bullets(lines));
   if (fitting.length > 1) other(said);
   return true;
 }

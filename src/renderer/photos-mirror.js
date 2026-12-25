@@ -8,7 +8,7 @@ import { $, view, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
 import { remember } from './moves.js';
 import { closeSolution } from './solve.js';
-import { FACE_TR, setBusy, addMessage, note } from './chat.js';
+import { bullets, FACE_TR, setBusy, addMessage, note } from './chat.js';
 
 // ---------- mirror cube from photos ----------
 
@@ -29,8 +29,8 @@ export async function pixels(blob) {
 
 // The last line of a note on a built cube: with the text box hidden (offline) it points at the Çöz button.
 export const goOn = (when) => ($('composer').hidden
-  ? { ready: t('Hazırsan küpün altındaki «Çöz» düğmesine bas.'), same: t('3D küp elindekiyle aynı görünüyorsa küpün altındaki «Çöz» düğmesine bas.'), right: t('Doğruysa küpün altındaki «Çöz» düğmesine bas.') }
-  : { ready: t('Hazırsan «çöz» yaz.'), same: t('3D küp elindekiyle aynı görünüyorsa «çöz» yaz.'), right: t('Doğruysa «çöz» yaz.') })[when];
+  ? { ready: t('Hazırsan «Çöz»e bas.'), same: t('3D küp elindekiyle aynıysa «Çöz»e bas.'), right: t('Doğruysa «Çöz»e bas.') }
+  : { ready: t('Hazırsan «çöz» yaz.'), same: t('3D küp elindekiyle aynıysa «çöz» yaz.'), right: t('Doğruysa «çöz» yaz.') })[when];
 
 // What the notes about six photos say again and again. marked: each of the six has its own face.
 export function photoWords(photos, marked) {
@@ -164,7 +164,7 @@ function mirrorFromSizes(photos) {
     : 'Orta parçaların kalınlığı karşıdan görünmediği için kameraya uzaklıklarından tahmin edildi; bu tahmin kesin değil.')
     + ' ' + t('3D küp seninkine benzemiyorsa düğmeyle öbür {n} duruşu dene.', { n: r.middles.length - 1 }));
   lines.push(goOn(r.margin >= 2 ? 'ready' : 'same'));
-  const el = note(lines.join('\n'));
+  const el = note(bullets(lines));
   const read = { cube, letters: r.letters, middles: r.middles, at: 0 };
   const next = document.createElement('button');
   next.type = 'button';

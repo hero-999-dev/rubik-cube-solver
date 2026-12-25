@@ -8,7 +8,7 @@ import { view, puzzle, cube, queue } from './state.js';
 import { setPuzzle, drawNet } from './stage.js';
 import { showColors } from './view3d.js';
 import { showPalette } from './paint.js';
-import { note } from './chat.js';
+import { bullets, note } from './chat.js';
 import { goOn, pixels, cap } from './photos-mirror.js';
 import { whileWaiting, ask, wordsOf } from './photos-few.js';
 
@@ -56,8 +56,8 @@ export function pairFromPhotos(photos, quiet) {
     const lines = [t(sure ? 'Bulmaca karşılıklı iki köşenin fotoğraflarından ölçülerek kuruldu ✔'
       : 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.')];
     if (skewb ? r.wrong : r.doubted) lines.push(t('Birkaç karenin rengi parçalara uymadı; bu kareler parçalara göre düzeltildi.'));
-    lines.push(t('3D modeli kendi küpünle karşılaştır; yanlış kare görürsen alttan rengi seçip karenin üstüne tıkla.') + ' ' + goOn('ready'));
-    note(lines.join('\n'));
+    lines.push(t('Küpünle karşılaştır; yanlış kare varsa alttan rengi seç, kareye tıkla.') + ' ' + goOn('ready'));
+    note(bullets(lines));
     return 'built';
   });
 }

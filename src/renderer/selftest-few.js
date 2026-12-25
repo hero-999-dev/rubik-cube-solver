@@ -154,7 +154,7 @@ export async function fewSelfTest() {
   const odd = cube.facelets(), way = Array.from({ length: 24 }, (_v, k) => rehold(truth, 3, k)).find((list) => alike(list, odd));
   out.odd = !!way && !countMarks(cube).guess && !!cube.labels;
   out.oddShown = !!way && colorsShown() && odd.every((c, i) => [16, 8, 0].every((s) => Math.abs(((hexOf(c) >> s) & 255) - ((PASTEL[way[i]] >> s) & 255)) < 40));
-  out.oddSaid = !said().textContent.includes('✔') && said().textContent.includes(t('Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'));
+  out.oddSaid = !said().textContent.includes('✔') && said().textContent.includes(t('Renkler alışılmıştan farklı: benzerleri bir araya getirildi, küp fotoğraftaki renklerle gösteriliyor.'));
   // Its letters stay labels when it is mixed, put back, and opened from the link of its solution.
   const unnamed = () => !!cube.labels && colorsShown() && holdText() === t('Küpü ekrandaki gibi tut') && Object.keys(appState().labels || {}).length === 6
     && $('palette').querySelector('button').getAttribute('aria-label') === t('Renk {n}', { n: 1 });

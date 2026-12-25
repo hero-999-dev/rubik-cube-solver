@@ -10,7 +10,7 @@ import { inverse } from '../core/lessons/index.js';
 import { t, maybe } from './i18n.js';
 import { rcs, $, PUZZLE_LABEL, twisted, COLOR_NAME, FACE_FROM, FACE_ACC, view, puzzle, cube, set, solution, playing, queue, timer, learn } from './state.js';
 import { remember, pace, turn, hurry, SEEN } from './moves.js';
-import { note } from './chat.js';
+import { bullets, note } from './chat.js';
 import { guessWarning } from './guess.js';
 import { edgeFlips } from '../core/edge-flip.js';
 import { drawNet } from './stage.js';
@@ -261,19 +261,22 @@ async function findAnswer(choice, mine, sent, lead = null) {
   if (!sent) remember();
   const made = showSolution({ moves: r.moves, stages: r.stages || [], shared: sent && sent.code });
   const stages = solution.stages.length > 1
-    ? '\n' + t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
+    ? t('Aşamalar: {list}', { list: solution.stages.map((st) => stageName(st.label) + ' ' + st.count).join(' · ') }) : '';
   // An answer alone teaches nothing: the lesson of this puzzle is one press away from it.
   const teachable = !pattern && learn.has();
-  const said = note([t('Hazır: {n} hamle.', { n: r.moves.length }), guessWarning()].filter(Boolean).join(' ') + stages
-    + (sent ? '\n' + (sent.same(r.moves) ? t('Hamleler, bağlantıyı gönderenin çözümüyle aynı.')
-      : t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: sent.count })) : '')
-    + (rewound ? '\n' + t('Bunlar çözülmüş hâlinden beri yapılan hamlelerin tersi: en kısa yol onları geri almak.') : '')
-    + (lead && lead.home ? '\n' + t('Bulmacanın biçimi bozuk: ilk {n} hamle, onu bozan hamleleri geri alarak biçimine getirir.', { n: lead.home }) : '')
-    + (lead && lead.home && lead.count ? '\n' + t('Sonraki {m} hamle, ters duran {n} orta kenarı düzeltir; biçim bu sırada yeniden bozulup geri gelir.', { m: lead.flipped, n: lead.count }) : '')
-    + (lead && !lead.home ? '\n' + t('Ters duran orta kenar: {n}. İlk {m} hamle, dar yüzleri çeyrek (90°) döndürerek onları düzeltir; bulmacanın biçimi bu sırada bozulur, sonunda geri gelir. Kenarlar elindekinde ters değilse bir kare yanlış okunmuştur.', { n: lead.count, m: lead.flipped }) : '')
-    + (searched ? '\n' + t(found.shortest && !lead ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.') : '') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : '') + '\n\n'
-    + t('{hold}, sonra soldaki ▶ ile adım adım ilerle. Her hamlede yüze karşıdan baktığını düşün: saat yönü ona göre.', { hold: holdText() })
-    + (teachable ? '\n\n' + t('Çözmeyi öğrenmek ister misin? Eğitim bu bulmacayı adım adım anlatır.') : ''));
+  const said = note(bullets([
+    [t('Hazır: {n} hamle.', { n: r.moves.length }), guessWarning()].filter(Boolean).join(' ') + (r.moves.length <= 80 ? '\n' + r.moves.join(' ') : ''),
+    stages,
+    sent && (sent.same(r.moves) ? t('Hamleler, bağlantıyı gönderenin çözümüyle aynı.')
+      : t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: sent.count })),
+    rewound && t('En kısa yol: yapılan hamleleri geri almak.'),
+    lead && lead.home && t('Bulmacanın biçimini düzelten ilk hamleler: {n}.', { n: lead.home }),
+    lead && lead.home && lead.count && t('Sonraki {m} hamle ters orta kenarları düzeltir ({n}); biçim bozulup geri gelir.', { m: lead.flipped, n: lead.count }),
+    lead && !lead.home && t('İlk {m} hamle ters orta kenarları düzeltir ({n}); biçim bozulup geri gelir. Elindekinde ters değilse bir kare yanlış okunmuştur.', { n: lead.count, m: lead.flipped }),
+    searched && t(found.shortest && !lead ? 'Kısa bir aramayla bulundu: bundan az hamleli yol yok.' : 'Kısa bir aramayla bulundu.'),
+    t('{hold}; soldaki ▶ ile ilerle.', { hold: holdText() }),
+    t('Saat yönü, o yüze karşıdan bakınca.'),
+  ]));
   if (teachable) {
     const teach = document.createElement('button');
     teach.type = 'button';

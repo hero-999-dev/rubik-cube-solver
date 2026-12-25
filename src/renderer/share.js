@@ -137,8 +137,8 @@ export async function openShared(code, first) {
   showPalette();
   drawNet();
   // A box's letters stand for usual colours on other faces: nothing to tell.
-  const labels = made.cube.labels && !made.cube.twisty && t(made.look ? 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'
-    : 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi. Ekrandaki renkler fotoğraftakiler değil, yalnızca onların yerini tutuyor.');
+  const labels = made.cube.labels && !made.cube.twisty && t(made.look ? 'Renkler alışılmıştan farklı: benzerleri bir araya getirildi, küp fotoğraftaki renklerle gösteriliyor.'
+    : 'Renkler alışılmıştan farklı: benzerleri bir araya getirildi, ekrandakiler yalnızca onların yerini tutuyor.');
   if (!made.moves) {
     // Solved here as if «Çöz» were pressed, so any change to the puzzle ends it the same way.
     keep(code);

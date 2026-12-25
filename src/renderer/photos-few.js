@@ -11,7 +11,7 @@ import { keepOf } from './moves.js';
 import { holdText } from './solve.js';
 import { showColors } from './view3d.js';
 import { showPalette } from './paint.js';
-import { note, busy, setBusy, addMessage } from './chat.js';
+import { bullets, note, busy, setBusy, addMessage } from './chat.js';
 import { goOn, pixels, cap } from './photos-mirror.js';
 import { colorSet, colorSide, forgetColors, readGrid } from './photos-cube.js';
 
@@ -259,30 +259,27 @@ function shown(r, { photos, n, base = null, held = null, look = null, more = [],
           + ' ' + (one ? t('Okunan renklere uyan tek küp bu.') : r.exact ? t('Bilinen karelere {count} farklı küp uyuyor.', { count: total })
             : t('Bilinen karelere uyan küp sayısı en çok {count}.', { count: total }));
   const views = photos.map((p) => p.few), lines = [first, ...more];
-  if (r.own) lines.push(mine.look ? t('Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.')
-    : t('Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi. Ekrandaki renkler fotoğraftakiler değil, yalnızca onların yerini tutuyor.'));
+  if (r.own) lines.push(mine.look ? t('Renkler alışılmıştan farklı: benzerleri bir araya getirildi, küp fotoğraftaki renklerle gösteriliyor.')
+    : t('Renkler alışılmıştan farklı: benzerleri bir araya getirildi, ekrandakiler yalnızca onların yerini tutuyor.'));
   if (r.ask) lines.push(wantedText(r.ask));
   if (hidden && !one) {
-    lines.push(t(r.likely.rule === 'squares' || r.likely.ties > 1 ? 'Eldeki küpün hangisi olduğu fotoğraftan anlaşılmıyor; ekranda bunlardan yalnızca biri duruyor.'
-      : r.likely.rule === 'solved' ? 'Uyanlar içinden bitmeye en yakın olanı seçildi; eldeki küp başka biri olabilir.'
-        : 'Uyanlar içinden en az karıştırılmış olanı seçildi; eldeki küp başka biri olabilir.'));
-    if (views.length === 1 && views[0].kind === 'face') lines.push(t('Tek yüz çok az şey söyler: bu tahmin büyük olasılıkla tutmaz.'));
+    lines.push(t(r.likely.rule === 'squares' || r.likely.ties > 1 ? 'Fotoğraf hangisi olduğunu göstermiyor; ekrandaki, uyanlardan yalnızca biri.'
+      : r.likely.rule === 'solved' ? 'Uyanlardan bitmeye en yakını seçildi; seninki başka biri olabilir.'
+        : 'Uyanlardan en az karıştırılmışı seçildi; seninki başka biri olabilir.'));
+    if (views.length === 1 && views[0].kind === 'face') lines.push(t('Tek yüz çok az şey söyler; tahmin büyük olasılıkla yanlış.'));
   }
-  if (hidden && d) lines.push(t('{d} kare de kuşkulu okundu; önce onlara bak.', { d }));
-  if (loose) lines.push(t('Fotoğrafların küpte birbirine göre nasıl durduğu da bir tahmin. Rengi görülen ama yeri kesin olmayan kareler de ! ile işaretli: {p}.', { p: loose }));
+  if (hidden && d) lines.push(t('Kuşkulu kare: {d}; önce onlara bak.', { d }));
+  if (loose) lines.push(t('Fotoğrafların birbirine göre duruşu da tahmin; yeri kesin olmayan kareler (!): {p}.', { p: loose }));
   if (r.unmarked) lines.push(t('Seçtiğin yüzler parçalara uymadı; yüzlerin yeri parçalara göre belirlendi.'));
   if (r.mirrored.length) lines.push(mirrorText());
-  else if (strange) lines.push(t('Renklerin yüzlere dizilişi alışılmış küplerdekinden farklı; bir kare yanlış okunmuş olabilir.'));
+  else if (strange) lines.push(t('Renklerin dizilişi alışılmıştan farklı; bir kare yanlış okunmuş olabilir.'));
   if (n === 2 && !base && !more.length) lines.push(...r.repeats.map(([a, b]) => t('{a} ile {b} aynı yüzü gösteriyor; biri kullanıldı.', { a: wordsOf([numbers ? numbers[a] : a]), b: wordsOf([numbers ? numbers[b] : b]) })));
-  if (!sure) {
-    lines.push(t('Çözüm ekrandaki küpü çözer; tahmin yanlışsa ya da bir kare yanlış okunduysa eldeki küpü çözmez.'));
-    if (hidden || d || loose) lines.push(t('Küpte ? tahmin, ! kuşkulu kare demek. Eldeki küple karşılaştır: alttan karenin gerçek rengini seçip kareye tıkla; işaret kalkar.'));
-  }
+  if (!sure && (hidden || d || loose)) lines.push(t('? tahmin, ! kuşkulu kare. Yanlışsa alttan gerçek rengi seç, kareye tıkla.'));
   const corner = views.some((v) => v.kind === 'corner');
-  if (hidden && !r.whole) lines.push(corner ? t('Karşı köşenin fotoğrafı eklenirse bütün kareler görünür ve tahmine gerek kalmaz; kuşkulu okunan kareler kalırsa onlara bakmak yeter.')
-    : t('Karşılıklı iki köşenin birer fotoğrafı bütün küpü gösterir; o zaman tahmine gerek kalmaz.'));
+  if (hidden && !r.whole) lines.push(corner ? t('Karşı köşenin fotoğrafını eklersen tahmine gerek kalmaz.')
+    : t('Karşılıklı iki köşeyi çekersen tahmine gerek kalmaz.'));
   lines.push(holdText() + '. ' + goOn(sure ? 'ready' : 'same'));
-  const said = note(lines.join('\n'));
+  const said = note(bullets(lines));
   if (hidden) {
     offerOther(said, ways, 0, doubt, mine);
     // A photo added now is joined to those the cube was built from (see fewFromPhotos).
@@ -304,7 +301,7 @@ function offerOther(el, ways, now, doubt, mine) {
     const next = (now + 1) % ways.length, way = ways[next];
     putGuess(way, doubt, mine);
     offerOther(note(t('Başka bir tahmin ⚠ ({i}/{n}): bilinen renklere bu küp de uyuyor. Tahmin edilen kareler: {k}.', { i: next + 1, n: ways.length, k: way.unseen.length })
-      + '\n' + t('Çözüm ekrandaki küpü çözer; tahmin yanlışsa ya da bir kare yanlış okunduysa eldeki küpü çözmez.')), ways, next, doubt, mine);
+      + '\n' + t('Ekrandaki küp elindekinden farklıysa çözüm elindekini çözmez.')), ways, next, doubt, mine);
   });
 }
 

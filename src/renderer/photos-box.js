@@ -11,7 +11,7 @@ import { keepOf } from './moves.js';
 import { holdText, flipsNow } from './solve.js';
 import { showColors, COLOR_HEX } from './view3d.js';
 import { showPalette } from './paint.js';
-import { note, busy, nameOf } from './chat.js';
+import { bullets, note, busy, nameOf } from './chat.js';
 import { goOn, pixels, cap } from './photos-mirror.js';
 import { whileWaiting, ask, wordsOf, buttonOn, chatNow } from './photos-few.js';
 
@@ -104,23 +104,20 @@ function tell(r, photos, more, kind) {
   const lines = [r.sure && !d ? t('Bulmaca fotoğraflardan ölçülerek kuruldu ✔')
     : k ? t('Bu bir tahmin ⚠: {seen}/{total} kare fotoğrafta görünüyor, {k} kare tahmin edildi.', { seen, total, k })
       : t('Bulmaca kuruldu, ama sonuç kesin değil ⚠: {total} kareden {d} tanesi kuşkulu.', { total, d }), ...more];
-  if (follows > 0) lines.push(t('Fotoğraflarda görünmeyen {n} karenin rengi, görünen parçalardan çıkarıldı.', { n: follows }));
-  if (k) lines.push(t('Uyanlar içinden bitmeye en yakın olanı seçildi; eldeki küp başka biri olabilir.'));
-  if (k && d) lines.push(t('{d} kare de kuşkulu okundu; önce onlara bak.', { d }));
+  if (follows > 0) lines.push(t('Görünen parçalardan çıkarılan kare: {n}.', { n: follows }));
+  if (k) lines.push(t('Uyanlardan bitmeye en yakını seçildi; seninki başka biri olabilir.'));
+  if (k && d) lines.push(t('Kuşkulu kare: {d}; önce onlara bak.', { d }));
   const flips = r.fits ? null : flipsNow();
-  if (flips) lines.push(t('{n} orta kenar ters görünüyor. «Çöz» önce dar yüzleri çeyrek (90°) döndürerek onları düzeltir, sonra kalanı çözer. Kenarlar elindekinde ters değilse kareler yanlış okunmuştur: düzelt.', { n: flips.count }));
-  else if (!r.fits) lines.push(t('Kareler fotoğraflarda görüldüğü gibi duruyor, ama uygulamadaki {name} dönüşleriyle bu hale gelinmiyor: ! işaretli kareler ya yanlış okundu ya da o parçalar gerçekten ters duruyor. Dar yüzleri çeyrek de dönebilen ya da sökülüp takılmış bir bulmacada bu olabilir; uygulama bu hali çözemez.', { name: nameOf(kind) }));
-  if (r.loose) lines.push(t('Fotoğrafların bulmacada birbirine göre nasıl durduğu da bir tahmin.'));
-  if (r.odd) lines.push(t('Renklerin yüzlere dizilişi alışılmış küplerdekinden farklı; bir kare yanlış okunmuş olabilir.'));
+  if (flips) lines.push(t('Ters görünen orta kenar: {n}. «Çöz» bunları da düzeltir. Elindekinde ters değilse kareleri düzelt.', { n: flips.count }));
+  else if (!r.fits) lines.push(t('{name} dönüşleriyle bu hale gelinmiyor; uygulama bunu çözemez. ! işaretli kareler yanlış okunmuş ya da o parçalar gerçekten ters olabilir.', { name: nameOf(kind) }));
+  if (r.loose) lines.push(t('Fotoğrafların birbirine göre duruşu da tahmin.'));
+  if (r.odd) lines.push(t('Renklerin dizilişi alışılmıştan farklı; bir kare yanlış okunmuş olabilir.'));
   const sure = r.sure && !d;
-  if (!sure) {
-    if (r.fits) lines.push(t('Çözüm ekrandaki küpü çözer; tahmin yanlışsa ya da bir kare yanlış okunduysa eldeki küpü çözmez.'));
-    if (k || d) lines.push(t('Küpte ? tahmin, ! kuşkulu kare demek. Eldeki küple karşılaştır: alttan karenin gerçek rengini seçip kareye tıkla; işaret kalkar.'));
-  }
+  if (!sure && (k || d)) lines.push(t('? tahmin, ! kuşkulu kare. Yanlışsa alttan gerçek rengi seç, kareye tıkla.'));
   const corner = photos.some((p) => p.box.corner);
-  if (k) lines.push(corner ? t('Karşı köşenin fotoğrafı eklenirse bütün kareler görünür ve tahmine gerek kalmaz; kuşkulu okunan kareler kalırsa onlara bakmak yeter.')
-    : t('Karşılıklı iki köşenin birer fotoğrafı bütün küpü gösterir; o zaman tahmine gerek kalmaz.'));
-  lines.push(t('3D modeli kendi bulmacanla karşılaştır.') + ' ' + holdText() + '.' + (r.fits ? ' ' + goOn(sure ? 'ready' : 'same') : ''));
-  const said = note(lines.join('\n'));
+  if (k) lines.push(corner ? t('Karşı köşenin fotoğrafını eklersen tahmine gerek kalmaz.')
+    : t('Karşılıklı iki köşeyi çekersen tahmine gerek kalmaz.'));
+  lines.push(holdText() + '. ' + (r.fits ? goOn(sure ? 'ready' : 'same') : t('3D modeli kendi bulmacanla karşılaştır.')));
+  const said = note(bullets(lines));
   if (k && corner) buttonOn(said, t('Karşı köşenin fotoğrafını ekle'), () => { if (!busy) $('files').click(); });
 }
