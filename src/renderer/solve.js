@@ -14,7 +14,8 @@ import { bullets, note } from './chat.js';
 import { guessWarning } from './guess.js';
 import { edgeFlips } from '../core/edge-flip.js';
 import { drawNet } from './stage.js';
-import { startNow, linkOf, shareSolution, forgetShared } from './share.js';
+import { startNow, linkOf, openCards, forgetShared } from './share.js';
+import { looksNow, closeCards } from './share-card.js';
 
 // ---------- solving ----------
 
@@ -296,7 +297,7 @@ async function findAnswer(choice, mine, sent, lead = null) {
   share.type = 'button';
   share.className = 'share';
   share.textContent = t('Çözümü paylaş');
-  share.addEventListener('click', () => shareSolution(made, share));
+  share.addEventListener('click', () => openCards(made));
   said.appendChild(share);
   $('messages').scrollTop = $('messages').scrollHeight; // the buttons came after the message was scrolled to
   return true;
@@ -304,8 +305,8 @@ async function findAnswer(choice, mine, sent, lead = null) {
 // Puts a way on the page for the puzzle on screen, before its first move. shared: the text of the link
 // it came with (share.js).
 export function showSolution({ moves, stages, shared }) {
-  for (const old of document.querySelectorAll('#solution .share-out')) old.remove();
-  const made = { moves, stages, at: 0, shared, start: startNow() };
+  // hold, guess, looks: for its cards, which may be asked for once the puzzle has been turned on.
+  const made = { moves, stages, at: 0, shared, start: startNow(), hold: holdText(), guess: guessWarning(), looks: looksNow() };
   set.solution(made);
   linkOf(made);
   view.resetCamera();
@@ -323,14 +324,14 @@ function stageOf(step) {
   return '';
 }
 // The solver names its stages in Turkish; a pattern's stage carries the pattern's name.
-const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
+export const stageName = (label) => (label.startsWith('Desen: ') ? t('Desen: {name}', { name: t(label.slice(7)) }) : t(label));
 
 export function closeSolution() {
   if (busy && busy.begun) { letGo(); freeSolve(); }
   set.playing(false);
   forgetShared(solution);
   set.solution(null);
-  for (const old of document.querySelectorAll('#solution .share-out')) old.remove();
+  closeCards();
   $('solution').hidden = true;
   $('hold').hidden = true;
   $('chips').replaceChildren();

@@ -13,7 +13,7 @@ import { busy, send, growInput, forgetSent } from './chat.js';
 import { addFiles } from './tray.js';
 import { puzzleMenu } from './picker.js';
 import { welcome } from './settings.js';
-import { linkInAddress, openShared, shareSolution } from './share.js';
+import { linkInAddress, openShared, openCards, shareLink, sharePicture } from './share.js';
 import './selftest.js';
 
 // A layer pulled round with the mouse is a turn like any other: the shown solution no longer fits.
@@ -34,7 +34,10 @@ $('first').addEventListener('click', () => jumpTo(0));
 $('last').addEventListener('click', () => solution && jumpTo(solution.moves.length));
 $('play').addEventListener('click', togglePlay);
 $('close-solution').addEventListener('click', closeSolution);
-$('share').addEventListener('click', () => solution && shareSolution(solution, $('share')));
+$('share').addEventListener('click', () => solution && openCards(solution));
+$('cards-link').addEventListener('click', shareLink);
+$('cards-picture').addEventListener('click', sharePicture);
+$('cards-watch').addEventListener('click', () => { if (!playing) togglePlay(); });
 
 $('composer').addEventListener('submit', (e) => { e.preventDefault(); send(); });
 $('input').addEventListener('input', growInput);

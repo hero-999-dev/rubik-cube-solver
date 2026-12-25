@@ -8,9 +8,10 @@ import { $, view, puzzle, cube, solution, queue, timer, learn } from './state.js
 import { setPuzzle, drawNet } from './stage.js';
 import { showPalette } from './paint.js';
 import { remember } from './moves.js';
-import { solve, showSolution, stopPlay, stateKey, cameWith } from './solve.js';
+import { solve, showSolution, stopPlay, stateKey, cameWith, stageName } from './solve.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
+import { cardWords, showCards, cardPicture, savePicture } from './share-card.js';
 import { showColors, shownColors } from './view3d.js';
 
 // Where a link leads: this page itself in a browser, the app's web page from the desktop app.
@@ -36,48 +37,89 @@ export function linkOf(solution) {
   return solution.link;
 }
 
-// What came of the press, under the solution or in the message whose button it was; link: shown to be
-// copied by hand.
-function tell(button, text, link) {
-  for (const old of document.querySelectorAll('.share-out')) old.remove();
-  const box = document.createElement('div');
-  box.className = 'share-out';
-  box.setAttribute('role', 'status');
-  const message = button.closest('.msg');
-  (message || $('solution')).appendChild(box);
+// ---------- the cards ----------
+
+let carded = null; // the solution whose cards are open: { solution, words, blob }
+// The cards of a solution (share-card.js), with the buttons that hand it on. received: it came from a
+// link; notes: what is to be told about it.
+export function openCards(solution, received, notes) {
+  const words = cardWords({ ...solution, stageName, notes }), own = carded = { solution, blob: null };
+  $('cards-title').textContent = t(received ? 'Paylaşılan çözüm' : 'Çözümü paylaş');
+  showCards($('cards-body'), words, solution.looks);
+  $('cards-out').replaceChildren();
+  $('cards-watch').hidden = !received;
+  $('cards-link').classList.toggle('primary', !received);
+  $('cards-link').textContent = t(phone() ? 'Bağlantıyı paylaş' : 'Bağlantıyı kopyala');
+  $('cards-picture').textContent = t('Görseli kaydet');
+  $('cards-picture').disabled = true;
+  linkOf(solution);
+  // Drawn before its button is pressed: a browser opens its list of apps only right after a press.
+  cardPicture(words, solution.looks, base().replace(/^\w+:\/\/|\/renderer\/.*$|\/$/g, '')).then((blob) => {
+    if (carded !== own) return;
+    own.blob = blob;
+    if (sendable(blob)) $('cards-picture').textContent = t('Görseli paylaş');
+    $('cards-picture').disabled = false;
+  }, () => {}); // no picture: its button stays grey
+  if (!$('cards').open) $('cards').showModal();
+  $('cards-body').scrollTop = 0;
+  $(received ? 'cards-watch' : 'cards-link').focus();
+}
+
+const phone = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
+const pictureName = 'rubik-cube-solver.png';
+const asFile = (blob) => new File([blob], pictureName, { type: 'image/png' });
+const sendable = (blob) => phone() && !!navigator.canShare?.({ files: [asFile(blob)] });
+
+// The picture: to the phone's list of apps, elsewhere to a file.
+export async function sharePicture() {
+  const { blob, solution } = carded || {};
+  if (!blob) return;
+  if (!sendable(blob)) { savePicture(blob, pictureName); return; }
+  // The link goes with it as its text, unless it is too long for a message.
+  const link = await linkOf(solution).catch(() => '');
+  try { await navigator.share({ files: [asFile(blob)], ...(link && link.length <= LONG ? { text: link } : {}) }); } catch (err) {
+    if (err.name !== 'AbortError') savePicture(blob, pictureName);
+  }
+}
+
+// What came of the press, under the cards; link: shown to be copied by hand.
+function tell(text, link) {
+  const box = $('cards-out');
+  box.replaceChildren();
   box.appendChild(document.createElement('span')).textContent = text;
-  if (link) {
-    const field = document.createElement('input');
-    field.readOnly = true;
-    field.value = link;
-    field.setAttribute('aria-label', t('Çözümün bağlantısı'));
-    field.addEventListener('focus', () => field.select());
-    box.appendChild(field);
-    field.focus();
-    field.select();
-  } else setTimeout(() => box.remove(), 9000);
-  if (message) box.scrollIntoView({ block: 'nearest' });
+  if (!link) return;
+  const field = document.createElement('input');
+  field.readOnly = true;
+  field.value = link;
+  field.setAttribute('aria-label', t('Çözümün bağlantısı'));
+  field.addEventListener('focus', () => field.select());
+  box.appendChild(field);
+  field.focus();
+  field.select();
 }
 
 // On a phone its own list of apps to share with, elsewhere the clipboard; where neither works the link
 // is shown, selected.
-export async function shareSolution(solution, button) {
+export async function shareLink() {
+  const own = carded;
+  if (!own) return;
+  const say = (...args) => { if (carded === own) tell(...args); };
   let link;
-  try { link = await linkOf(solution); } catch { tell(button, t('Bu çözüm bağlantıya sığmıyor.')); return; }
+  try { link = await linkOf(own.solution); } catch { say(t('Bu çözüm bağlantıya sığmıyor.')); return; }
   const whole = holdsMoves(link.slice(link.indexOf(MARK) + MARK.length));
   const more = [!whole && t('Hamleler bağlantıya sığmadı, içinde yok: çözüm, bağlantının açıldığı yerde yeniden hesaplanır. Hamleler farklı çıkabilir; büyük bulmacalarda bu bir dakikadan uzun sürebilir.'),
     link.length > LONG && t('Bağlantı uzun ({n} karakter): bazı mesajlaşma uygulamaları kesebilir.', { n: link.length })].filter(Boolean).join(' ');
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+  if (phone()) {
     try {
       await navigator.share({ title: 'Rubik Cube Solver', url: link });
-      if (more) tell(button, more);
+      if (more) say(more);
       return;
     } catch (err) { if (err.name === 'AbortError') return; } // closed without choosing: nothing to say
   }
   try {
     await navigator.clipboard.writeText(link);
-    tell(button, [t(whole ? 'Bağlantı kopyalandı: açan, bu bulmacayı ve çözümünü görür.' : 'Bağlantı kopyalandı: açan, bu bulmacayı görür.'), more].filter(Boolean).join(' '));
-  } catch { tell(button, [t('Bağlantı kopyalanamadı; aşağıda seçili, elle kopyala.'), more].filter(Boolean).join(' '), link); }
+    say([t(whole ? 'Bağlantı kopyalandı: açan, bu bulmacayı ve çözümünü görür.' : 'Bağlantı kopyalandı: açan, bu bulmacayı görür.'), more].filter(Boolean).join(' '));
+  } catch { say([t('Bağlantı kopyalanamadı; aşağıda seçili, elle kopyala.'), more].filter(Boolean).join(' '), link); }
 }
 
 // ---------- a link opened ----------
@@ -149,13 +191,17 @@ export async function openShared(code, first) {
       { code, count: made.count, same: made.same, still: () => cube === made.cube && stateKey() === key });
     if (solving === own) solving = null;
     if (!done && !solving && history.state?.shared === code) leave();
+    if (done && solution) openCards(solution, true);
     return done;
   }
-  showSolution({ moves: made.moves, stages: made.stages, shared: code });
+  const way = showSolution({ moves: made.moves, stages: made.stages, shared: code });
   keep(code);
+  const photo = made.photo && t('Fotoğraflar bağlantıyla gitmez: yüzlerde örnek resimler var, hamleler aynı.');
   note([t(made.solves ? 'Paylaşılan bir çözüm: {n} hamle. ▶ ile adım adım izle.'
     : made.solves === false ? 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Sonunda küp tümüyle çözülmüş olmaz.'
       : 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Küpü çözüp çözmedikleri denenmedi.', { n: made.moves.length }), guessWarning(), labels,
-    made.photo && t('Fotoğraflar bağlantıyla gitmez: yüzlerde örnek resimler var, hamleler aynı.')].filter(Boolean).join(' '));
+    photo].filter(Boolean).join(' '));
+  openCards(way, true, [made.solves === false ? t('Hamlelerin sonunda küp tümüyle çözülmüş olmaz.')
+    : made.solves ? '' : t('Hamlelerin küpü çözüp çözmediği denenmedi.'), photo]);
   return true;
 }

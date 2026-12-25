@@ -47,17 +47,23 @@ export async function shareSelfTest() {
   await solve('short');
   const link = await linkOf(solution);
   $('share').click();
-  const box = await until(() => document.querySelector('#solution .share-out'));
-  out.button = !!box && !!box.textContent && (!box.querySelector('input') || box.querySelector('input').value === link);
+  const dialog = $('cards'), cards = [...dialog.querySelectorAll('.card')], drawnOn = (c) => c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3] === 255;
+  out.cards = dialog.open && cards.length === 3 && [...cards[0].querySelectorAll('canvas')].filter(drawnOn).length === 2 && $('cards-watch').hidden
+    && cards[1].textContent.includes(solution.moves.join('  ')) && cards[2].querySelectorAll('dt').length === solution.stages.length;
+  out.picture = !!await until(() => !$('cards-picture').disabled);
+  $('cards-link').click();
+  const box = await until(() => $('cards-out').textContent && $('cards-out'));
+  out.button = !!box && (!box.querySelector('input') || box.querySelector('input').value === link);
   out.message = !!$('messages').lastElementChild.querySelector('button.share');
   out.address = link.startsWith('http') && link.includes('/renderer/') && (await decodeShare(link.split('#s=')[1])).moves.length === solution.moves.length;
   closeSolution();
-  out.closed = !document.querySelector('#solution .share-out');
+  out.closed = !dialog.open;
 
   // The app already open: a link put in its address is opened, and taken out of the address.
   await mix('skewb', ['UFR']);
   location.hash = '#s=' + link.split('#s=')[1];
-  out.whileOpen = !!await until(() => solution && solution.shared) && puzzle === '3x3' && !location.hash && !!history.state?.shared;
+  out.whileOpen = !!await until(() => solution && solution.shared) && puzzle === '3x3' && !location.hash && !!history.state?.shared
+    && !!await until(() => dialog.open) && !$('cards-watch').hidden;
   // One that cannot be opened leaves it on screen, and a page loaded again opens it still.
   const good = link.split('#s=')[1], shown = solution;
   for (const [name, code, busy] of [['kept', good.slice(0, -5), false], ['keptBusy', good, true]]) {

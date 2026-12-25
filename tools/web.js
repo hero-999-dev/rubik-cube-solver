@@ -29,6 +29,20 @@ fs.copyFileSync(src('guide.md'), out('guide.md'));
 fs.copyFileSync(src('icon.png'), out('icon.png'));
 fs.writeFileSync(out('icon-192.png'), shrinkPng(fs.readFileSync(src('icon.png')), 192));
 
+// What a messaging app shows of a link to the site: a picture and two lines. The same for every link:
+// the solution in one stands after its #, which is never sent, so no app or server can draw it.
+// Those apps want whole addresses, so the page has to know where it will stand: on Vercel, on the
+// GitHub Pages of this repository or of a fork, and otherwise as on the Pages of this one.
+const [owner, repo] = (process.env.GITHUB_REPOSITORY || 'hero-999-dev/rubik-cube-solver').split('/');
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL + '/' : `https://${owner}.github.io/${repo}/`;
+const about = 'Build a puzzle from photos and solve it step by step. A shared link opens the puzzle with its solution.';
+const preview = [['name', 'description', about], ['property', 'og:type', 'website'], ['property', 'og:site_name', 'Rubik Cube Solver'],
+  ['property', 'og:title', 'Rubik Cube Solver'], ['property', 'og:description', about], ['property', 'og:url', site + 'renderer/'],
+  ['property', 'og:image', site + 'preview.jpg'], ['property', 'og:image:type', 'image/jpeg'],
+  ['property', 'og:image:width', '1200'], ['property', 'og:image:height', '630'],
+  ['property', 'og:image:alt', 'A scrambled cube from the front and from behind, beside its solution'],
+  ['name', 'twitter:card', 'summary_large_image']].map(([kind, name, text]) => `\n  <meta ${kind}="${name}" content="${text}">`).join('');
+
 // cubejs comes from the worker, not from Node's require.
 change(out('solver', 'solve.js'), [
   ["import { createRequire } from 'node:module';\n", ''],
@@ -40,7 +54,7 @@ change(out('renderer', 'index.html'), [
   ['<script type="module" src="app.js"></script>', '<script src="rcs.js"></script>\n<script type="module" src="app.js"></script>'],
   ['<title>Rubik Cube Solver</title>', '<title>Rubik Cube Solver</title>\n  <link rel="icon" href="../icon.png">'
     + '\n  <link rel="manifest" href="../manifest.webmanifest">\n  <link rel="apple-touch-icon" href="../icon-192.png">'
-    + '\n  <meta name="theme-color" content="#14161b">\n  <meta name="mobile-web-app-capable" content="yes">'],
+    + '\n  <meta name="theme-color" content="#14161b">\n  <meta name="mobile-web-app-capable" content="yes">' + preview],
 ]);
 // Installable: on a phone the browser offers to put the app on the home screen, where it opens on
 // its own, full screen, and with no network (sw.js keeps every file on the device).
@@ -65,7 +79,7 @@ fs.writeFileSync(out('index.html'), `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rubik Cube Solver</title>
+  <title>Rubik Cube Solver</title>${preview}
   <script>location.replace('renderer/' + location.search + location.hash);</script>
   <noscript><meta http-equiv="refresh" content="0; url=renderer/"></noscript>
   <link rel="icon" href="icon.png">
@@ -90,6 +104,7 @@ fs.writeFileSync(out('index.html'), `<!doctype html>
     .replace("'__VERSION__'", JSON.stringify(hash.digest('hex').slice(0, 12)))
     .replace('__FILES__', JSON.stringify(urls, null, 1)));
 }
+fs.copyFileSync(src('web', 'preview.jpg'), out('preview.jpg')); // after the list: nobody needs it with no network
 let files = 0, bytes = 0;
 const count = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
   const full = path.join(dir, e.name);
