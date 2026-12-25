@@ -3,7 +3,7 @@
 // link is opened; saved or sent as a picture. All of it is drawn on this device.
 import { qrCode } from '../core/qr.js';
 import { t } from './i18n.js';
-import { $, PUZZLES, PUZZLE_LABEL, view, cube } from './state.js';
+import { $, PUZZLE_LABEL, view, cube, tonesOf } from './state.js';
 
 const SIDE = 1000; // the pixels of the look at the puzzle
 
@@ -54,10 +54,6 @@ export const WIDE = 1080, HIGH = 1440;
 const EDGE = 72, CODE = 300;
 const LIGHT = '#ffffff', DARK = '#17181c';
 
-// The colours a puzzle can have, by its place in the list: under white letters, on black, under black letters.
-const TONES = [['#0b7a55', '#34d399', '#8fe3c0'], ['#1f4fd8', '#6f9bff', '#ffd23f'], ['#7a3fd1', '#b794ff', '#cdb8ff'], ['#b3246b', '#ff7ab6', '#ffb3d1'],
-  ['#0a7285', '#3fd0e6', '#9be4ef'], ['#a34a00', '#ffb347', '#ffc98a'], ['#4a47c9', '#9d9bff', '#bcd0ff'], ['#c8340f', '#ff8a3d', '#ff9e80']];
-
 // What a poster says and shows. moves: how many; solves: they solve the puzzle; link: null when there is none.
 export function posterOf({ start, moves, look, guess }, solves, link, home) {
   const own = link && qrCode(link), n = moves.length;
@@ -70,7 +66,7 @@ export function posterOf({ start, moves, look, guess }, solves, link, home) {
     see: t(own ? 'Adım adım izlemek için okut' : 'Uygulamayı açmak için okut'),
     code: own || qrCode(home),
     look, box: look && bounds(look),
-    tones: TONES[Math.max(0, PUZZLES.indexOf(start.puzzle)) % TONES.length],
+    tones: tonesOf(start.puzzle),
   };
 }
 

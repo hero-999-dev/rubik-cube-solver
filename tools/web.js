@@ -54,7 +54,7 @@ change(out('renderer', 'index.html'), [
   ['<script type="module" src="app.js"></script>', '<script src="rcs.js"></script>\n<script type="module" src="app.js"></script>'],
   ['<title>Rubik Cube Solver</title>', '<title>Rubik Cube Solver</title>\n  <link rel="icon" href="../icon.png">'
     + '\n  <link rel="manifest" href="../manifest.webmanifest">\n  <link rel="apple-touch-icon" href="../icon-192.png">'
-    + '\n  <meta name="theme-color" content="#14161b">\n  <meta name="mobile-web-app-capable" content="yes">' + preview],
+    + '\n  <meta name="theme-color" content="#0c0d0f">\n  <meta name="mobile-web-app-capable" content="yes">' + preview],
 ]);
 // Installable: on a phone the browser offers to put the app on the home screen, where it opens on
 // its own, full screen, and with no network (sw.js keeps every file on the device).
@@ -66,8 +66,8 @@ fs.writeFileSync(out('manifest.webmanifest'), JSON.stringify({
   start_url: './renderer/',
   scope: './',
   display: 'standalone',
-  background_color: '#14161b',
-  theme_color: '#14161b',
+  background_color: '#0c0d0f',
+  theme_color: '#0c0d0f',
   icons: [
     { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

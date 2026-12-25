@@ -9,7 +9,7 @@ import { sudokuPictures } from '../core/sudoku.js';
 import { hasNet, slotOf, slotFacelets } from './net.js';
 import { paintable } from '../core/unfold.js';
 import { t } from './i18n.js';
-import { rcs, $, puzzle, KIND, view, net, set, cube, shown, picked, timer, learn } from './state.js';
+import { rcs, $, puzzle, KIND, view, net, set, cube, shown, picked, timer, learn, showTones } from './state.js';
 import { showPalette } from './paint.js';
 import { showColors } from './view3d.js';
 import { remember, setWideTurns, buildTurnButtons } from './moves.js';
@@ -106,6 +106,7 @@ export function setPuzzle(name, made) {
   if (cube && !made) remember();
   if (name !== puzzle) pending.forEach(unread);
   set.puzzle(name);
+  showTones(name);
   set.cube(made || freshPuzzle(name));
   set.queue(Promise.resolve());
   set.picked(null);

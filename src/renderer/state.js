@@ -17,6 +17,14 @@ setLang(localStorage.getItem('lang') || (document.documentElement.classList.cont
 // Dark, warm light, and white (the first light theme).
 export const THEMES = ['dark', 'light', 'white'];
 export const setTheme = (theme) => { document.documentElement.dataset.theme = THEMES.includes(theme) ? theme : 'dark'; };
+// The colours a puzzle has on its poster and in the window, by its place in the list: under white
+// letters, on black, under black letters.
+const TONES = [['#0b7a55', '#34d399', '#8fe3c0'], ['#1f4fd8', '#6f9bff', '#ffd23f'], ['#7a3fd1', '#b794ff', '#cdb8ff'], ['#b3246b', '#ff7ab6', '#ffb3d1'],
+  ['#0a7285', '#3fd0e6', '#9be4ef'], ['#a34a00', '#ffb347', '#ffc98a'], ['#4a47c9', '#9d9bff', '#bcd0ff'], ['#c8340f', '#ff8a3d', '#ff9e80']];
+export const tonesOf = (name) => TONES[Math.max(0, PUZZLES.indexOf(name)) % TONES.length];
+export function showTones(name) {
+  tonesOf(name).forEach((color, i) => document.documentElement.style.setProperty(['--tone', '--tone-night', '--tone-pale'][i], color));
+}
 setTheme(localStorage.getItem('theme'));
 translatePage(document);
 // The puzzles in the order of the list at the top left, those that are alike under one heading.
