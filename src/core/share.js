@@ -7,7 +7,8 @@
 // Version 1 holds the moves:
 //   bytes  1. the puzzle's name: its length, its letters
 //          2. what is in it: 1 marks, 2 measured colours, 4 pictures that came from photos,
-//             8 letters that are labels only (cube.labels, marks.js)
+//             8 letters that are labels only (cube.labels, marks.js). 1 is for plain cubes, 2 and 8 for
+//             them and the boxes of layout.js (those came later: older readers refuse such a link)
 //          3. the state, a byte each: a plain cube's squares as colours (order of facelets()), another
 //             cube's pieces and a twisty puzzle's as rotation numbers, a clock's 19 numbers
 //          4. [1] a byte a square: 0 none, or its place in MARKS
@@ -42,6 +43,7 @@ import { PATTERNS } from './patterns.js';
 import { marksNow, putMarks } from './marks.js';
 import { isValid } from './validate.js';
 import { reachable } from './reach.js';
+import { BOXES } from './layout.js';
 
 export const MOST_TEXT = 32768; // letters in a link's text
 export const MOST_BYTES = 65536; // bytes, unpacked
@@ -70,6 +72,8 @@ const build = (name) => {
   return new Cube(Number(size[1]));
 };
 const plain = (cube) => !cube.twisty && cube.kind === 'nxn';
+// The puzzles drawn in colours of their own when photos showed them.
+export const hasLook = (puzzle) => BOXES.includes(puzzle) || plain(build(puzzle));
 // The puzzles whose moves a link may leave out: they have one way of being solved, and reachable() can
 // tell whether turns solve a state (on a big twisty puzzle in seconds: the solver's process asks it). No other puzzle's answers get that long.
 const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.clock && !!cube.def.big);
@@ -163,7 +167,7 @@ const stateBase = (cube) => (plain(cube) ? COLORS.length : cube.clock ? 12 : cub
 // How the puzzle stands now: { state, marks, labels }, marks null when no square has one, labels: its
 // letters name no colours.
 export function snapshot(cube) {
-  if (cube.twisty) return { state: cube.state, marks: null };
+  if (cube.twisty) return { state: cube.state, marks: null, labels: !!cube.labels };
   if (!plain(cube)) return { state: cube.cubies.map((c) => wayAt.get(keyOf(c.m))), marks: null };
   const marks = marksNow(cube);
   return { state: cube.facelets().map((c) => COLORS.indexOf(c)), marks: marks.some(Boolean) ? marks : null, labels: !!cube.labels };
@@ -199,6 +203,8 @@ export async function encodeShare({ puzzle, state, marks = null, look = null, ph
     if (i === undefined) throw new Error('move');
     return i;
   });
+  if ((look || labels) && !hasLook(puzzle)) throw new Error('look');
+  if (look && ![...COLORS].every((c) => Number.isInteger(look[c]))) throw new Error('look');
   const colours = look && [...COLORS].flatMap((c) => [look[c] >> 16 & 255, look[c] >> 8 & 255, look[c] & 255]);
   const marked = marks && marks.map((m) => MARKS.indexOf(m || null));
   const head = (to) => {
@@ -282,7 +288,7 @@ export async function decodeShare(text) {
 
   const puzzle = String.fromCharCode(...list(byte(24), 126));
   const cube = build(puzzle), flags = byte(15), squares = plain(cube);
-  if (!squares && flags & 11) throw new Error('flags');
+  if (!squares && flags & 1 || flags & 10 && !hasLook(puzzle)) throw new Error('flags');
   if (flags & 4 && puzzle !== 'picture' && puzzle !== 'sudoku') throw new Error('flags');
   if (!whole && !anew(cube)) throw new Error('puzzle');
   // So many numbers below base: a byte each, or all of them as one number.
@@ -297,7 +303,8 @@ export async function decodeShare(text) {
   stand(cube);
   const marks = flags & 1 ? values(state.length, MARKS.length).map((v) => MARKS[v]) : null;
   const look = flags & 2 ? Object.fromEntries([...COLORS].map((c) => [c, byte() * 65536 + byte() * 256 + byte()])) : null;
-  const mark = () => { if (marks) putMarks(cube, marks); cube.labels = !!(flags & 8); };
+  const mark = () => { if (marks) putMarks(cube, marks); };
+  cube.labels = !!(flags & 8);
   const apart = () => new Set(cube.cubies.map((c) => cube.position(c).map((v) => Math.round(v * 1000) || 0).join())).size === cube.cubies.length;
 
   if (!whole) {

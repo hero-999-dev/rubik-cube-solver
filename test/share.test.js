@@ -10,7 +10,8 @@ import { countMarks, marksNow, putMarks, middles } from '../src/core/marks.js';
 import { inverse } from '../src/core/lessons/index.js';
 import { PATTERNS } from '../src/core/patterns.js';
 import { reachable } from '../src/core/reach.js';
-import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare, holdsMoves } from '../src/core/share.js';
+import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare, holdsMoves, hasLook } from '../src/core/share.js';
+import { BOXES } from '../src/core/layout.js';
 import { solveAny } from '../src/solver/index.js';
 import { WORDS } from '../src/renderer/i18n.js';
 
@@ -40,7 +41,7 @@ for (const puzzle of NAMES)
     c.apply(mix.join(' '));
     const moves = back(mix, puzzle), stages = [{ label: 'Merkezler', count: 1 }, { label: 'Kenarlar', count: moves.length - 1 }];
     if (plain(c)) putMarks(c, Array.from({ length: 6 * c.n * c.n }, (_, i) => [null, 'guess', 'doubt', 'place'][i % 4]));
-    const look = plain(c) ? LOOK : null, photo = puzzle === 'picture' || puzzle === 'sudoku';
+    const look = hasLook(puzzle) ? LOOK : null, photo = puzzle === 'picture' || puzzle === 'sudoku';
     const text = await encodeShare({ puzzle, ...snapshot(c), look, photo, moves, stages });
     assert.match(text, /^1[rz][\w-]+$/);
     assert.ok(text.length < MOST_TEXT);
@@ -251,6 +252,28 @@ for (const [puzzle, [mix, pattern, text]] of Object.entries(FROZEN_2))
     assert.equal(how(r.cube), how(fresh(puzzle).apply(mix)));
     assert.equal(r.same(moves), true);
   });
+
+test('a box read in colours of its own keeps them in both kinds of link', async () => {
+  for (const puzzle of BOXES) {
+    const c = new Twisty(puzzle);
+    c.apply('R2 U2');
+    c.labels = true;
+    const sent = { puzzle, ...snapshot(c), look: LOOK, moves: ['U2', 'R2'] };
+    for (const text of [await encodeShare(sent), await encodeShare({ ...sent, most: 0 })]) {
+      const r = await decodeShare(text);
+      assert.deepEqual(r.look, LOOK, puzzle);
+      assert.equal(r.cube.labels, true, puzzle);
+      assert.equal(how(r.cube), how(c));
+    }
+    assert.equal((await decodeShare(await encodeShare({ ...sent, look: null, labels: false }))).look, null);
+  }
+  // Other puzzles have none, and one with a colour missing is not sent black.
+  const skewb = { puzzle: 'skewb', ...snapshot(new Twisty('skewb').apply('UFR')), moves: ["UFR'"] };
+  assert.ok(await decodeShare(await encodeShare(skewb)));
+  await assert.rejects(encodeShare({ ...skewb, look: LOOK }), /look/);
+  await assert.rejects(encodeShare({ puzzle: '3x3', ...snapshot(new Cube(3).apply('R')), moves: ["R'"], look: { W: 1 } }), /look/);
+  for (const flag of [1, 2, 8]) await assert.rejects(decodeShare(craft([...name('skewb'), flag, ...Array(40).fill(0)])), /flags/);
+});
 
 const bad = (text, why) => assert.rejects(decodeShare(text), (e) => e instanceof Error, why);
 const solved3 = [...'WRGYOB'].flatMap((c) => Array(9).fill('WYROGB'.indexOf(c)));

@@ -1,6 +1,6 @@
 // A link for each solution: made, handed on, and opened. All of it is in the address after the #
 // (core/share.js), which a browser never sends anywhere, so the link needs no server.
-import { snapshot, encodeShare, decodeShare, holdsMoves } from '../core/share.js';
+import { snapshot, encodeShare, decodeShare, holdsMoves, hasLook } from '../core/share.js';
 import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
 import { t } from './i18n.js';
@@ -22,7 +22,7 @@ const LONG = 2000; // a link of more letters is not sent whole by some messaging
 
 // The puzzle on screen as a solution starts from it: how it stands, what it is drawn with.
 export const startNow = () => ({
-  puzzle, ...snapshot(cube), look: !cube.twisty && cube.kind === 'nxn' ? shownColors() : null, photo: !!cube.pictures?.photo,
+  puzzle, ...snapshot(cube), look: hasLook(puzzle) ? shownColors() : null, photo: !!cube.pictures?.photo,
 });
 
 // The link of a solution, made once. It is ready before the button is pressed: a browser lets a page
@@ -136,7 +136,8 @@ export async function openShared(code, first) {
   view.recolor();
   showPalette();
   drawNet();
-  const labels = made.cube.labels && t(made.look ? 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'
+  // A box's letters stand for usual colours on other faces: nothing to tell.
+  const labels = made.cube.labels && !made.cube.twisty && t(made.look ? 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi ve küp fotoğraflardaki renklerle gösteriliyor. Eldeki küple karşılaştır.'
     : 'Bu küpün renkleri alışılmış renklerden farklı: benzer renkler bir araya getirildi. Ekrandaki renkler fotoğraftakiler değil, yalnızca onların yerini tutuyor.');
   if (!made.moves) {
     // Solved here as if «Çöz» were pressed, so any change to the puzzle ends it the same way.
