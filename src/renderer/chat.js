@@ -58,7 +58,7 @@ export function note(text) {
 export function appState() {
   const state = { puzzle, solved: cube.isSolved() && !cube.pasted, faces: null, note: lastNote, language: LANGS[getLang()] };
   state.ways = [...$('method').options].map((o) => o.value);
-  if (cube.twisty) state.turns = cube.moves();
+  if (cube.twisty) state.turns = cube.handMoves();
   // Squares no photo showed, and squares read with doubt, while any are left on the cube.
   const marks = countMarks(cube);
   if (marks.guess || marks.doubt) state.guessed = marks;

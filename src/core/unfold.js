@@ -231,6 +231,7 @@ export function netOf(cube) {
       const own = f.sticker || inset(f.points, f.normal, 0.05) || f.points;
       stickers.push({ points: own.map((p) => to(net.place[k](turn(c.m, p)))), color: f.color });
     }));
+  else if (cube.bent) return bentNet(cube, solid, net);
   else cube.cubies.forEach((slot, s) => {
     const occupant = at[s];
     if (!occupant) return;
@@ -258,6 +259,37 @@ export function netOf(cube) {
   return {
     width: (w + 2 * pad) * UNIT, height: (h + 2 * pad) * UNIT,
     faces: net.faces.map((f, k) => f.points.map((p) => to(net.place[k](p)))), stickers, silver: !!solid.silver,
+  };
+}
+
+// A puzzle out of shape: its pieces stand out over the edges of its faces, so the faces are drawn further apart
+// and every side of every piece where it now stands, the ones further out on top; there is no place to paint.
+const APART = 1.4;
+function bentNet(cube, solid, net) {
+  const mean = (list) => [0, 1].map((k) => list.reduce((sum, p) => sum + p[k], 0) / list.length);
+  const flat = net.faces.map((f, k) => f.points.map((p) => net.place[k](p)));
+  const away = flat.map((points) => mean(points).map((v) => v * (APART - 1)));
+  const moved = (k, p) => [p[0] + away[k][0], p[1] + away[k][1]];
+  // Seen straight at each face, beyond its edges too, where net.place folds a point back: along its first
+  // side, and across it to the side the face lies on.
+  const onto = net.faces.map(({ points: [a, b, c] }, k) => {
+    const [A, B, C] = flat[k], e = unit(sub(b, a)), E = unit([B[0] - A[0], B[1] - A[1], 0]);
+    const up = sub(sub(c, a), scale(e, dot(sub(c, a), e))), n = unit(up);
+    const s = dot(sub(c, a), e), N = [0, 1].map((i) => (C[i] - A[i] - s * E[i]) / Math.hypot(...up));
+    return (p) => { const d = sub(p, a); return [0, 1].map((i) => A[i] + dot(d, e) * E[i] + dot(d, n) * N[i]); };
+  });
+  const stickers = cube.cubies.flatMap((c) => solid.faces(c).filter((f) => f.color).map((f) => {
+    const normal = turn(c.m, f.normal), k = net.faces.findIndex((x) => near(x.normal, normal, 1e-4));
+    const points = (f.sticker || inset(f.points, f.normal, 0.05) || f.points).map((p) => turn(c.m, p));
+    return { points: points.map((p) => moved(k, onto[k](p))), color: f.color, mark: markOn(c, f), out: dot(points[0], normal) };
+  })).sort((a, b) => a.out - b.out);
+  const faces = flat.map((points, k) => points.map((p) => moved(k, p)));
+  const all = [...faces, ...stickers.map((s) => s.points)].flat(), [low, high] = [Math.min, Math.max].map((of) => [0, 1].map((k) => of(...all.map((p) => p[k]))));
+  const pad = 0.04 * Math.max(high[0] - low[0], high[1] - low[1]);
+  const to = (points) => points.map((p) => p.map((v, k) => (v - low[k] + pad) * UNIT));
+  return {
+    width: (high[0] - low[0] + 2 * pad) * UNIT, height: (high[1] - low[1] + 2 * pad) * UNIT,
+    faces: faces.map(to), stickers: stickers.map(({ points, color, mark }) => ({ points: to(points), color, mark })), silver: false,
   };
 }
 

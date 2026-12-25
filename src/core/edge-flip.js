@@ -1,6 +1,6 @@
-// Middle edges of a 3x5x5 that stand flipped while all else is right: the turns made by hand on the app's
-// 3x5x5 (the narrow faces by a half only) never lead there, but quarter turns of the narrow faces do, out of
-// shape on the way. The moves below flip such edges and nothing else; the app makes them as the extra turns of
+// Middle edges of a 3x5x5 that stand flipped while all else is right: the turns that keep
+// a 3x5x5 in shape (the narrow faces by a half) never lead there, but quarter turns of the narrow faces do, out
+// of shape on the way. The moves below flip such edges and nothing else; the app makes them as the extra turns of
 // its puzzle (core/twisty.js).
 //
 // Held with the wide faces on the left and right, F, U: the front and the top layer, E: the very
@@ -44,11 +44,13 @@ function placed(moves, up, front) {
 }
 
 // For a state turns cannot solve: the fewest middle edges to flip so that they can, or null when that is
-// not what is wrong. { state (after it), count, passes: [{ up, front (the letter in the middle of that face), moves }],
+// not what is wrong or it is out of shape. { state (after it), count, passes: [{ up, front (the letter in the middle of that face), moves }],
 // turns: the moves of all passes by the names they have on the app's puzzle as it stands }
 export function edgeFlips(kind, state) {
   if (kind !== 'cuboid355') return null;
-  const model = photoModel(kind), edges = middleEdges(model, state), cube = model.make();
+  const model = photoModel(kind);
+  if (state.some((r) => r >= model.group.length)) return null; // out of shape
+  const edges = middleEdges(model, state), cube = model.make();
   const sets = [...Array(1 << edges.length).keys()].slice(1).map((bits) => edges.filter((_e, i) => bits >> i & 1)).sort((a, b) => a.length - b.length);
   for (const set of sets) {
     const after = Array.from(state);

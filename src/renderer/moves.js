@@ -6,7 +6,7 @@ import { clearMarks } from '../core/marks.js';
 import { t } from './i18n.js';
 import { $, view, puzzle, cube, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
-import { describe, closeSolution, applyRun, straighten } from './solve.js';
+import { describe, closeSolution, applyRun } from './solve.js';
 import { dropLeft } from './photos-few.js';
 import { showColors, shownColors } from './view3d.js';
 import { showPalette } from './paint.js';
@@ -19,6 +19,7 @@ const UNDO_MOST = 200;
 const undoLists = { back: [], ahead: [] };
 export const keepOf = (c) => ({
   puzzle, cube: c, key: c.cubies.map((p) => String(p.m) + '/' + p.r + p.stickers.map((st) => st.color + (st.mark || '')).join('') + (p.marks ? JSON.stringify(p.marks) : '')).join('|'),
+  way: c.way, // how it went out of shape (core/twisty.js)
   pieces: c.cubies.map((p) => ({ m: Array.isArray(p.m) ? p.m.slice() : p.m, r: p.r, colors: p.stickers.map((st) => st.color), marks: p.stickers.map((st) => st.mark), signs: p.marks })),
   few: c.few, // the photos a guess was made from (photos-few.js): they are those of the cube as it stood
   labels: !!c.labels, // its letters name no colours (core/marks.js)
@@ -46,6 +47,7 @@ export function putBack(k) {
   if (cube !== k.cube) setPuzzle(k.puzzle, k.cube);
   if (cube.twisty) {
     cube.setState(k.pieces.map((p) => p.r));
+    cube.way = k.way;
     cube.cubies.forEach((p, i) => { p.marks = k.pieces[i].signs; });
   }
   else cube.cubies.forEach((p, i) => {
@@ -70,7 +72,6 @@ export function undo(way) {
     const from = undoLists[way], to = undoLists[way === 'back' ? 'ahead' : 'back'];
     const k = from.pop();
     if (!k) return;
-    straighten();
     to.push(keepOf(cube));
     closeSolution();
     putBack(k);
@@ -145,7 +146,7 @@ export function userTurn(face, suffix) {
 }
 
 // A random run of moves for the puzzle on screen.
-export const randomMoves = (length) => (cube.twisty ? cube.scramble(length) : scramble(cube.n, length));
+export const randomMoves = (length) => (cube.twisty ? cube.mix(length) : scramble(cube.n, length));
 
 export function doScramble() {
   closeSolution();
@@ -207,8 +208,8 @@ export function buildTurnButtons() {
     const shown = Object.entries(cube.def.turns).filter(([, def]) => levelOf(def) === wide);
     $('turns').classList.toggle('many', many);
     $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
-    $('turns').replaceChildren(...shown.map(([key, def]) => column(
-      [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => def.steps.includes(step))
+    $('turns').replaceChildren(...shown.map(([key]) => column(
+      [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => cube.hand[key].steps.includes(step))
         .map(([, suffix]) => button(key + suffix, () => pressTurn(key + suffix))))));
     if (many) {
       const key = button((wide > 1 ? /^\d*/.exec(shown[0][0])[0] : '') + 'w', () => { wideTurns = wide < most ? wide + 1 : 0; buildTurnButtons(); });

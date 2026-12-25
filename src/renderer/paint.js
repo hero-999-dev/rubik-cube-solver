@@ -27,10 +27,16 @@ const standing = (c) => JSON.stringify(c.cubies.map((q) => (c.twisty ? q.r : q.m
 const piecePaint = () => (cube.twisty && !cube.clock && !cube.def.glued) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
+  if (cube.bent) {
+    $('net-note').textContent = t('Biçimi bozukken boyanamaz: önce dar yüzleri geri döndürüp biçimine getir.');
+    clearTimeout(noteBack);
+    noteBack = setTimeout(drawNet, 2500);
+    return;
+  }
   if (!sticker) return;
   const target = cube, color = paint; // as they were when clicked: turns may still be running
   set.queue(queue.then(() => view.dragDone).then(() => {
-    if (cube !== target) return;
+    if (cube !== target || cube.bent) return;
     if (pinned.cube !== cube || pinned.at !== standing(cube)) pinned = { cube, at: '', list: [] };
     const pins = pinned.list, one = { slot: sticker.slot, dir: sticker.dir, color, side: sticker.side };
     const apart = (p) => [...p.slot, ...p.dir].some((x, k) => Math.abs(x - [...one.slot, ...one.dir][k]) > 1e-4);

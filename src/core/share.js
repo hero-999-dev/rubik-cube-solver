@@ -43,6 +43,7 @@ import { PATTERNS } from './patterns.js';
 import { marksNow, putMarks } from './marks.js';
 import { isValid } from './validate.js';
 import { reachable } from './reach.js';
+import { undoMoves } from './rewind.js';
 import { BOXES } from './layout.js';
 
 export const MOST_TEXT = 32768; // letters in a link's text
@@ -162,6 +163,7 @@ function unpack(bytes, count, base) {
 }
 // How many numbers a puzzle's state has, and what each is below.
 const stateSize = (cube) => (plain(cube) ? 6 * cube.n * cube.n : cube.cubies.length);
+// (a link without its moves holds no puzzle that is out of shape: it could not be solved anew).
 const stateBase = (cube) => (plain(cube) ? COLORS.length : cube.clock ? 12 : cube.twisty ? cube.built.group.length : WAYS.length);
 
 // How the puzzle stands now: { state, marks, labels }, marks null when no square has one, labels: its
@@ -293,7 +295,7 @@ export async function decodeShare(text) {
   if (!whole && !anew(cube)) throw new Error('puzzle');
   // So many numbers below base: a byte each, or all of them as one number.
   const values = (count, base) => (whole ? list(count, base - 1) : unpack(list(packedSize(count, base)), count, base));
-  const state = values(stateSize(cube), stateBase(cube));
+  const state = values(stateSize(cube), whole && cube.twisty && cube.built.full ? cube.built.full.group.length : stateBase(cube));
   const stand = (c) => {
     if (squares) c.setFacelets(state.map((v) => COLORS[v]));
     else if (c.twisty) c.setState(state);
@@ -353,6 +355,7 @@ export async function decodeShare(text) {
     }
     // Left unsolved only by a part of the way or a pattern, which a 3x3 alone has.
     solves = trial.isSolved();
+    if (cube.bent) cube.comeFrom(trial.state, undoMoves(cube, moves.map((m) => read.get(m))));
     if (!solves && (cube.twisty || cube.n !== 3 || reachable(cube) === false)) throw new Error('state');
   }
   return { puzzle, cube, look, photo: !!(flags & 4), moves, stages, solves,

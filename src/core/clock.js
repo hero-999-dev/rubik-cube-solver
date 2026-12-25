@@ -141,6 +141,8 @@ export class Clock {
   // Every dial at twelve, whichever side is in front.
   isSolved() { return this.cubies.every((c) => c.frame || c.r === 0); }
 
+  handMoves() { return this.moves(); }
+  mix() { return this.scramble(); }
   moves() { return [...CLOCK_ORDER.flatMap((key) => STEPS.map((step) => this.moveText(key, step))), 'y2']; }
 
   // A WCA scramble: each of the fourteen moves by a random number of hours (0 too), the clock

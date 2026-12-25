@@ -9,6 +9,8 @@ import { countMarks, clearMarks, markPieces } from '../src/core/marks.js';
 import { solveAny } from '../src/solver/index.js';
 import { edgeFlips, PAIR, ONE } from '../src/core/edge-flip.js';
 import { Twisty, firstBlocked } from '../src/core/twisty.js';
+import { undoMoves } from '../src/core/rewind.js';
+import { netOf } from '../src/core/unfold.js';
 import { inverse } from '../src/core/lessons/index.js';
 import { encodeShare, decodeShare } from '../src/core/share.js';
 import { seeded, shoot } from './shots-kit.js';
@@ -218,18 +220,81 @@ test('the 3x5x5 makes the flipping moves itself: out of shape on the way, back a
     assert.equal(seen(cube), from);
     cube.apply(flips.turns.slice(0, 5).join(' '));
     assert.ok(cube.bent && !cube.isSolved());
-    assert.equal(firstBlocked(cube, ['R']), 'R');
-    assert.equal(seen(cube.straighten()), from);
+    // Left there, it is known how to bring it back.
+    assert.equal(firstBlocked(cube, ['R', "U'", 'Fw']), null);
+    const [home] = cube.cameFrom();
+    assert.equal(seen(cube.apply(undoMoves(cube, home.moves.map((m) => cube.parse(m))).join(' '))), from);
     const rest = goal.isSolved() ? { moves: [] } : solveAny({ twisty: kind, state: flips.state }), moves = [...flips.turns, ...rest.moves];
     assert.equal(new Twisty(kind).setState(start).apply(moves.join(' ')).isSolved(), true);
     const back = await decodeShare(await encodeShare({ puzzle: kind, state: start, moves, stages: [{ label: 'Eşlik', count: moves.length }] }));
     assert.deepEqual([back.moves, back.solves, back.fits], [moves, true, null]);
   }
   assert.deepEqual([...names].sort().join(''), 'BDEFSU');
-  // Nothing made by hand changes: neither the turns there are nor their places in links already sent.
+  // The turns that keep it in shape stay, and so do the places of all in links already sent.
   const plain = new Twisty(kind);
   assert.equal(plain.built.group.length, 8);
   assert.deepEqual(plain.moves().filter((m) => plain.extraMoves().includes(m)), []);
   assert.ok(plain.scramble(200).every((m) => plain.moves().includes(m)));
+  assert.equal(plain.extraMoves().slice(0, 14).join(' '), "U U' D D' F F' B B' E E' E2 S S' S2");
   assert.match(plain.describe("E'"), /orta katmanı/);
+});
+
+// Two outlines drawn flat that share more than an edge: no side of either keeps them apart.
+const over = (a, b) => ![a, b].some((poly) => poly.some((p, i) => {
+  const q = poly[(i + 1) % poly.length], n = [q[1] - p[1], p[0] - q[0]], size = Math.hypot(...n);
+  const [s, r] = [a, b].map((list) => list.map((v) => (v[0] * n[0] + v[1] * n[1]) / size));
+  return Math.max(...s) <= Math.min(...r) + 0.01 || Math.max(...r) <= Math.min(...s) + 0.01;
+}));
+
+test('a 3x5x5 turned out of shape by hand: nothing lies across a cut, the way back is known, the net shows it', () => seeded(355, () => {
+  const model = new Twisty('cuboid355'), { def, pieces } = model.built, all = model.handMoves();
+  for (const move of ["U'", 'Uw', "Fw'", 'B', 'R', 'Uw2']) assert.ok(all.includes(move), move);
+  for (const move of ['E', 'S', 'E2']) assert.ok(!all.includes(move), move);
+  assert.ok(!new Twisty('cuboid355').apply(model.scramble().join(' ')).bent);
+  // One layer a quarter round: every sticker shows, each on a spot of its own.
+  const spots = netOf(new Twisty('cuboid355').apply('U')).stickers.map((s) => [0, 1].map((k) => Math.round(s.points.reduce((sum, p) => sum + p[k], 0))).join());
+  assert.equal(new Set(spots).size, 110);
+  let bent = 0;
+  for (let round = 0; round < 12; round++) {
+    const cube = new Twisty('cuboid355'), mix = cube.mix(25);
+    for (const text of mix) {
+      cube.apply(text);
+      // Every piece as it stands is on one side of every cut that a turn goes along.
+      for (const [i, c] of cube.cubies.entries()) {
+        const points = pieces[i].faces.flatMap((f) => f.points).map((p) => c.m.map((row) => row.reduce((sum, v, k) => sum + v * p[k], 0)));
+        for (const cut of def.cuts) {
+          const far = points.map((p) => p.reduce((sum, v, k) => sum + v * cut.n[k], 0) - cut.d);
+          assert.ok(Math.min(...far) > -1e-6 || Math.max(...far) < 1e-6, text);
+        }
+      }
+    }
+    if (!cube.bent) continue;
+    bent++;
+    const flat = netOf(cube);
+    assert.equal(flat.stickers.length, 110);
+    for (const [i, a] of flat.stickers.entries())
+      for (const b of flat.stickers.slice(i + 1)) if (over(a.points, b.points)) {
+        // Only one right behind the other, hidden by it on the puzzle too.
+        const [m, n] = [a, b].map((s) => [0, 1].map((k) => s.points.reduce((sum, p) => sum + p[k] / s.points.length, 0)));
+        assert.ok(Math.hypot(m[0] - n[0], m[1] - n[1]) < 0.01, mix.join(' '));
+      }
+    const [home] = cube.cameFrom();
+    const back = new Twisty('cuboid355').setState(cube.state).apply(undoMoves(cube, home.moves.map((m) => cube.parse(m))).join(' '));
+    assert.ok(!back.bent);
+    assert.deepEqual(back.state, home.state);
+  }
+  assert.ok(bent > 6);
+}));
+
+test('a link holds a 3x5x5 out of shape with its answer, and the way back', async () => {
+  const cube = new Twisty('cuboid355').apply("U R Fw' B2 L Uw");
+  assert.ok(cube.bent);
+  const [home] = cube.cameFrom();
+  const moves = undoMoves(cube, ['U', 'R', "Fw'", 'B2', 'L', 'Uw'].map((m) => cube.parse(m)));
+  const text = await encodeShare({ puzzle: 'cuboid355', state: cube.state, moves, stages: [{ label: 'Şekil', count: moves.length }] });
+  const got = await decodeShare(text);
+  assert.deepEqual(got.cube.state, cube.state);
+  assert.deepEqual(got.moves, moves);
+  assert.ok(got.cube.cameFrom().length && home);
+  assert.ok(got.cube.apply(got.moves.join(' ')).isSolved());
 });

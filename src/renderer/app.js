@@ -103,7 +103,7 @@ window.addEventListener('keydown', (e) => {
   const face = e.key.toUpperCase();
   if (cube.twisty) {
     // Only the turns this puzzle has; a half-turn-only one takes the letter as that half turn.
-    const move = [face + (e.shiftKey ? "'" : ''), face + '2'].find((m) => cube.moves().includes(m));
+    const move = [face + (e.shiftKey ? "'" : ''), face + '2'].find((m) => cube.handMoves().includes(m));
     if (e.key.length === 1 && move) { pressTurn(move); return; }
   } else if (e.key.length === 1 && FACES.includes(face)) { userTurn(face, e.shiftKey ? "'" : ''); return; }
   if (!solution) return;
@@ -142,7 +142,7 @@ set.timer(createTimer({
   puzzleName: () => maybe(PUZZLE_LABEL[puzzle] || puzzle),
   scramble: () => {
     const mixed = freshPuzzle(puzzle);
-    const moves = mixed.twisty ? mixed.scramble() : scramble(mixed.n);
+    const moves = mixed.twisty ? mixed.mix() : scramble(mixed.n);
     for (const m of moves) mixed.applyParsed(mixed.twisty ? mixed.parse(m) : parseMove(m, mixed.n));
     return { moves, cube: mixed };
   },

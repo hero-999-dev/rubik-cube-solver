@@ -103,14 +103,14 @@ export async function boxSelfTest() {
   view.sync();
   const stood = cube.state.join();
   out.flipTold = await solve() && solution.stages[0].count === 12;
-  // Closed half way it stands as before.
+  // Closed half way it stays out of shape, as the one in hand does, and is solved from there.
   for (let i = 0; i < 5; i++) stepForward(0);
   await queue;
   out.flipBent = cube.bent;
+  const half = cube.state.join();
   closeSolution();
   await queue;
-  out.flipBack = !cube.bent && cube.state.join() === stood;
-  await solve();
+  out.flipBack = cube.bent && cube.state.join() === half && half !== stood && await solve() && solution.stages[0].label === 'Şekil';
   if (solution) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
   out.flipSolved = !!solution && cube.isSolved();
   setPuzzle('3x3');
