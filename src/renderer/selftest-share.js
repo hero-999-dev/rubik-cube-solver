@@ -49,7 +49,7 @@ export async function shareSelfTest() {
   $('share').click();
   const dialog = $('cards'), poster = $('cards-poster');
   await until(() => $('cards-styles').children.length);
-  out.cards = dialog.open && poster.width === 1080 && poster.height === 1440 && $('cards-watch').hidden
+  out.cards = dialog.open && document.fonts.check('600 20px Sora', 'a\u015f') && [...document.fonts].some((f) => f.status === 'loaded') && poster.width === 1080 && poster.height === 1440 && $('cards-watch').hidden
     && poster.getAttribute('aria-label').includes(solution.moves.length + ' ' + t('hamlede çözüldü'));
   // Each of the four styles makes another picture, and the one chosen is kept.
   {

@@ -11,7 +11,7 @@ import { remember } from './moves.js';
 import { solve, showSolution, stopPlay, stateKey, cameWith, stageName } from './solve.js';
 import { note } from './chat.js';
 import { guessWarning } from './guess.js';
-import { posterOf, drawPoster, showStyles, styleNow, pictureOf, savePicture } from './share-card.js';
+import { posterOf, fontReady, drawPoster, showStyles, styleNow, pictureOf, savePicture } from './share-card.js';
 import { showColors, shownColors } from './view3d.js';
 
 // Where a link leads: this page itself in a browser, the app's web page from the desktop app.
@@ -61,7 +61,7 @@ export async function openCards(solution, received, { solves = !solution.stages.
   if (!$('cards').open) $('cards').showModal();
   $('cards-body').scrollTop = 0;
   $(received ? 'cards-watch' : 'cards-link').focus();
-  const link = await linkOf(solution).catch(() => null);
+  const [link] = await Promise.all([linkOf(solution).catch(() => null), fontReady()]);
   if (carded !== own || !$('cards').open) return;
   const card = posterOf(solution, solves, link, base());
   poster.setAttribute('aria-label', [card.name, card.guess, card.n + ' ' + card.did].filter(Boolean).join(', '));

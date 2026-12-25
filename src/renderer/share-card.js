@@ -70,6 +70,9 @@ export function posterOf({ start, moves, look, guess }, solves, link, home) {
   };
 }
 
+// A canvas does not wait for a font: it is loaded before the first poster (both files: the second letter is in the other one).
+// Without it the system's own letters are drawn.
+export const fontReady = () => Promise.all([600, 800].map((weight) => document.fonts.load(`${weight} 20px Sora`, 'a\u015f'))).catch(() => {});
 const font = (size, weight = 600) => `${weight} ${size}px Sora, ${getComputedStyle(document.documentElement).getPropertyValue('--sans')}`;
 
 // One line of text, made smaller until it fits; its width comes back.

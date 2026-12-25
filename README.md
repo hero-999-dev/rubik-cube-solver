@@ -135,6 +135,8 @@ Where things are:
 [three.js](https://threejs.org) (MIT) draws the cube.
 [cubejs](https://github.com/ldez/cubejs) (MIT) supplies Kociemba's two-phase solver for the 3x3
 and the mirror cube. Their licences are copied into `src/vendor` by `tools/vendor.js`.
+[Sora](https://github.com/sora-xor/sora-font) (SIL Open Font License) is the typeface of the titles
+and the share cards; its licence is in `src/renderer/fonts`.
 
 ## License
 

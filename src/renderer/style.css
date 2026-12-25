@@ -1,3 +1,12 @@
+/* Sora (fonts/OFL.txt): titles, the clock and the posters. */
+@font-face {
+  font-family: Sora; font-weight: 600 800; font-display: swap; src: url(fonts/sora-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: Sora; font-weight: 600 800; font-display: swap; src: url(fonts/sora-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
   /* The puzzle's own colours, as on its poster (state.js: showTones): under white letters, on black, pale. */
   --tone: #1f4fd8;
@@ -24,8 +33,9 @@
   color-scheme: dark;
   /* Each system its own: Segoe UI on Windows, San Francisco on macOS, Ubuntu, Cantarell or Noto on Linux. */
   --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", sans-serif;
+  --title: Sora, var(--sans);
   --mono: Consolas, Menlo, "SF Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace;
-  /* One type scale for every text: --sans everywhere, --mono only for move notation (turn keys, the
+  /* One type scale for every text: --sans everywhere, --title for titles and the clock, --mono only for move notation (turn keys, the
      solution's moves). Small for notes, hints and captions; body for every label, control and message;
      head for dialog titles and the preview arrows; big for the move being played. */
   --fs-small: 12px;
@@ -177,7 +187,7 @@ progress { accent-color: var(--accent); }
 #puzzle-pick {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 1 auto;
   min-width: 200px; max-width: 100%; height: var(--ctl-h); margin-right: auto;
-  padding: 0 12px 0 14px; font-size: var(--fs-head); font-weight: 800; color: var(--text); background: var(--panel);
+  padding: 0 12px 0 14px; font-family: var(--title); font-size: var(--fs-head); font-weight: 800; color: var(--text); background: var(--panel);
 }
 #puzzle-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #puzzle-pick svg { flex: none; color: var(--muted); transition: transform .15s; }
@@ -415,7 +425,7 @@ html[data-theme="dark"] #web-theme .moon, html[data-theme="light"] #web-theme .s
 
 dialog { background: var(--panel); color: var(--text); border: 0; border-radius: 22px; width: 440px; padding: 22px; box-shadow: 0 24px 70px rgba(0, 0, 0, .4); }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
-dialog h2 { margin: 0 0 14px; font-size: 22px; font-weight: 800; line-height: 1.2; }
+dialog h2 { margin: 0 0 14px; font-family: var(--title); font-size: 22px; font-weight: 800; line-height: 1.2; }
 dialog label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--muted); }
 dialog label input, dialog label select { color: var(--text); }
 /* The card of a solution, its styles beside it; under it on a phone. */
@@ -495,7 +505,7 @@ html[data-mode=timer] #stage { flex: 0 0 auto; height: clamp(170px, 32vh, 320px)
   background: var(--panel);
 }
 #t-time {
-  font: 800 clamp(36px, 17cqi, 110px)/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -1px; color: var(--text);
+  font: 800 clamp(36px, 17cqi, 110px)/1 var(--title); font-variant-numeric: tabular-nums; letter-spacing: -1px; color: var(--text);
   transition: color .08s;
 }
 #t-hint { max-width: 520px; text-align: center; color: var(--muted); font-size: var(--fs-small); }
@@ -550,7 +560,7 @@ html[data-mode=learn] #stage { flex: 1 1 46%; min-height: 200px; }
 #l-head { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 #l-where { flex: 1; min-width: 0; }
 #l-puzzle { color: var(--text); font-weight: 600; }
-#l-title { margin: 2px 0 0; font-size: 22px; font-weight: 800; line-height: 1.2; }
+#l-title { margin: 2px 0 0; font-family: var(--title); font-size: 22px; font-weight: 800; line-height: 1.2; }
 #l-head button { flex: none; }
 #l-none { margin: 0; padding: 14px; font-size: var(--fs-body); }
 #l-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, 1fr); }
