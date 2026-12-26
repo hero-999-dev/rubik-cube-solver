@@ -6,8 +6,10 @@ const VERSION = '__VERSION__';
 const FILES = __FILES__;
 const CACHE = 'rcs-' + VERSION;
 
+// Each file is asked of the site itself: the browser's own copy may be of the build before (GitHub Pages
+// lets it be kept ten minutes), and would then stay in this build's cache.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

@@ -146,9 +146,13 @@ export function faceColors(image, found, n) {
   // bigger than the step, is something else: a glint on a dark sticker, a logo, two stickers run
   // together. It is read at its place in the rows and columns instead.
   let rough = lines();
-  const [stepU, stepV] = rough.map(stepOf);
+  // The outer layers of many big cubes are wider than the inner ones, which then say the step.
+  const wide = found.wide > 1 && seen.length === size && seen[0].length === size && found.cells.length === size ? found.wide : 1;
+  const [stepU, stepV] = rough.map((line) => stepOf(wide > 1 ? line.slice(1, -1) : line));
+  const layer = (i) => (i === 0 || i === size - 1 ? wide : 1);
   if (!(stepU > 0 && stepV > 0)) return { ok: false };
-  const odd = (c) => c.w < ODD * stepU || c.h < ODD * stepV || c.w > OVER * stepU || c.h > OVER * stepV;
+  const odd = (c, i = 1, j = 1) => c.w < ODD * stepU * layer(j) || c.h < ODD * stepV * layer(i)
+    || c.w > OVER * stepU * layer(j) || c.h > OVER * stepV * layer(i);
   if (seen.length > size || seen[0].length > size) {
     const worth = (c) => (!c ? 0 : odd(c) ? 0.25 : 1);
     const first = (count, sum) => {
@@ -162,7 +166,7 @@ export function faceColors(image, found, n) {
     seen = seen.map((row) => row.slice(c0, c0 + size));
     rough = lines();
   }
-  for (const row of seen) row.forEach((c, i) => { if (c && odd(c)) row[i] = null; });
+  seen.forEach((row, i) => row.forEach((c, j) => { if (c && odd(c, i, j)) row[j] = null; }));
   const stickers = seen.flat().filter(Boolean);
   if (!stickers.length) return { ok: false };
   const w = middle(stickers.map((c) => c.w)), h = middle(stickers.map((c) => c.h));
@@ -182,6 +186,20 @@ export function faceColors(image, found, n) {
     if (j >= 0) line.forEach((v, i) => { if (!Number.isFinite(v)) line[i] = line[j] + (i - j) * (k ? stepV : stepU); });
   });
   if (![...us, ...vs].every(Number.isFinite)) return { ok: false };
+
+  // Where a sticker lies that was not found: on the straight line through the others of its row and of its
+  // column, which lean in a photo taken at a slant; with few of them left, where the row and column lie.
+  const leaning = (pairs, at, plain) => {
+    if (pairs.length < 4) return plain;
+    const ma = pairs.reduce((s, [a]) => s + a, 0) / pairs.length, mb = pairs.reduce((s, [, b]) => s + b, 0) / pairs.length;
+    return mb + (at - ma) * pairs.reduce((s, [a, b]) => s + (a - ma) * (b - mb), 0) / pairs.reduce((s, [a]) => s + (a - ma) ** 2, 0);
+  };
+  const spot = (r, c) => seen[r][c] || {
+    u: leaning(seen.flatMap((row, i) => (row[c] ? [[vs[i], row[c].u]] : [])), vs[r], us[c]),
+    v: leaning(seen[r].flatMap((x, j) => (x ? [[us[j], x.v]] : [])), us[c], vs[r]),
+    w, h,
+  };
+  const spots = seen.map((row, r) => row.map((_c, c) => spot(r, c)));
 
   const { data, width, height } = image;
   const pixel = (u, v) => {
@@ -215,7 +233,7 @@ export function faceColors(image, found, n) {
   let guessed = 0;
   for (let r = 0; r < size; r++)
     for (let c = 0; c < size; c++) {
-      const at = seen[r][c] || { u: us[c], v: vs[r], w, h };
+      const at = spots[r][c];
       if (!seen[r][c]) guessed++;
       const cw = at.w > 0 ? Math.min(at.w, w) : w, ch = at.h > 0 ? Math.min(at.h, h) : h;
       let points = [];
@@ -244,7 +262,7 @@ export function faceColors(image, found, n) {
       let grey = 0, sides = 0;
       for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (c + dc < 0 || c + dc >= size || r + dr < 0 || r + dr >= size) continue;
-        const way = dc ? between(at.u, at.v, us[c + dc], at.v, 0.15 * ch) : between(at.u, at.v, at.u, vs[r + dr], 0.15 * cw);
+        const way = dc ? between(at.u, at.v, spots[r][c + dc].u, at.v, 0.15 * ch) : between(at.u, at.v, at.u, spots[r + dr][c].v, 0.15 * cw);
         if (!(way[0] < total)) continue; // nothing darker than the sticker lies that way
         grey += way[1]; sides++;
       }

@@ -16,21 +16,39 @@
   const short = async (payload) => (await (shortLane || (shortLane = lane()))).call('short', payload);
   const settings = async () => ({ cli: '', model: '', effort: '', choices: {}, clis: [], web: true });
 
+  // The update notice of the page (renderer/update.js), told also what came before it listened.
+  let news = null, hear = null;
+  const tell = (state) => { news = state; if (hear) hear(state); };
+
   document.documentElement.classList.add('web');
   // Every file kept on the device, so the app installed on a phone opens with no network.
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    // A newer build takes the page over a few seconds after it opened, while the files on the screen
-    // are still the ones kept before: the page is then loaded once more, unless it was touched by then
-    // (what was begun in it would be lost; the newer build then shows the next time the page opens).
-    const kept = !!navigator.serviceWorker.controller;
-    let again = false, touched = false;
+    // A newer build takes the page over once its files are kept, while the files on the screen are
+    // still the ones before: a page nobody touched is loaded once more, and in one that was touched
+    // (what was begun in it would be lost) the update notice offers it.
+    let kept = !!navigator.serviceWorker.controller, again = false, touched = false;
     for (const what of ['pointerdown', 'keydown', 'drop', 'paste']) addEventListener(what, () => { touched = true; }, { capture: true, passive: true });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!kept || again || touched) return;
+      if (!kept) { kept = true; return; } // the first build kept is the one on the screen
+      if (again) return;
+      if (touched) { tell({ phase: 'ready' }); return; }
       again = true;
       location.reload();
     });
-    navigator.serviceWorker.register(new URL('../sw.js', document.baseURI), { scope: new URL('../', document.baseURI).pathname }).catch(() => {});
+    navigator.serviceWorker.register(new URL('../sw.js', document.baseURI), { scope: new URL('../', document.baseURI).pathname, updateViaCache: 'none' }).then((reg) => {
+      // The browser looks for a newer build only when a page is loaded, and a phone keeps an installed
+      // app open in the background for days: so it is also looked for each time the app comes back to
+      // the screen (at most once a minute) and every hour it stays there.
+      let last = Date.now();
+      const look = (wait) => {
+        if (document.visibilityState !== 'visible' || Date.now() - last < wait) return;
+        last = Date.now();
+        reg.update().catch(() => {}); // no network: the next time
+      };
+      document.addEventListener('visibilitychange', () => look(6e4));
+      addEventListener('online', () => look(6e4));
+      setInterval(() => look(36e5), 6e5);
+    }).catch(() => {});
   }
   window.rcs = {
     chat: async () => ({ error: 'not-found' }),
@@ -42,6 +60,9 @@
     fit: (payload) => call('fit', payload),
     few: (payload) => call('few', payload),
     short,
+    onUpdate: (cb) => { hear = cb; if (news) cb(news); },
+    updateGo: async () => location.reload(),
+    updateLater: async () => tell(null),
     getSettings: settings,
     setSettings: settings,
     findClis: settings,

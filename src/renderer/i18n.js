@@ -2733,6 +2733,10 @@ export const WORDS = {
   'Güncelleme indiriliyor: {v} · %{p}': ['Downloading the update: {v} · {p}%', 'Pobieranie aktualizacji: {v} · {p}%',
     'Téléchargement de la mise à jour : {v} · {p} %', 'Descargando la actualización: {v} · {p} %', 'Baixando a atualização: {v} · {p}%',
     'Download dell’aggiornamento: {v} · {p}%', 'Update wird heruntergeladen: {v} · {p} %'],
+  'Yeni sürüm hazır. Güncelleyince ekrandaki bulmaca sıfırlanır.': ['New version ready. Updating resets the puzzle on the screen.',
+    'Nowa wersja gotowa. Aktualizacja resetuje układankę na ekranie.', 'Nouvelle version prête. La mise à jour réinitialise le puzzle à l’écran.',
+    'Nueva versión lista. Al actualizar se reinicia el puzle de la pantalla.', 'Nova versão pronta. Atualizar reinicia o quebra-cabeça da tela.',
+    'Nuova versione pronta. L’aggiornamento azzera il puzzle sullo schermo.', 'Neue Version bereit. Beim Aktualisieren wird das Puzzle auf dem Bildschirm zurückgesetzt.'],
   'Yeni sürüm başlatılıyor…': ['Starting the new version…', 'Uruchamianie nowej wersji…', 'Démarrage de la nouvelle version…',
     'Iniciando la nueva versión…', 'Iniciando a nova versão…', 'Avvio della nuova versione…', 'Neue Version wird gestartet…'],
   'Güncellenemedi ({why}). Bu sürüm olduğu gibi çalışmaya devam ediyor.': [

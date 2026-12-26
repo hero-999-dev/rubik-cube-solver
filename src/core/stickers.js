@@ -711,13 +711,88 @@ function faceAt(all, step, dark) {
   return square(found, dark);
 }
 
+// ---- a face followed from sticker to sticker ----
+// On most big cubes made the outer layers are wider than the inner ones, so their stickers stand in no
+// even grid; and in a photo taken a little at a slant the columns of a big face lean so far that one
+// column at the top stands over another at the bottom. Both are read by going from each sticker to the
+// one beside it, whatever its width: across to one as high, down to one as wide.
+const BESIDE = [-0.12, 0.45]; // the gap between two stickers side by side, as a share of the smaller one's side
+const WIDEST = 2.6; // the widest an outer layer is taken to be, in widths of the one inside it
+const WIDER = 1.12; // and from here on it counts as wider
+
+function followed(boxes) {
+  const small = (a, b) => Math.min(a.w, a.h, b.w, b.h);
+  const fair = boxes.filter((b) => Math.abs(Math.log(b.w / b.h)) < Math.log(WIDEST) + 0.1);
+  // The nearest box that lies beside each, to the right (across) or below, or -1.
+  const next = (across) => fair.map((a) => {
+    let best = -1, least = Infinity;
+    fair.forEach((b, i) => {
+      const far = across ? b.u - a.u : b.v - a.v, off = across ? b.v - a.v : b.u - a.u;
+      if (a === b || far <= 0 || far >= least) return;
+      const s = small(a, b), gap = far - (across ? a.w + b.w : a.h + b.h) / 2;
+      if (Math.abs(off) > 0.3 * s || gap < BESIDE[0] * s || gap > BESIDE[1] * s) return;
+      if (Math.abs(Math.log(across ? a.h / b.h : a.w / b.w)) > 0.3) return;
+      best = i; least = far;
+    });
+    return best;
+  });
+  const links = fair.map(() => []);
+  for (const across of [true, false])
+    next(across).forEach((b, a) => {
+      if (b < 0) return;
+      const [r, c] = across ? [0, 1] : [1, 0];
+      links[a].push([b, r, c]); links[b].push([a, -r, -c]);
+    });
+  const at = new Array(fair.length).fill(null);
+  let best = null;
+  for (let from = 0; from < fair.length; from++) {
+    if (at[from]) continue;
+    at[from] = [0, 0];
+    const group = [from];
+    for (let k = 0; k < group.length; k++)
+      for (const [b, r, c] of links[group[k]]) if (!at[b]) { at[b] = [at[group[k]][0] + r, at[group[k]][1] + c]; group.push(b); }
+    if (group.length < 16 * FULL || (best && group.length <= best.length)) continue;
+    best = group;
+  }
+  if (!best) return null;
+  const rs = best.map((i) => at[i][0]), cs = best.map((i) => at[i][1]);
+  const r0 = Math.min(...rs), c0 = Math.min(...cs), rows = Math.max(...rs) - r0 + 1, cols = Math.max(...cs) - c0 + 1;
+  if (rows < 4 || cols < 4 || rows > 2 * MOST || cols > 2 * MOST) return null;
+  const found = Array.from({ length: rows }, () => new Array(cols).fill(null));
+  for (const i of best) {
+    const [r, c] = [at[i][0] - r0, at[i][1] - c0], now = found[r][c];
+    if (!now || weight(fair[i]) > weight(now)) found[r][c] = fair[i];
+  }
+  const cells = square(found);
+  return cells && cells.length >= 4 && outerOf(cells) ? cells : null;
+}
+
+// How many times as wide as the inner layers the outer ones of a face are: 1 when all are about as
+// wide. 0 when it is not the face of such a cube: inner layers of several widths, or outer ones that
+// differ from side to side (a mirror cube, something beside the cube taken for a row of it).
+function outerOf(cells) {
+  const mid = (list) => list.sort((x, y) => x - y)[list.length >> 1];
+  const ratios = [];
+  for (const line of [cells.map((row) => mid(row.filter((c) => c && c.h > 0).map((c) => c.h))),
+    cells[0].map((_c, j) => mid(cells.filter((row) => row[j] && row[j].w > 0).map((row) => row[j].w)))]) {
+    const n = line.length;
+    if (line.some((v) => !(v > 0))) return 0;
+    for (let i = 2; i < n - 1; i++) if (Math.abs(Math.log(line[i] / line[i - 1])) > 0.2) return 0;
+    ratios.push(line[0] / line[1], line[n - 1] / line[n - 2]);
+  }
+  const mean = ratios.reduce((sum, x) => sum + x, 0) / 4;
+  if (mean > WIDEST || mean < 0.85 || ratios.some((x) => Math.abs(Math.log(x / mean)) > 0.2)) return 0;
+  return mean < WIDER ? 1 : mean;
+}
+
 // The stickers of one face of a cube of any size (2x2 to 21x21): what was found is sorted into the
 // rows and columns it stands in, a step apart, and the largest square of them that is nearly full
 // is the face, unless it is of three rows and they bend. How large it is is how large the cube looks in this photo; the
 // caller compares the six photos before it believes the number.
 // image: { data (RGBA bytes), width, height }.
 // Returns { ok: false } when no face is seen, or { ok, angle: degrees the face is turned, rows,
-// cols (rows = cols), cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its
+// cols (rows = cols), wide: how many times as wide as the others its outer rows and columns are,
+// cells: rows of { x, y: the middle of the sticker in the picture, bw, bh: its
 // box in pixels of the picture; all NaN where nothing was found } }.
 export function findFace(image) {
   // By brightness alone, as the stickers of a black cube stand out, and by colour as well, for a
@@ -846,6 +921,10 @@ function faceFrom(seen) {
     const { us, vs } = places(loose);
     best = { cells: loose.map((line, i) => line.map((b, j) => b || lone(loose, us[j], vs[i]) || { u: us[j], v: vs[i], w: NaN, h: NaN })) };
   }
+  // The face followed from sticker to sticker, when it is larger: rows lost for being wider, or leaning.
+  // Two bars of a layer twice as wide make a square of its corner's size: asked once more with nothing joined.
+  const led = [followed(all), followed(seen.boxes)].filter(Boolean).sort((x, y) => y.length - x.length)[0];
+  if (led && (!best || led.length > best.cells.length)) best = { cells: led };
   if (!best || (best.cells.length === 3 && bendOf(best.cells) > BENT)) return { ok: false };
   const { cells } = best;
   return {
@@ -853,6 +932,7 @@ function faceFrom(seen) {
     angle,
     rows: cells.length,
     cols: cells.length,
+    wide: cells.length >= 4 ? outerOf(cells) || 1 : 1,
     cells: cells.map((line) => line.map((c) => (c
       ? { x: (c.u * cos - c.v * sin) * f, y: (c.u * sin + c.v * cos) * f, bw: c.w * f, bh: c.h * f }
       : { x: NaN, y: NaN, bw: NaN, bh: NaN }))),

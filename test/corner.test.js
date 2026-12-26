@@ -31,6 +31,14 @@ test('three faces at a corner are read at their places, and no colour is wrong w
   assert.ok(clean >= 4, 'only ' + clean + ' of 5 without a wrong colour');
 });
 
+test('a corner photo of a cube whose outer layers are wider is read at its places', () => {
+  for (const [n, outer] of [[4, 1.15], [4, 1.3], [5, 1.15]]) {
+    const { image, truth } = photo(n, deal(n, 6), { from: [1, 1.1, 1], seed: 6, outer }), got = findCorner(image), note = n + ' ' + outer;
+    assert.equal(got.n, n, note);
+    rightPlaces(got, truth, note);
+  }
+});
+
 test('two faces at an edge are read as F and R', () => {
   const { image, truth } = photo(3, deal(3, 7), { from: [1, 0.1, 1.15] }), got = findCorner(image);
   rightPlaces(got, truth, 'edge');

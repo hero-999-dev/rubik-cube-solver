@@ -28,7 +28,9 @@ const SEEN = { W: [212, 214, 206], Y: [214, 190, 52], R: [172, 34, 38], O: [226,
 // other; shadow { angle, at, soft, dark }: a band of shade over a part of the face, its border
 // `soft` pixels wide; glare { x, y, r, by }: a pale patch of reflected light; contrast: values
 // pulled toward middle grey (below 1) or away from it; gamma: the camera's exposure curve bent.
-function picture(face, { paint = SEEN, body = [34, 30, 28], light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1 } = {}) {
+// outer: how many times as wide as the others the outer rows are; near: how much nearer the camera the
+// top right of the face is than its bottom left, which makes rows and columns lean.
+function picture(face, { paint = SEEN, body = [34, 30, 28], light = 1, cast = [1, 1, 1], noise = 0, glint = false, random = seeded(7), slope = null, shadow = null, glare = null, contrast = 1, gamma = 1, outer = 1, near = 0 } = {}) {
   const width = 600, height = 600, data = new Uint8ClampedArray(width * height * 4);
   const n = Math.round(Math.sqrt(face.length)), pitch = 420 / n, side = Math.round(pitch * 128 / 140);
   const part = (v) => Math.round(v * side / 128);
@@ -43,7 +45,19 @@ function picture(face, { paint = SEEN, body = [34, 30, 28], light = 1, cast = [1
   };
   fill(0, 0, width, height, [228, 206, 176]);
   fill(84, 84, 516, 516, body);
-  face.forEach((letter, i) => {
+  if (outer !== 1 || near) {
+    const inner = 420 / (n - 2 + 2 * outer), gap = 12 / 140 * inner;
+    const edges = Array.from({ length: n + 1 }, (_x, i) => (i === 0 ? 0 : i === n ? 420 : inner * (outer + i - 1)));
+    const cell = (v) => { for (let i = 0; i < n; i++) if (v >= edges[i] + gap / 2 && v < edges[i + 1] - gap / 2) return i; return -1; };
+    for (let y = 60; y < 540; y++)
+      for (let x = 60; x < 540; x++) {
+        const u = (x - 300) / 210, v = (y - 300) / 210, w = 1 + near * (u - v) / 2;
+        const a = 210 * (1 + u * w), b = 210 * (1 + v * w);
+        if (a < -10 || b < -10 || a > 430 || b > 430) continue;
+        const c = cell(a), q = cell(b);
+        fill(x, y, x + 1, y + 1, c < 0 || q < 0 ? body : paint[face[q * n + c]]);
+      }
+  } else face.forEach((letter, i) => {
     const x = 96 + Math.round(pitch * (i % n)), y = 96 + Math.round(pitch * Math.floor(i / n));
     fill(x, y, x + side, y + side, paint[letter]);
     if (glint) fill(x + part(70), y + part(20), x + part(96), y + part(44), [250, 250, 250], false);
@@ -498,6 +512,34 @@ Object.entries(EVEN).forEach(([name, effect], k) => {
     for (const n of sizes) readUnder(n, name, effect);
   });
 });
+// On most big cubes made the outer layers are wider than the inner ones.
+for (const [n, outer] of [[4, 1.3], [5, 1.2], [6, 1.5], [7, 1.3], [8, 2], [9, 1.6], [12, 1.4], [15, 1.3]])
+  test(`a ${n}x${n} whose outer rows are ${outer} times as wide is read whole`, () => {
+    const colors = new Cube(n).apply(scramble(n, 0, seeded(201 + n)).join(' ')).facelets();
+    const seen = facesOf(colors, n).map((face, f) => {
+      const image = picture(face, { ...LIGHTS[f], outer, noise: 4, random: seeded(31 + f) }), found = findFace(image);
+      assert.equal(found.ok, true);
+      assert.deepEqual([found.rows, found.cols], [n, n], 'face ' + f);
+      assert.ok(Math.abs(found.wide / outer - 1) < 0.15, 'told as ' + found.wide);
+      const got = faceColors(image, found, n);
+      assert.equal(got.ok, true);
+      assert.equal(got.guessed, 0);
+      return got.cells;
+    });
+    const named = nameColors(seen);
+    assert.equal(named.ok, true);
+    assert.deepEqual(named.faces, facesOf(colors, n));
+  });
+
+test('the rows of a big face that lean in the photo are all found, wide outer ones or not', () => {
+  const r = seeded(5);
+  for (const [n, outer] of [[9, 1], [12, 1], [12, 1.4], [14, 1]]) {
+    const found = findFace(picture(Array.from({ length: n * n }, () => 'WYROGB'[Math.floor(r() * 6)]), { outer, near: 0.08, noise: 4 }));
+    assert.equal(found.ok, true);
+    assert.deepEqual([found.rows, found.cols], [n, n], n + ' ' + outer);
+  }
+});
+
 // The cubes bigger than 12x12 under every even effect as well.
 for (const n of [13, 14, 15])
   test(`every even light leaves the reading of a ${n}x${n} as it is`, () => {

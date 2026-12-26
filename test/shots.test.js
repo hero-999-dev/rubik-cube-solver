@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { photoModel, canRead, sq1Canon, BOXES } from '../src/core/layout.js';
 import { readShot, fromReads, readBoth, readPhotos, photoKinds, reachOf } from '../src/core/shots.js';
-import { Twisty } from '../src/core/twisty.js';
+import { Twisty, TWISTY } from '../src/core/twisty.js';
 import { Cube, scramble } from '../src/core/cube.js';
 import { solveAny } from '../src/solver/index.js';
 import { findFace } from '../src/core/stickers.js';
@@ -93,6 +93,24 @@ for (const [kind, seed] of [['pyraminx', 3], ['skewb', 5], ['dino', 7]]) {
     assert.equal(p.apply(s.moves.join(' ')).isSolved(), true);
   });
 }
+
+// Toys are not all made to the proportions drawn here: the same puzzle with its cuts nearer to the
+// middle or further from it.
+for (const [kind, by] of [['megaminx', 0.93], ['megaminx', 1.08], ['pyraminx', 1.15], ['fto', 1.2], ['domino', 0.75], ['cuboid355', 0.87]])
+  test(`a ${kind} whose cuts stand ${by} times as far out is read all the same`, () => {
+    const made = `${kind} made ${by}`;
+    TWISTY[made] = { ...TWISTY[kind], cuts: TWISTY[kind].cuts.map((c) => ({ ...c, d: c.d * by })) };
+    try {
+      const model = photoModel(kind), other = photoModel(made), p = new Twisty(kind);
+      assert.equal(other.parts.length, model.parts.length);
+      const keys = TWISTY[kind].solve, random = seeded(3);
+      for (let i = 0; i < 25; i++) p.apply(keys[Math.floor(random() * keys.length)] + (/^(domino|cuboid)/.test(kind) ? '2' : ''));
+      const rs = [...p.state];
+      const r = readPhotos(kind, other.planes.map((pl, i) => shoot(other, rs, pl.n, { size: 600, noise: 8, tilt: 0.06, random: seeded(50 + i) })));
+      assert.equal(r.ok, true, r.error);
+      assert.ok([r.state, ...r.others].some((s) => sameLook(model, s, rs)));
+    } finally { delete TWISTY[made]; }
+  });
 
 // The boxes: several real puzzles may fit the photos, so the one photographed is looked for among the
 // readings, and a single reading at no more than this cost is what the app calls certain.

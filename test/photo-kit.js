@@ -24,8 +24,12 @@ export function deal(n, seed, paint = {}) {
 // A photo of the cube: for every point of the picture, where the line of sight from the camera
 // meets the cube. from: which way the camera stands; far: how many cubes away; glare: a spot of
 // light laid over the sticker { face, i, by, wide }; paint, body: the colours of the stickers and of the cube
-// between them; tint: of the light.
-export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h = 420, glare = null, seed = 1, paint = PAINT, body = [20, 20, 22], tint = [1, 1, 1] } = {}) {
+// between them; tint: of the light; outer: how many times as wide as the others the outer layers are.
+export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h = 420, glare = null, seed = 1, paint = PAINT, body = [20, 20, 22], tint = [1, 1, 1], outer = 1 } = {}) {
+  // Where a point of an even cube lies on this one, and back.
+  const inner = 2 * n / (n - 2 + 2 * outer), rim0 = inner * (n - 2) / 2;
+  const put = (v) => (Math.abs(v) <= n - 2 ? v * inner / 2 : Math.sign(v) * (rim0 + (Math.abs(v) - n + 2) * inner * outer / 2));
+  const even = (v) => (Math.abs(v) <= rim0 ? v * 2 / inner : Math.sign(v) * (n - 2 + (Math.abs(v) - rim0) * 2 / inner / outer));
   const length = Math.hypot(...from), eye = from.map((v) => v / length * far * n * 2), ahead = from.map((v) => -v / length);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const flat = cross(ahead, [0, 1, 0]), right = flat.map((v) => v / Math.hypot(...flat)), up = cross(right, ahead);
@@ -38,7 +42,7 @@ export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h =
   for (const f of Object.keys(SIDES)) {
     if (eye[SIDES[f]] <= n) continue;
     truth[f] = faces[f].map((colour, i) => {
-      const cell = faceCell(f, Math.floor(i / n), i % n, n), middle = cell.slice();
+      const cell = faceCell(f, Math.floor(i / n), i % n, n), middle = cell.map(put);
       at.set(f + cell.join(), i);
       middle[SIDES[f]] = n;
       const [x, y] = seen(middle);
@@ -49,8 +53,9 @@ export function photo(n, faces, { from = [1, 1.05, 1.1], far = 3.4, w = 420, h =
   const look = (x, y) => {
     const ray = ahead.map((v, k) => v + ((x - w / 2) * right[k] - (y - h / 2) * up[k]) / zoom);
     for (const f of Object.keys(truth)) {
-      const axis = SIDES[f], t = (n - eye[axis]) / ray[axis], p = eye.map((v, k) => v + t * ray[k]);
-      if (p.some((v, k) => k !== axis && Math.abs(v) > n)) continue;
+      const axis = SIDES[f], t = (n - eye[axis]) / ray[axis], q = eye.map((v, k) => v + t * ray[k]);
+      if (q.some((v, k) => k !== axis && Math.abs(v) > n)) continue;
+      const p = q.map((v, k) => (k === axis ? v : even(v)));
       const cell = p.map((v, k) => (k === axis ? n - 1 : Math.min(n - 1, 2 * Math.floor((v + n) / 2) - n + 1)));
       const rim = p.some((v, k) => k !== axis && Math.abs(v - cell[k]) > 0.84);
       return (rim ? body : paint[faces[f][at.get(f + cell.join())]]).map((v, k) => v * LIGHT[f] * tint[k]);
