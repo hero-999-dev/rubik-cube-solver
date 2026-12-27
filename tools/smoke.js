@@ -30,4 +30,18 @@ if (!fs.existsSync(file)) {
 }
 const result = JSON.parse(fs.readFileSync(file, 'utf8'));
 console.log(JSON.stringify(result, null, 1));
+// What failed, on the error stream: a log that keeps only that still says it.
+if (!result.ok) {
+  const bad = [];
+  const walk = (value, at) => {
+    if (value === false) bad.push(at.join('.'));
+    else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, [...at, k]);
+  };
+  const { ok, error, untranslated = {}, solved = {}, ...rest } = result;
+  if (error) bad.push('error: ' + error);
+  walk(rest, []);
+  for (const [name, s] of Object.entries(solved)) if (!s.found || !s.solved) bad.push('solved.' + name + ' ' + JSON.stringify(s));
+  for (const [lang, texts] of Object.entries(untranslated)) if (texts.length) bad.push('untranslated.' + lang + ' ' + JSON.stringify(texts));
+  console.error('FAILED (or false):\n' + bad.join('\n').slice(0, 6000));
+}
 process.exit(result.ok ? 0 : 1);
