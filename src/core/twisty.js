@@ -1377,7 +1377,8 @@ export class Twisty {
 
   // What a turn does, in words. The words are Turkish and each is a whole text with {parts}; say
   // gives a text in another language (the app's i18n), and without one the Turkish is filled in.
-  // A turn's text is what is turned, or [what is turned with {c} in it, the corner's three words].
+  // A turn's text is what is turned, or [what is turned with {c} in it, the corner's three
+  // words, or its faces' letters, which are the same in every language].
   describe(text, say = fill) {
     let move;
     try { move = this.parse(text); } catch { return String(text); }
@@ -1397,7 +1398,7 @@ export class Twisty {
       : say(move.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
     if (t.until !== undefined) return say(t.text, { how });
     const [what, at] = [].concat(t.text);
-    let turned = say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' });
+    let turned = say(what, { c: at ? at.split('-').map((w) => (/^[A-Z]+$/.test(w) ? w : say(w))).join('-') : '' });
     if (t.wide) turned = say(t.wide === 3 ? '{face} ve altındaki üç katmanı' : t.wide === 2 ? '{face} ve altındaki iki katmanı' : '{face} ve altındaki katmanı', { face: turned });
     const out = say('{what}, {look} {how}', { what: turned, look: say(this.def.look), how });
     return out.charAt(0).toUpperCase() + out.slice(1);

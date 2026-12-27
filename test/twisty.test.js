@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Twisty, TWISTY, stepOf, firstBlocked } from '../src/core/twisty.js';
 import { solveAny } from '../src/solver/index.js';
 import { STORED } from '../src/solver/cycles.js';
+import { t, setLang, missing } from '../src/renderer/i18n.js';
 
 const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, floppy: 9, fto: 42, megaminx: 62, gigaminx: 242, kilominx: 20, square1: 18, square2: 26,
   minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, ivy: 10, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44, cuboid355: 66,
@@ -194,5 +195,19 @@ test('a glued puzzle is not scrambled by turning one face to and fro', () => {
     const p = new Twisty(name), faces = p.scramble().map((m) => p.parse(m).turn);
     assert.equal(faces.length, 25, name);
     assert.ok(faces.every((f, k) => f !== faces[k - 1]), name);
+  }
+});
+
+test('no word of a move is asked for in another language that has none: the letters of a face are not words', () => {
+  setLang('en');
+  try {
+    missing.clear();
+    for (const kind of Object.keys(TWISTY)) {
+      const p = new Twisty(kind);
+      for (const [key, d] of Object.entries(p.def.turns)) for (const step of d.steps) p.describe(p.moveText(key, step), t);
+    }
+    assert.deepEqual([...missing], []);
+  } finally {
+    setLang('tr');
   }
 });
