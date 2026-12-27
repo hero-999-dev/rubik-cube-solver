@@ -178,7 +178,7 @@ const deepest = () => (cube.twisty && !cube.clock ? Math.max(...Object.values(cu
 export let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
 export const setWideTurns = (v) => { wideTurns = v; };
 export function buildTurnButtons() {
-  $('turns').classList.remove('many', 'long');
+  $('turns').classList.remove('many', 'long', 'rows');
   $('turns').style.gridTemplateColumns = '';
   const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
   const button = (text, act) => {
@@ -196,8 +196,10 @@ export function buildTurnButtons() {
     return;
   }
   if (cube.twisty && cube.def.square1) {
-    // Square-1: the top, the bottom (30° and 90° either way) and «/».
-    $('turns').replaceChildren(...[['(1,0)', '(-1,0)', '(3,0)', '(-3,0)'], ['(0,1)', '(0,-1)', '(0,3)', '(0,-3)'], ['/']]
+    // Square-1: each layer that turns (30° and 90° either way) and «/»; two layers, or four (Super Square-1).
+    const layers = (cube.def.rounds || ['U', 'D']).length;
+    const steps = (i) => [1, -1, 3, -3].map((n) => `(${Array.from({ length: layers }, (_, j) => (j === i ? n : 0)).join(',')})`);
+    $('turns').replaceChildren(...[...Array.from({ length: layers }, (_, i) => steps(i)), ['/']]
       .map((texts) => column(texts.map((text) => button(text, () => pressTurn(text))))));
     return;
   }
@@ -206,6 +208,8 @@ export function buildTurnButtons() {
     // one deeper each time (Teraminx: U, Uw, 3Uw) and back to the outside after the deepest.
     const most = deepest(), many = most > 0, wide = many ? Math.min(wideTurns, most) : 0;
     const shown = Object.entries(cube.def.turns).filter(([, def]) => levelOf(def) === wide);
+    // The twenty corners of a Redi Dodecahedron stand in two rows.
+    $('turns').classList.toggle('rows', shown.length > 12);
     $('turns').classList.toggle('many', many);
     $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
     $('turns').replaceChildren(...shown.map(([key]) => column(

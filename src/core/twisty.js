@@ -31,6 +31,7 @@ const skewbTurns = (what) => Object.fromEntries(CORNERS.map((c, i) => [cornerNam
 }]));
 const skewbCuts = CORNERS.slice(0, 4).map((c) => ({ n: c.map((v) => v * S3), d: 0 }));
 const fill = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (all, name) => (name in vars ? vars[name] : all));
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const quarter = (cut, side, text) => ({ cut, side, order: 4, steps: [1, -1, 2], text });
 const half = (cut, side, text) => ({ cut, side, order: 4, steps: [2], text });
 
@@ -100,6 +101,19 @@ function square1Pieces() {
   return out;
 }
 const SQ_STEPS = [1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5];
+// Super Square-1: four layers of the same height, each cut as a thick layer of the Square-1; there is no
+// middle layer. «/» turns the right half of all four over, so the outer two layers trade pieces with
+// each other and the inner two with each other: the two pairs never mix.
+function superSquare1Pieces() {
+  const out = [];
+  for (const y of [0.5, 0, -0.5, -1])
+    for (let k = 0; k < 4; k++)
+      for (const [from, to] of [[90 * k - 15, 90 * k + 15], [90 * k + 15, 90 * k + 75]])
+        out.push([{ n: [0, 1, 0], d: y + 0.5, color: null }, { n: [0, -1, 0], d: -y, color: null },
+          { n: across(from).map((v) => -v), d: 0, color: null }, { n: across(to), d: 0, color: null }]
+          .filter((p) => Math.abs(p.d) < 0.9)); // the top and the bottom of the box are its own planes
+  return out;
+}
 // Square-2: a Square-1 with every corner cut in two along its diagonal, so each thick layer is twelve
 // pieces of 30° (an edge, and to its right and left the halves of two corners) and no piece ever
 // lies across the cut of «/».
@@ -120,8 +134,8 @@ function square2Pieces() {
 // layers) and 4Uw (four). level: which set of keys shows the turn (app: the «w» key).
 const tetra = (r) => [['B', 'G'], ['U', 'Y'], ['L', 'B'], ['R', 'R']].map(([v, color]) => ({ n: TIP[v].map((x) => -x), d: r, color }));
 const DEEP_TEXT = {
-  U: ['Üst köşeyi üç katmanıyla', 'Üst köşeyi dört katmanıyla'], L: ['Sol köşeyi üç katmanıyla', 'Sol köşeyi dört katmanıyla'],
-  R: ['Sağ köşeyi üç katmanıyla', 'Sağ köşeyi dört katmanıyla'], B: ['Arka köşeyi üç katmanıyla', 'Arka köşeyi dört katmanıyla'],
+  U: ['Üst köşeyi üç katmanıyla', 'Üst köşeyi dört katmanıyla', 'Üst köşeyi beş katmanıyla'], L: ['Sol köşeyi üç katmanıyla', 'Sol köşeyi dört katmanıyla', 'Sol köşeyi beş katmanıyla'],
+  R: ['Sağ köşeyi üç katmanıyla', 'Sağ köşeyi dört katmanıyla', 'Sağ köşeyi beş katmanıyla'], B: ['Arka köşeyi üç katmanıyla', 'Arka köşeyi dört katmanıyla', 'Arka köşeyi beş katmanıyla'],
 };
 function pyramid(n, r) {
   const cuts = [], turns = {};
@@ -134,7 +148,44 @@ function pyramid(n, r) {
     }
   return { cuts, turns };
 }
-const MASTER = pyramid(4, 1.1), PROFESSOR = pyramid(5, 1.2);
+const MASTER = pyramid(4, 1.1), PROFESSOR = pyramid(5, 1.2), ROYAL = pyramid(6, 1.3);
+
+// The corners of a dodecahedron, each named by the three faces that meet there ("U-F-R").
+const DODECA_CORNERS = DODECA.flatMap((a, i) => DODECA.slice(i + 1).flatMap((b, j) => DODECA.slice(i + j + 2).map((c) => [a, b, c])))
+  .filter((three) => three.every((f) => three.every((o) => dot(normal(f), normal(o)) > 0.4)))
+  .map((three) => {
+    const sum = [0, 1, 2].map((k) => three.reduce((all, f) => all + normal(f)[k], 0));
+    return { n: sum.map((v) => v / Math.hypot(...sum)), key: three.map((f) => f[0]).join('-') };
+  });
+// Redi Dodecahedron: a cut lies on each of its corner's faces half as far from the middle as the corner is.
+function rediDodecaCuts() {
+  const c = Math.max(...DODECA.map((f) => dot(normal(f), DODECA_CORNERS[0].n))), s = Math.sqrt(1 - c * c);
+  const d = MEGA_R * c + 0.5 * ((MEGA_R * s) / c) * s;
+  return DODECA_CORNERS.map(({ n }) => ({ n, d }));
+}
+
+// The twelve edges of a cube: [name, direction, text]. The Helicopter Cube turns round them.
+const EDGES = [
+  ['UF', [0, 1, 1]], ['UR', [1, 1, 0]], ['UB', [0, 1, -1]], ['UL', [-1, 1, 0]],
+  ['DF', [0, -1, 1]], ['DR', [1, -1, 0]], ['DB', [0, -1, -1]], ['DL', [-1, -1, 0]],
+  ['FR', [1, 0, 1]], ['FL', [-1, 0, 1]], ['BR', [1, 0, -1]], ['BL', [-1, 0, -1]],
+].map(([key, v]) => [key, v.map((x) => x * Math.SQRT1_2),
+  [v[1] && (v[1] > 0 ? 'üst' : 'alt'), v[2] && (v[2] > 0 ? 'ön' : 'arka'), v[0] && (v[0] > 0 ? 'sağ' : 'sol')].filter(Boolean).join('-')]);
+
+// A 3x3 of glued pieces, turned by these of its six faces.
+const LAYERS = [['R', 'Sağ katmanı'], ['L', 'Sol katmanı'], ['U', 'Üst katmanı'], ['D', 'Alt katmanı'], ['F', 'Ön katmanı'], ['B', 'Arka katmanı']];
+const boxOf = (label, faces) => ({
+  label, size: 3, look: 'o yüze bakarak', noPhotos: true, planes: box(1.5, 1.5, 1.5),
+  cuts: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((n) => ({ n, d: 0.5 })),
+  turns: Object.fromEntries([...faces].map((key) => {
+    const i = LAYERS.findIndex((l) => l[0] === key);
+    return [key, { cut: i, side: 1, order: 4, steps: [1, -1, 2], text: LAYERS[i][1] }];
+  })),
+  solve: [...faces], loose: [],
+});
+
+// A mirror puzzle: the turns of another one, its sides at different heights and all of one metal.
+const uneven = (planes, by) => planes.map((p, i) => ({ ...p, d: p.d * by[i] }));
 
 // A dodecahedron with eight of its points on the corners of a cube (the Skewb Ultimate): its faces
 // look along (0, ±φ, ±1), (±1, 0, ±φ) and (±φ, ±1, 0).
@@ -147,6 +198,9 @@ export const cube12 = (d, colors) => CUBE12.map((v, i) => ({ n: v.map((x) => x /
 // with the layer under it ("Uw") or with the two under it ("3Uw").
 const TERA_R = 1.6;
 const teraCut = (t) => TERA_R * (t * 2 * UP5 + UP5);
+// Petaminx: four cuts, the deepest turn called "4Uw".
+const PETA_R = 1.75;
+const petaCut = (t) => PETA_R * (t * 2 * UP5 + UP5);
 const under = (list, from, lead, wide) => Object.fromEntries(list.map((f, i) => [lead + f[0] + 'w', {
   cut: from + i, side: 1, order: 5, steps: [1, -1, 2, -2], text: f[4], wide,
 }]));
@@ -295,6 +349,68 @@ function duoPieces() {
   ];
 }
 
+// Curvy Copter: each edge turns a ball round a point of its own axis (CURVY_T along both of its faces),
+// just big enough to pass through the middles of those two faces. On a face the four edges beside it
+// draw circles through its middle, the four edges behind it a circle round each corner. Inside a corner
+// circle lies the corner; inside two side circles, short of the corner, a petal; inside one alone, half
+// an edge, which narrows to a point at the middle of the face. Walls and lift as on the Rex.
+const CURVY_T = 2.5, CURVY_RAYS = 24, CURVY_GAP = 0.045;
+const CURVY_CUT = 0.9; // along its axis: between the pieces a turn carries and the rest
+function curvySolids() {
+  const a = 1.5, t = CURVY_T, O = [0, 0, 0], round = Math.sqrt(2 * t * t - 2 * a * t), N = CURVY_RAYS;
+  const cross = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  // From K, the rays from angle `from` to `to`, each as far as ok holds.
+  const outline = (K, from, to, ok) => [K, ...Array.from({ length: N + 1 }, (_, i) => {
+    const x = Math.cos(from + (i / N) * (to - from)), y = Math.sin(from + (i / N) * (to - from));
+    let lo = 0, hi = 4 * a;
+    // (step by step first: beyond the corner circle a ray would come out again)
+    for (let d = 0; d < hi; d += 0.02) if (!ok(K[0] + x * (d + 1e-6), K[1] + y * (d + 1e-6))) { hi = d; lo = Math.max(0, d - 0.02); break; }
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (ok(K[0] + x * m, K[1] + y * m)) lo = m; else hi = m; }
+    return [K[0] + x * lo, K[1] + y * lo];
+  })].filter((p, i, all) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 1e-6);
+  // The shapes in the quarter u, v > 0 of a face, the parts moved inward by the gap g.
+  const corner = (g) => outline([a - g, a - g], Math.PI, 1.5 * Math.PI, (u, v) => Math.hypot(u - t, v - t) <= round - g);
+  const petal = (g) => {
+    const d = (t - Math.sqrt(t * t - 4 * t * g + 2 * g * g)) / 2;
+    return outline([d, d], 0, Math.PI / 2, (u, v) => Math.hypot(u - t, v) <= t - g + 1e-9 && Math.hypot(u, v - t) <= t - g + 1e-9 && Math.hypot(u - t, v - t) >= round + g);
+  };
+  // Half an edge, on the side u = a.
+  const half = (g) => {
+    const tip = Math.sqrt((t + g) ** 2 - t * t), arc = Array.from({ length: N + 1 }, (_, i) => {
+      const u = a - g - (i / N) * (a - g - tip);
+      return [u, Math.max(0, t - Math.sqrt((t + g) ** 2 - u * u))];
+    });
+    return [[a - g, 0], ...arc, ...arc.slice(0, -1).reverse().map(([u, v]) => [u, -v])];
+  };
+  const shapes = [corner, petal, half].map((make) => [make(0), make(CURVY_GAP)]);
+  const petals = [], joined = new Map(); // corners and edges: their parts on two or three faces
+  for (const side of box(a, a, a)) {
+    const k = side.n.findIndex((v) => v), s = side.n[k];
+    const e1 = [0, 0, 0], e2 = [0, 0, 0];
+    e1[(k + 1) % 3] = 1; e2[(k + 2) % 3] = s; // e1 × e2 looks out of the face
+    for (let q = 0; q < 4; q++) {
+      const [c, d] = [[1, 0], [0, 1], [-1, 0], [0, -1]][q];
+      const at = ([u, v]) => side.n.map((x, i) => x * a + e1[i] * (u * c - v * d) + e2[i] * (u * d + v * c));
+      const face = ([outside, sticker]) => {
+        const P = outside.map(at), walls = [];
+        outside.forEach((p, i) => {
+          const r = outside[(i + 1) % outside.length];
+          if ([0, 1].some((j) => Math.abs(p[j] - a) < 1e-7 && Math.abs(p[j] - r[j]) < 1e-7)) return; // the other part goes on there
+          const A = P[i], B = P[(i + 1) % P.length], n = cross(B, A), size = Math.hypot(...n);
+          if (size > 1e-9) walls.push({ normal: n.map((v) => v / size), color: null, points: [O, B, A] });
+        });
+        return [{ normal: side.n, color: side.color, points: P, sticker: sticker.map(at) }, ...walls];
+      };
+      petals.push(face(shapes[1]));
+      for (const [shape, point] of [[shapes[0], [a, a]], [shapes[2], [a, 0]]]) {
+        const key = at(point).map((v) => Math.round(v * 1e6) + 0).join();
+        joined.set(key, [...(joined.get(key) || []), ...face(shape)]);
+      }
+    }
+  }
+  return [...petals, ...joined.values()];
+}
+
 // Rex: on each face, four circles of the side's length (2a) round its four corners. The middle lies
 // inside all four; a petal at a corner lies inside the circles of the two corners beside it and
 // outside that of the far one; half an edge, along a side, lies outside the circles of the two far
@@ -396,6 +512,26 @@ export const TWISTY = {
     ])),
     solve: ['U', 'L', 'R', 'B'], loose: ['u', 'l', 'r', 'b'],
   },
+  // A Pyraminx whose faces stand at different heights, all of one metal: a piece is told by its shape.
+  mirrorpyra: {
+    label: 'Mirror Pyraminx', size: 3.3, look: 'o köşeye bakarak', metal: true, noPhotos: true,
+    planes: uneven(tetra(PR), [1, 0.93, 0.86, 0.79]), cuts: [...'ULRB'].flatMap((v) => [{ n: TIP[v], d: PR / 3 }, { n: TIP[v], d: PR * 5 / 3 }]),
+    turns: Object.fromEntries([...'ULRB'].flatMap((v, i) => [
+      [v, { cut: i * 2, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][0] }],
+      [v.toLowerCase(), { cut: i * 2 + 1, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][1] }],
+    ])),
+    solve: ['U', 'L', 'R', 'B'], loose: ['u', 'l', 'r', 'b'],
+  },
+  // Four cuts close to the middle, one facing each point: a turn carries everything round its point.
+  jing: {
+    label: 'Jing Pyraminx', size: 3.5, look: 'o köşeye bakarak', noPhotos: true,
+    planes: tetra(PR), cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR * 0.12 })),
+    turns: Object.fromEntries([['U', 'Üst köşeyi çevresindeki parçalarla'], ['L', 'Sol köşeyi çevresindeki parçalarla'],
+      ['R', 'Sağ köşeyi çevresindeki parçalarla'], ['B', 'Arka köşeyi çevresindeki parçalarla']].map(([v, text], i) => [v, {
+      cut: i, side: 1, order: 3, steps: [1, -1], text,
+    }])),
+    solve: ['U', 'L', 'R', 'B'], loose: [],
+  },
   // A Pyraminx without its tips.
   tetraminx: {
     label: 'Tetraminx', size: 3.1, look: 'o köşeye bakarak', noPhotos: true,
@@ -429,9 +565,21 @@ export const TWISTY = {
     planes: tetra(1.2), cuts: PROFESSOR.cuts, turns: PROFESSOR.turns,
     solve: ['U', 'L', 'R', 'B', 'Uw', 'Lw', 'Rw', 'Bw', '4Uw', '4Lw', '4Rw', '4Bw'], loose: ['u', 'l', 'r', 'b'],
   },
+  pyraminx6: {
+    label: 'Pyraminx 6x6', size: 4.8, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw', '4Uw'], noPhotos: true,
+    planes: tetra(1.3), cuts: ROYAL.cuts, turns: ROYAL.turns,
+    solve: ['', 'w', '4', '5'].flatMap((k) => [...'ULRB'].map((v) => (k > '' && k < 'a' ? k + v + 'w' : v + k))), loose: ['u', 'l', 'r', 'b'],
+  },
   skewb: {
     label: 'Skewb', size: 3, look: 'o köşeye bakarak',
     planes: box(1.5, 1.5, 1.5), cuts: skewbCuts, turns: skewbTurns('{c} köşenin çevresindeki yarıyı'),
+    solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
+  },
+  // A Skewb whose faces stand at different heights, all of one metal. Its centres are not square, so
+  // each has one right way round.
+  mirrorskewb: {
+    label: 'Mirror Skewb', size: 3.1, look: 'o köşeye bakarak', metal: true, noPhotos: true,
+    planes: uneven(box(1.5, 1.5, 1.5), [1.12, 0.86, 1.06, 0.94, 1, 0.8]), cuts: skewbCuts, turns: skewbTurns('{c} köşenin çevresindeki yarıyı'),
     solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
   },
   diamond: {
@@ -479,12 +627,34 @@ export const TWISTY = {
   // A turn can be made only when no glued block lies across its cut; the search takes the turns
   // that can be made at each state (solver/twisty.js).
   bicube: {
-    label: 'Bicube', size: 3, look: 'o yüze bakarak', noPhotos: true,
-    planes: box(1.5, 1.5, 1.5), solids: bicubeSolids,
-    cuts: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((n) => ({ n, d: 0.5 })),
-    turns: Object.fromEntries([['R', 'Sağ katmanı'], ['L', 'Sol katmanı'], ['U', 'Üst katmanı'], ['D', 'Alt katmanı'],
-      ['F', 'Ön katmanı'], ['B', 'Arka katmanı']].map(([key, text], i) => [key, { cut: i, side: 1, order: 4, steps: [1, -1, 2], text }])),
-    blocked: ['R', 'L', 'U', 'D', 'F', 'B'], glued: true, solve: ['R', 'L', 'U', 'D', 'F', 'B'], loose: [],
+    ...boxOf('Bicube', 'RLUDFB'), solids: bicubeSolids, blocked: ['R', 'L', 'U', 'D', 'F', 'B'], glued: true,
+  },
+  // Eight pieces glued into one 2x2x2 block at the back, the bottom and the left; those faces cannot
+  // turn at all, and the other three are never locked.
+  fused: {
+    ...boxOf('Fused Cube', 'URF'), solids: () => blockSolids(gluedCells([FUSED])), big: true, glued: true,
+  },
+  // A 2x2x3 block: only the two faces off it turn, and never lock.
+  bigblock: {
+    ...boxOf('Big Block', 'UR'), solids: () => blockSolids(gluedCells([[...FUSED, 'DFL', 'DF', 'FL', 'F']])), blocked: ['U', 'R'], glued: true,
+  },
+  // The 2x2x2 block and six small ones: 551 thousand states, none further than 33 moves.
+  alcatraz: {
+    ...boxOf('Alcatraz', 'URF'), solids: () => blockSolids(gluedCells(ALCATRAZ)), blocked: ['U', 'R', 'F'], glued: true,
+  },
+  // A turn takes half an edge's length on both its faces: two corners, two triangles of each face
+  // beside the edge and one of each of the faces at its ends change places.
+  helicopter: {
+    label: 'Helicopter Cube', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], noPhotos: true,
+    planes: box(1.5, 1.5, 1.5), cuts: EDGES.map(([, n]) => ({ n, d: 1.5 * Math.SQRT1_2 })),
+    turns: Object.fromEntries(EDGES.map(([key, , words], i) => [key, { cut: i, side: 1, order: 2, steps: [1], text: ['{c} kenarın çevresini', words] }])),
+    solve: EDGES.map(([key]) => key), loose: [],
+  },
+  curvycopter: {
+    label: 'Curvy Copter', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], lift: 0.5, quick: true, noPhotos: true,
+    planes: box(1.5, 1.5, 1.5), solids: curvySolids, cuts: EDGES.map(([, n]) => ({ n, d: CURVY_CUT })),
+    turns: Object.fromEntries(EDGES.map(([key, , words], i) => [key, { cut: i, side: 1, order: 2, steps: [1], text: ['{c} kenarın çevresini', words] }])),
+    solve: EDGES.map(([key]) => key), loose: [],
   },
   // Its edges do not part along the cuts, so a turning corner rises off the rest while it turns
   // (lift), as on the Kilominx.
@@ -690,6 +860,20 @@ export const TWISTY = {
     turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true), ...under(DODECA, 24, '3', 2) },
     solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w'), ...DODECA.map((f) => '3' + f[0] + 'w')], loose: [],
   },
+  petaminx: {
+    label: 'Petaminx', size: 2.7, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw', '4Uw'], noPhotos: true,
+    planes: facesOf(DODECA, PETA_R),
+    cuts: [0.55, 0.45, 0.35, 0.25].flatMap((t) => facesOf(DODECA, petaCut(t))).map(({ n, d }) => ({ n, d })),
+    turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true), ...under(DODECA, 24, '3', 2), ...under(DODECA, 36, '4', 3) },
+    solve: ['', 'w', '3', '4'].flatMap((k) => DODECA.map((f) => (k > '' && k < 'a' ? k + f[0] + 'w' : f[0] + k))), loose: [],
+  },
+  // A Redi Cube with twelve faces: it turns round its twenty corners.
+  redidodeca: {
+    label: 'Redi Dodecahedron', size: 2.2, look: 'o köşeye bakarak', big: true, noPhotos: true,
+    planes: facesOf(DODECA, MEGA_R), cuts: rediDodecaCuts(),
+    turns: Object.fromEntries(DODECA_CORNERS.map(({ key }, i) => [key, { cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} yüzlerinin birleştiği köşeyi', key] }])),
+    solve: DODECA_CORNERS.map(({ key }) => key), loose: [],
+  },
   kilominx: {
     label: 'Kilominx', size: 1.65, look: 'o yüze bakarak', big: true,
     // Its kites do not part along the cuts, so a turning face rises off the rest while it turns, as
@@ -726,6 +910,21 @@ export const TWISTY = {
     },
     solve: [], loose: [],
   },
+  // Written (a,b,c,d), its four layers from the top down: the upper two clockwise seen from above, the
+  // lower two seen from below, in steps of 30°. Solved as two Square-1s at once (solver/square4.js).
+  supersquare1: {
+    label: 'Super Square-1', size: 2.1, look: '', square1: true, rounds: ['U', 'u', 'd', 'D'], noPhotos: true,
+    planes: box(1, 1, 1), pieces: superSquare1Pieces,
+    cuts: [{ n: [0, 1, 0], d: 0.5 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -0.5 }, { n: across(SQ_SLASH), d: 0 }],
+    turns: {
+      U: { cut: 0, side: 1, order: 12, steps: SQ_STEPS, text: 'Üst katmanı' },
+      u: { cut: 1, until: 0, side: 1, order: 12, steps: SQ_STEPS, text: 'Üstten ikinci katmanı' },
+      d: { cut: 1, until: 2, side: -1, order: 12, steps: SQ_STEPS, text: 'Alttan ikinci katmanı' },
+      D: { cut: 2, side: -1, order: 12, steps: SQ_STEPS, text: 'Alt katmanı' },
+      '/': { cut: 3, side: 1, order: 2, steps: [1], text: 'Sağ yarıyı' },
+    },
+    blocked: ['/'], solve: [], loose: [],
+  },
   // Written with plain letters: U and D turn the top and the bottom a quarter, «/» turns the right
   // half over. layers: drawn unfolded as the Square-1 is (the top, the bottom, the sides in a strip).
   square0: {
@@ -740,7 +939,17 @@ export const TWISTY = {
   },
 };
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// Whether a turn carries what stands at q: beyond its cut, or, of a layer between two cuts (until), above
+// the lower one and below the upper one.
+function insideOf(def, t) {
+  const beyond = (cut, side, q) => side * (dot(cut.n, q) - cut.d) > 1e-6;
+  if (t.until === undefined) return (q) => beyond(def.cuts[t.cut], t.side, q);
+  const [low, high] = [t.cut, t.until].map((c) => def.cuts[c]).sort((a, b) => a.d - b.d);
+  return (q) => beyond(low, 1, q) && beyond(high, -1, q);
+}
+// The layers a puzzle of the Square-1 family turns in one move, in the order they are written.
+export const roundsOf = (def) => def.rounds || ['U', 'D'];
+
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 // Matrices are nine numbers, row by row.
 const times = (a, b) => {
@@ -749,7 +958,8 @@ const times = (a, b) => {
     for (let j = 0; j < 3; j++) out[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
   return out;
 };
-const carry = (m, v) => [dot(m.slice(0, 3), v), dot(m.slice(3, 6), v), dot(m.slice(6, 9), v)];
+const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+  m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 function rotation([x, y, z], angle) {
   const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
   return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x,
@@ -775,10 +985,19 @@ const placeOf = (name) => [...name].reduce((p, ch) => {
   p[k >> 1] += k & 1 ? -1 : 1;
   return p;
 }, [0, 0, 0]);
-function bicubeSolids() {
+// The other glued cubes: which cells are one block; every other cell is a piece of its own ('' is the middle).
+const FUSED = ['DBL', 'DL', 'DB', 'BL', 'D', 'L', 'B', ''];
+const ALCATRAZ = [FUSED, ['FL', 'DFL'], ['FR', 'DFR'], ['BR', 'DBR'], ['F', 'DF'], ['R', 'DR'], ['U', 'UL', 'UB', 'UBL']];
+function gluedCells(blocks) {
+  const glued = blocks.map((names) => names.map(placeOf)), used = new Set(glued.flat().map(String));
+  const rest = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => [x, y, z]))).filter((c) => !used.has(String(c)));
+  return [...glued, ...rest.map((c) => [c])];
+}
+function bicubeSolids() { return blockSolids(BICUBE.map((names) => names.map(placeOf))); }
+
+function blockSolids(blocks) {
   const outer = box(1.5, 1.5, 1.5);
-  return BICUBE.map((names) => {
-    const spots = names.map(placeOf);
+  return blocks.map((spots) => {
     const inside = (q) => spots.some((s) => s.every((v, k) => Math.abs(q[k] - v) < 0.5));
     // Each cell of the block; the walls between two cells of one block are left out.
     return spots.flatMap((s) => {
@@ -811,16 +1030,19 @@ function build(name) {
   // which side of each cut they lie (bit i: beyond cut i or not).
   // A cut that leaves the whole of a part on one side does not cut it (told from the part's corners).
   const given = def.solids ? def.solids() : def.pieces ? def.pieces().map((sides) => cell([...def.planes, ...sides])) : null;
-  let parts = [{ sides: [], bits: 0, faces: given ? [] : cell(def.planes) }];
+  // Only the planes that touch a part can bound what is cut from it: the others are not tried again.
+  let parts = [{ planes: def.planes, bits: 0, faces: given ? [] : cell(def.planes) }];
   if (!given)
     def.cuts.forEach((cut, i) => {
       parts = parts.flatMap((part) => {
         const off = part.faces.flatMap((f) => f.points.map((q) => q[0] * cut.n[0] + q[1] * cut.n[1] + q[2] * cut.n[2] - cut.d));
         if (Math.max(...off) <= 1e-7) return [part];
         if (Math.min(...off) >= -1e-7) return [{ ...part, bits: part.bits | (1 << i) }];
+        const corners = part.faces.flatMap((f) => f.points);
+        const touching = part.planes.filter((pl) => corners.some((q) => Math.abs(dot(pl.n, q) - pl.d) < 1e-5));
         return [0, 1].map((flip) => {
-          const sides = [...part.sides, flip ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }];
-          return { sides, bits: part.bits | (flip << i), faces: cell([...def.planes, ...sides]) };
+          const planes = [...touching, flip ? { n: cut.n.map((v) => -v), d: -cut.d, color: null } : { n: cut.n, d: cut.d, color: null }];
+          return { planes, bits: part.bits | (flip << i), faces: cell(planes) };
         }).filter((p) => p.faces.length);
       });
     });
@@ -849,8 +1071,8 @@ function build(name) {
   for (const t of Object.values(turns)) {
     // A turn as it is written is clockwise for someone looking at it from outside.
     t.g = Object.fromEntries(t.steps.map((step) => [step, index(rotation(t.dir, -step * t.unit))]));
-    const cut = def.cuts[t.cut];
-    t.hit = pieces.map((p) => group.map((g) => t.side * (dot(cut.n, carry(g, p.home)) - cut.d) > 1e-6));
+    const inside = insideOf(def, t);
+    t.hit = pieces.map((p) => group.map((g) => inside(carry(g, p.home))));
   }
   // A blocked turn cannot be made while a piece lies across its cut: split[piece][r].
   for (const key of def.blocked || []) {
@@ -863,7 +1085,8 @@ function build(name) {
   for (const [i, p] of pieces.entries()) {
     const colored = p.faces.filter((f) => f.color);
     const stays = group.map((g) => near(carry(g, p.home), p.home)
-      && colored.every((f) => colored.some((o) => o.color === f.color && near(carry(g, f.normal), o.normal))));
+      && colored.every((f) => colored.some((o) => o.color === f.color && near(carry(g, f.normal), o.normal)
+        && (!def.metal || f.points.every((q) => o.points.some((w) => near(carry(g, q), w)))))));
     p.canon = group.map((_, r) => Math.min(...group.map((__, s) => (stays[s] ? mul[r][s] : Infinity))));
     p.loose = def.loose.some((key) => turns[key].hit[i][0]);
   }
@@ -871,12 +1094,22 @@ function build(name) {
   // that look alike there (nothing tells the five inner pieces of a Gigaminx face apart). solved[g]:
   // the looks of the solved puzzle turned by g.
   const spots = [], looks = new Map();
-  const spot = (q) => { let k = spots.findIndex((o) => near(o, q)); if (k < 0) k = spots.push(q) - 1; return k; };
+  // The spots by how far right they are, in strips: only those in the strip of q or next to it can be q.
+  const strips = new Map();
+  const spot = (q) => {
+    const at = Math.floor(q[0] * 1000);
+    for (const s of [at - 1, at, at + 1])
+      for (const k of strips.get(s) || []) if (near(spots[k], q)) return k;
+    if (!strips.has(at)) strips.set(at, []);
+    strips.get(at).push(spots.length);
+    return spots.push(q) - 1;
+  };
   for (const p of pieces) {
     const colored = p.faces.filter((f) => f.color)
-      .map((f) => [f.color, f.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / f.points.length), [0, 0, 0])]);
+      .map((f) => [f.color, def.metal ? f.points // one metal: the outline is what is seen
+        : [f.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / f.points.length), [0, 0, 0])]]);
     p.look = group.map((g) => {
-      const key = colored.map(([color, mid]) => color + spot(carry(g, mid))).sort().join(' ');
+      const key = colored.map(([color, seen]) => color + seen.map((q) => spot(carry(g, q))).sort().join('.')).sort().join(' ');
       if (!looks.has(key)) looks.set(key, looks.size);
       return looks.get(key);
     });
@@ -908,10 +1141,7 @@ function withExtra({ def, group: base, pieces, turns: own }) {
   const mul = group.map((a) => group.map((b) => index(times(a, b))));
   for (const t of Object.values(turns)) {
     t.g = Object.fromEntries(t.steps.map((step) => [step, index(rotation(t.dir, -step * t.unit))]));
-    const beyond = (cut, side, q) => side * (dot(cut.n, q) - cut.d) > 1e-6;
-    // Of a layer between two cuts: above the lower one and below the upper one.
-    const inside = t.until === undefined ? (q) => beyond(def.cuts[t.cut], t.side, q)
-      : (q) => [t.cut, t.until].map((c) => def.cuts[c]).sort((a, b) => a.d - b.d).every((cut, i) => beyond(cut, i ? -1 : 1, q));
+    const inside = insideOf(def, t);
     t.hit = pieces.map((p) => group.map((g) => inside(carry(g, p.home))));
   }
   const low = pieces.map((p) => {
@@ -972,14 +1202,15 @@ export class Twisty {
   // The same told from outside: these moves lead from that state to how it stands.
   comeFrom(state, moves) { this.way = { state, moves, last: { state, at: 0 }, key: this.state.join() }; }
 
-  // A turn by some steps as it is written: "U2'" — on a Square-1 "(2,0)", "(0,-1)" or "/".
+  // A turn by some steps as it is written: "U2'" — on a Square-1 "(2,0)", "(0,-1)" or "/", on a
+  // Super Square-1 "(0,2,0,0)".
   moveText(turn, step) {
     if (!this.def.square1) return turn + SUFFIX[step];
-    return turn === 'U' ? `(${step},0)` : turn === 'D' ? `(0,${step})` : '/';
+    return turn === '/' ? '/' : `(${roundsOf(this.def).map((key) => (key === turn ? step : 0)).join(',')})`;
   }
 
   // "U", "U'", "U2", "U2'" → { turn, step, g, dir, angle, text }; throws on a turn the puzzle does not have.
-  // A Square-1's "(x,y)" with both turning is { parts: [top, bottom], text }: one move, two layers.
+  // A Square-1's "(x,y)" with both turning is { parts: [top, bottom], text }: one move, two layers (up to four on a Super Square-1).
   parse(text) {
     const s = String(text).trim();
     const part = (key, step) => {
@@ -989,11 +1220,11 @@ export class Twisty {
     };
     if (this.def.square1) {
       if (s === '/') return part('/', 1);
-      const m = /^\((-?\d+),\s*(-?\d+)\)$/.exec(s);
-      const x = m ? stepOf(Number(m[1]), 12) : 0, y = m ? stepOf(Number(m[2]), 12) : 0;
-      if (!x && !y) throw new Error('Bad move: ' + text);
-      const parts = [x && part('U', x), y && part('D', y)].filter(Boolean);
-      return parts.length === 1 ? { ...parts[0], text: `(${x},${y})` } : { parts, text: `(${x},${y})` };
+      const rounds = roundsOf(this.def), numbers = /^\(-?\d+(,\s*-?\d+)*\)$/.test(s) ? s.slice(1, -1).split(',') : [];
+      const steps = numbers.map((v) => stepOf(Number(v), 12)), written = `(${steps.join(',')})`;
+      if (steps.length !== rounds.length || !steps.some((v) => v)) throw new Error('Bad move: ' + text);
+      const parts = rounds.map((key, i) => steps[i] && part(key, steps[i])).filter(Boolean);
+      return parts.length === 1 ? { ...parts[0], text: written } : { parts, text: written };
     }
     const m = /^(.+?)(2'|2|')?$/.exec(s);
     return part(m ? m[1] : s, m ? ({ 2: 2, "2'": -2, "'": -1 }[m[2]] || 1) : 1);
@@ -1069,22 +1300,49 @@ export class Twisty {
   // length times over — from the shape it has now. A puzzle with extra turns stays in shape; mix() takes
   // it out of shape with them, as a hand does.
   mix(length) { return this.scramble(length, this.hand); }
+  // One random walk of a glued puzzle from where it stands: { copy: where it ended, out: its moves }.
+  walk(length, keys) {
+    const copy = new Twisty(this.kind).setState(this.state), out = [], before = [];
+    const shut = [new Set()]; // after each number of turns, the turns found to lead nowhere from there
+    let last = '';
+    for (let tries = 0; out.length < length && tries < 40 * length; tries++) {
+      // The same face twice is one turn: where nothing else can turn, the last turn is taken back
+      // and another drawn, or the walk would only go to and fro there.
+      const ways = keys.flatMap((key) => (key === last || !copy.allowed({ turn: key }) ? []
+        : this.built.turns[key].steps.map((step) => key + SUFFIX[step]).filter((text) => !shut[out.length].has(text))));
+      if (!ways.length) {
+        if (!out.length) break;
+        shut.pop();
+        shut[out.length - 1].add(out.pop());
+        copy.setState(before.pop());
+        last = out.length ? copy.parse(out[out.length - 1]).turn : '';
+        continue;
+      }
+      const text = ways[Math.floor(Math.random() * ways.length)];
+      before.push(copy.state);
+      copy.apply(text);
+      out.push(text);
+      shut.push(new Set());
+      last = copy.parse(text).turn;
+    }
+    return { copy, out };
+  }
   scramble(length = this.def.square2 ? 16 : this.def.square1 ? 12 : this.def.deep ? 60 : 25, turns = this.built.turns) {
     if (this.def.square1) {
       const copy = new Twisty(this.kind).setState(this.state);
       const slash = copy.parse('/'), out = [];
+      const { turns: own, mul } = copy.built, split = own['/'].split;
       for (let i = 0; i < length; i++) {
-        const ways = [];
-        for (let x = -5; x <= 6; x++)
-          for (let y = -5; y <= 6; y++) {
-            if (!x && !y && i) continue; // «/» twice is nothing
-            const before = copy.state, turn = x || y ? copy.parse(`(${x},${y})`) : null;
-            if (turn) copy.applyParsed(turn);
-            if (copy.allowed(slash)) ways.push(turn);
-            copy.setState(before);
-          }
-        const turn = ways[Math.floor(Math.random() * ways.length)];
-        if (turn) { copy.applyParsed(turn); out.push(turn.text); }
+        // The turns of each layer that leave none of its pieces across the cut of «/»: half a turn or none
+        // always does when the last «/» could be made, so there are at least two for each.
+        const ways = roundsOf(this.def).map((key) => {
+          const { hit, g } = own[key], layer = copy.cubies.flatMap((c, k) => (hit[k][c.r] ? [[k, c.r]] : []));
+          return [0, ...SQ_STEPS].filter((step) => !split || layer.every(([k, r]) => !split[k][step ? mul[g[step]][r] : r]));
+        });
+        let steps;
+        do steps = ways.map((list) => list[Math.floor(Math.random() * list.length)]);
+        while (i && steps.every((v) => !v)); // «/» twice is nothing
+        if (steps.some((v) => v)) { const turn = copy.parse(`(${steps.join(',')})`); copy.applyParsed(turn); out.push(turn.text); }
         copy.applyParsed(slash);
         out.push('/');
       }
@@ -1092,21 +1350,15 @@ export class Twisty {
     }
     const keys = Object.keys(turns);
     // A glued puzzle (Bicube) is scrambled by a walk over the turns that can be made where it stands.
+    // Such walks keep coming back to where they began: of ten, the one that moved most pieces is taken.
     if (this.def.glued) {
-      const copy = new Twisty(this.kind).setState(this.state), out = [];
-      let last = '';
-      while (out.length < length) {
-        const open = keys.filter((key) => copy.allowed({ turn: key }));
-        // the same face twice is one turn; it is turned again only when nothing else can turn
-        const ways = open.length > 1 ? open.filter((key) => key !== last) : open;
-        const key = ways[Math.floor(Math.random() * ways.length)];
-        const steps = this.built.turns[key].steps;
-        const text = key + SUFFIX[steps[Math.floor(Math.random() * steps.length)]];
-        copy.apply(text);
-        out.push(text);
-        last = key;
+      let best = { away: -1, out: [] };
+      for (let i = 0; i < 10; i++) {
+        const { copy, out } = this.walk(length, keys);
+        const away = copy.cubies.filter((c, k) => this.built.pieces[k].look[c.r] !== this.built.pieces[k].look[0]).length;
+        if (away > best.away) best = { away, out };
       }
-      return copy.isSolved() ? this.scramble(length) : out;
+      return best.away ? best.out : this.scramble(length);
     }
     // A small puzzle (a Floppy has 192 states) can come out solved by chance: such a run is drawn again.
     for (let tries = 0; ; tries++) {
@@ -1135,7 +1387,7 @@ export class Twisty {
         const degrees = Math.abs(p.step) * 30;
         const how = degrees === 180 ? say('yarım tur çevir (180°)')
           : say(p.step < 0 ? 'saat yönünün tersine çevir ({d}°)' : 'saat yönünde çevir ({d}°)', { d: degrees });
-        return say('{what}, {look} {how}', { what: say(this.built.turns[p.turn].text), look: say(p.turn === 'U' ? 'üstten bakarak' : 'alttan bakarak'), how });
+        return say('{what}, {look} {how}', { what: say(this.built.turns[p.turn].text), look: say(p.turn === 'U' || p.turn === 'u' ? 'üstten bakarak' : 'alttan bakarak'), how });
       }).join('; ');
       return out.charAt(0).toUpperCase() + out.slice(1);
     }
@@ -1146,7 +1398,7 @@ export class Twisty {
     if (t.until !== undefined) return say(t.text, { how });
     const [what, at] = [].concat(t.text);
     let turned = say(what, { c: at ? at.split('-').map((w) => say(w)).join('-') : '' });
-    if (t.wide) turned = say(t.wide === 2 ? '{face} ve altındaki iki katmanı' : '{face} ve altındaki katmanı', { face: turned });
+    if (t.wide) turned = say(t.wide === 3 ? '{face} ve altındaki üç katmanı' : t.wide === 2 ? '{face} ve altındaki iki katmanı' : '{face} ve altındaki katmanı', { face: turned });
     const out = say('{what}, {look} {how}', { what: turned, look: say(this.def.look), how });
     return out.charAt(0).toUpperCase() + out.slice(1);
   }

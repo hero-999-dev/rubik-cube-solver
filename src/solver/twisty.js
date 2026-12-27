@@ -3,9 +3,11 @@
 // the shortest answer in the turns the search uses. The big ones (FTO, Megaminx, Kilominx) are put
 // right three pieces at a time instead; see the second half of this file.
 
+import { STORED } from './cycles.js';
 import { Twisty, TWISTY, stepOf } from '../core/twisty.js';
 import { solveSquare1 } from './square1.js';
 import { solveSquare2 } from './square2.js';
+import { solveSuperSquare1 } from './square4.js';
 
 const LIMIT = 4000000; // states remembered before giving up
 
@@ -15,6 +17,7 @@ export function solveTwisty(name, state) {
   if (!TWISTY[name]) return { ok: false, error: 'size' };
   if (TWISTY[name].big) return solveBigTwisty(name, state);
   if (TWISTY[name].square2) return solveSquare2(state);
+  if (TWISTY[name].rounds) return solveSuperSquare1(state);
   if (TWISTY[name].square1) return solveSquare1(state);
   const model = new Twisty(name);
   try { model.setState(state); } catch { return { ok: false, error: 'state' }; }
@@ -143,6 +146,9 @@ function prepare(name) {
     }
     const face = p.faces.find((f) => f.color);
     const middle = face.points.reduce((sum, q) => sum.map((v, k) => v + q[k] / face.points.length), [0, 0, 0]);
+    // A core that carries every face stands in the middle: a mark towards the middle of a face would
+    // look the same five ways round, so it goes a little off it.
+    if (Math.hypot(...p.home) < 1e-6) middle.forEach((v, k) => { middle[k] = 0.6 * v + 0.3 * face.points[0][k] + 0.1 * face.points[1][k]; });
     const q = p.home.map((v, k) => v + 0.25 * (middle[k] - v));
     const mark = same.map((g) => carry(group[g], q)).reduce((sum, x) => sum.map((v, k) => v + x[k] / same.length), [0, 0, 0]);
     kinds.push({ pieces: [i], carry: [0], look: same.length, colours, mark });
@@ -205,6 +211,7 @@ function prepare(name) {
     const find = (x) => { while (root[x] !== x) x = root[x] = root[root[x]]; return x; };
     for (const p of kind.perms) kind.at.forEach((list, pos) => { root[find(pos)] = find(kind.slotPos[p[list[0]]]); });
     kind.orbit = root.map((_, pos) => find(pos));
+    kind.sets = def.sets ? new Set(kind.orbit).size : 0;
   }
   // Deep: the inner pieces (fewest colours) first. The turns A may begin with: one of each set the
   // rotations round the first face carry onto each other, and none that lies along that face.
@@ -219,7 +226,9 @@ function prepare(name) {
       && round.some((m) => near(carry(m, def.cuts[turns[a].cut].n), def.cuts[turns[b].cut].n));
     firsts = new Set(def.solve.filter((key, i) => !along(key) && !def.solve.slice(0, i).some((other) => same(other, key))));
   }
-  findCycles(kinds, moving, moves, perms, N, def.deep, firsts);
+  const known = STORED[name];
+  if (known) readCycles(kinds, moves, known);
+  else findCycles(kinds, moving, moves, perms, N, def.deep, firsts, def.deep || def.sets);
   // A kind no commutator cycles is a frame: its pieces move together, as if the whole puzzle turned
   // (the face centres of a Master Pyraminx under the wide turns). A short search puts them right
   // first, and the cycles of the other kinds leave them alone.
@@ -227,7 +236,7 @@ function prepare(name) {
   if (frames.length) {
     moving = moving.filter((kind) => !frames.includes(kind));
     if (def.deep) kinds.forEach((kind) => { kind.turn = moving.indexOf(kind); });
-    findCycles(kinds, moving, moves, perms, N, def.deep, firsts);
+    if (!known) findCycles(kinds, moving, moves, perms, N, def.deep, firsts, def.deep || def.sets);
   }
   for (const kind of moving) {
     if (!kind.cycles.length) throw new Error('no cycle for a kind of ' + name);
@@ -245,11 +254,17 @@ function prepare(name) {
 // of the turns named (the face alone, the face with the layer under it), a cycle of a kind may
 // disturb the kinds put right after it (kind.turn), and A does not begin with a turn that only
 // gives the same cycles turned round the first face.
-function findCycles(kinds, moving, moves, perms, N, deep, firsts) {
+function findCycles(kinds, moving, moves, perms, N, deep, firsts, heads = deep) {
   for (const kind of kinds) kind.cycles = [];
-  const ones = deep ? deep.map((text) => moves.find((m) => m.text === text)) : [moves[0]];
+  const ones = heads ? heads.map((text) => moves.find((m) => m.text === text)) : [moves[0]];
   const A = new Int16Array(N), Ai = new Int16Array(N), X = new Int16Array(N), seen = new Uint8Array(N);
   const seq = [];
+  // A kind is full when it holds as many cycles as it keeps, none longer than the commutators being
+  // looked at: no more of them could get in. Once every kind is full the search is over.
+  let size = 0, open = moving;
+  const full = (list) => list.length >= KEEP && list[KEEP - 1].moves.length <= size;
+  const isFull = (kind) => (kind.sets
+    ? [...new Set(kind.orbit)].every((o) => full(kind.cycles.filter((c) => c.set === o))) : full(kind.cycles));
   const visit = (perm) => {
     for (let x = 0; x < N; x++) Ai[perm[x]] = x;
     for (const b of ones) {
@@ -261,7 +276,7 @@ function findCycles(kinds, moving, moves, perms, N, deep, firsts) {
     }
   };
   const look = (b, moved) => {
-    for (const kind of moving) {
+    for (const kind of open) {
       const o = kind.offset;
       // positions of this kind that the commutator moves elsewhere
       const away = [];
@@ -288,20 +303,26 @@ function findCycles(kinds, moving, moves, perms, N, deep, firsts) {
       if (power > 6 || power % 3 === 0) continue;
       const one = [...seq, b.i, ...seq.slice().reverse().map((i) => moves[i].back), b.back];
       const length = one.length * power;
-      if (kind.cycles.length >= KEEP && length >= kind.cycles[KEEP - 1].moves.length) continue;
+      const set = kind.orbit[away[0]];
+      const mates = kind.sets ? kind.cycles.filter((c) => c.set === set) : kind.cycles;
+      if (mates.length >= KEEP && length >= mates[KEEP - 1].moves.length) continue;
       const all = Array.from({ length: power }, () => one).flat();
       const perm = Int16Array.from(kind.slots, (_, s) => s);
       for (const i of all) perm.forEach((t, s) => { perm[s] = kind.perms[i][t]; });
-      kind.cycles.push({ moves: all, perm });
+      if (mates.length >= KEEP) kind.cycles.splice(kind.cycles.indexOf(mates[KEEP - 1]), 1);
+      kind.cycles.push({ moves: all, perm, set });
       kind.cycles.sort((x, y) => x.moves.length - y.moves.length);
-      kind.cycles.length = Math.min(kind.cycles.length, KEEP);
+      open = open.filter((k) => !isFull(k));
     }
   };
   // Shorter first halves first; stop once every kind has enough short cycles.
   const start = Int16Array.from({ length: N }, (_, x) => x);
   for (let most = 1; most <= MOST_A; most++) {
     const limit = most;
+    size = 2 * most + 2;
+    open = moving.filter((kind) => !isFull(kind));
     const go = (depth, perm, last) => {
+      if (!open.length) return;
       if (depth === limit) { visit(perm); return; }
       for (const m of moves) {
         if (m.key === last || (firsts && !depth && !firsts.has(m.key))) continue;
@@ -314,9 +335,27 @@ function findCycles(kinds, moving, moves, perms, N, deep, firsts) {
       }
     };
     go(0, start, null);
-    if (moving.every((kind) => kind.cycles.length)) break;
+    if (moving.every((kind) => (kind.sets ? new Set(kind.cycles.map((c) => c.set)).size === kind.sets : kind.cycles.length))) break;
   }
 }
+
+// The cycles of the largest puzzles, found once by tools/cycles.js: the search takes from ten seconds
+// to minutes there. One list for each kind, in the order the kinds are met; none for a frame.
+function readCycles(kinds, moves, known) {
+  const at = new Map(moves.map((m) => [m.text, m.i]));
+  kinds.forEach((kind, n) => {
+    kind.cycles = known[n].map((text) => {
+      const list = text.split(' ').map((t) => at.get(t));
+      const perm = Int16Array.from(kind.slots, (_, s) => list.reduce((x, m) => kind.perms[m][x], s));
+      return { moves: list, perm };
+    });
+  });
+}
+// The same as text, for tools/cycles.js to write down.
+export const cyclesOf = (name) => {
+  const { kinds, moves } = prepare(name);
+  return kinds.map((kind) => kind.cycles.map((c) => c.moves.map((i) => moves[i].text).join(' ')));
+};
 
 // The table of set-up turns for one kind. A request is four slots (x1, y1, x2, y2): the piece whose
 // mark is at x1 is to go to y1, and the piece at y1's place, whose mark is at x2, to y2. Set-up
@@ -344,14 +383,18 @@ function makeTable(kind, moves) {
       }
     }
   });
+  // Turns that carry this kind alike (the inner pieces under U and Uw) are tried once, as the first of
+  // them, and those that leave it where it is not at all: they would reach nothing new.
   const backs = moves.map((m) => kind.perms[m.back]);
+  const seen = new Set([backs[0].map((_, s) => s).join()]);
+  const tried = backs.flatMap((p, m) => { const k = p.join(); return seen.has(k) ? [] : (seen.add(k), [m]); });
   for (let head = 0; head < tail; head++) {
     let at = queue[head];
     const d = at % N; at = (at - d) / N;
     const ci = at % K; at = (at - ci) / K;
     const b = at % N, a = (at - b) / N;
     const c = kind.at[kind.slotPos[b]][ci];
-    for (let m = 0; m < backs.length; m++) {
+    for (const m of tried) {
       const p = backs[m];
       const from = index(p[a], p[b], p[c], p[d]);
       if (via[from]) continue;
@@ -508,15 +551,16 @@ function solveStanding({ model, kinds, moving, moves, frames, free }, state, g0)
   // Pyraminx, the corners of a Redi cube): each is put right by a turn of its own. The cycles below
   // are commutators, which leave such a piece as it was.
   const turned = [];
+  let fewest = 3; // colours of the pieces turned
   for (const kind of kinds) {
     if (moving.includes(kind) || kind.k < 2 || pieces[kind.pieces[0]].loose) continue;
     const cur = slots(kind), goal = slots(kind, g0);
     cur.forEach((s, j) => {
       const m = s === goal[j] ? null : free.find((o) => kind.perms[o.i][s] === goal[j]);
-      if (m) turned.push(m.text);
+      if (m) { turned.push(m.text); fewest = Math.min(fewest, kind.colours); }
     });
   }
-  put(turned, 'Köşeler');
+  put(turned, fewest < 3 ? 'Kenarlar' : 'Köşeler');
 
   // Cycles of three cannot undo an odd number of swaps. Where a turn makes one (the quarter turn of
   // a cuboid's square layer), the fewest turns that leave every kind even come first. A kind with

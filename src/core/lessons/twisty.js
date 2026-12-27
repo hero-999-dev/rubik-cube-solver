@@ -57,6 +57,8 @@ const colours = (q) => q.faces.filter((f) => f.color).map((f) => f.color);
 const has = (q, c) => colours(q).includes(c);
 const size = (q) => colours(q).length;
 const far = (q) => Math.hypot(...q.home);
+// Whether a piece stands on an axis of the cube (a centre), wherever its planes cut it.
+const onAxis = (q) => Math.max(...q.home.map(Math.abs)) > 0.85 * far(q);
 // Which pieces of a puzzle a test picks, by index (cached per puzzle and test).
 const CACHE = new Map();
 function pick(p, name, test) {
@@ -149,7 +151,7 @@ const SETS = {
     tips: (q) => size(q) === 3 && far(q) > 2.5, corners: (q) => size(q) === 3 && far(q) < 2.5,
     centres: (q) => size(q) === 1, middle: (q) => size(q) === 1 && far(q) < 1, edges: (q) => size(q) === 2,
     first: (q) => size(q) === 3 || (size(q) === 1 && far(q) < 1), noEdges: (q) => size(q) !== 2,
-    inner: (q) => size(q) === 2 && far(q) < 1.5, upToInner: (q) => size(q) !== 2 || far(q) < 1.5,
+    inner: (q) => size(q) === 2 && far(q) < 1.5, upToDeep: (q) => size(q) !== 2 || far(q) < 1.5,
   },
   // Skewb Ultimate: eight small pieces of three colours, six big ones of four; the layer is what lies lowest.
   ultimate: {
@@ -163,6 +165,36 @@ const SETS = {
   redi: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
   ivy: { corners: (q) => size(q) === 3, leaves: (q) => size(q) === 1 },
   pyraminxduo: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1 },
+  // Glued 3x3s: a block carries more than a corner's three stickers.
+  fused: { blocks: (q) => size(q) > 3, corners: (q) => size(q) === 3, edges: (q) => size(q) === 2, noEdges: (q) => size(q) !== 2 },
+  bigblock: { blocks: (q) => size(q) > 3, corners: (q) => size(q) === 3, edges: (q) => size(q) === 2, noEdges: (q) => size(q) !== 2 },
+  alcatraz: { blocks: (q) => size(q) > 3 || (size(q) === 3 && far(q) < 1.5), corners: (q) => size(q) === 3 && far(q) > 1.5, edges: (q) => size(q) === 2 },
+  jing: {
+    corners: (q) => size(q) === 3, edges: (q) => size(q) === 2, centres: (q) => size(q) === 1, noCentres: (q) => size(q) > 1,
+  },
+  // The two mirrors: their planes lie off the middle, so pieces are told by where they stand, not by colours.
+  mirrorskewb: {
+    corners: (q) => !onAxis(q), centres: onAxis, bottom: (q) => !onAxis(q) && q.home[1] < 0,
+  },
+  mirrorpyra: {
+    tips: (q) => far(q) > 1.5, axials: (q) => size(q) === 3 && far(q) > 0.5 && far(q) < 1.5, edges: (q) => size(q) === 2,
+    layerAxials: (q) => size(q) === 3 && far(q) > 0.5 && far(q) < 1.5 && has(q, 'Y'),
+    tipsAndAxials: (q) => size(q) === 3, layer: (q) => has(q, 'Y'),
+  },
+  helicopter: { corners: (q) => size(q) === 3, triangles: (q) => size(q) === 1 },
+  curvycopter: { edges: (q) => size(q) === 2, corners: (q) => size(q) === 3, petals: (q) => size(q) === 1 },
+  // Super Square-1: the outer two layers and the inner two, which never trade pieces.
+  supersquare1: { outer: (q) => Math.abs(q.home[1]) > 0.5, inner: (q) => Math.abs(q.home[1]) < 0.5 },
+  redidodeca: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  // Pyraminx 6x6: along an edge, from the middle out: middle (1.50), beside it (1.95), second (1.84), wing (2.46). Deep: the first and the third.
+  pyraminx6: {
+    first: (q) => size(q) === 3, centres: (q) => size(q) === 1, edges: (q) => size(q) === 2,
+    deep: (q) => size(q) === 2 && far(q) < 1.9, noEdges: (q) => size(q) !== 2, upToDeep: (q) => size(q) !== 2 || far(q) < 1.9,
+  },
+  petaminx: {
+    centres: (q) => size(q) === 1, edges: (q) => size(q) === 2, corners: (q) => size(q) === 3,
+    noCorners: (q) => size(q) < 3,
+  },
   // Bicube: the one free corner stands out at a corner of the cube; every block reaches further in.
   bicube: { free: (q) => size(q) === 3 && far(q) > 1.6, blocks: (q) => !(size(q) === 3 && far(q) > 1.6) },
   // Master Skewb: the middle of a face lies nearer the centre than the four one-coloured pieces round it.
@@ -271,6 +303,19 @@ export function cubeShape(p) {
   const L = layerOrder(p);
   return Object.values(L).every((list) => list.length === 8
     && list.every(([, i], j) => size(pieces[i]) !== size(pieces[list[(j + 1) % 8][1]])));
+}
+// Super Square-1: cube shape = each of its four layers goes wide, narrow, wide, narrow … all round.
+function fourSquare(p) {
+  const rows = new Map();
+  p.cubies.forEach((c, i) => {
+    const at = p.position(c), row = Math.round(at[1] * 4), home = p.built.pieces[i].home;
+    const wide = Math.min(Math.abs(home[0]), Math.abs(home[2])) > 0.1;
+    rows.set(row, [...(rows.get(row) || []), [Math.atan2(at[0], at[2]), wide]]);
+  });
+  return [...rows.values()].every((list) => {
+    list.sort((a, b) => a[0] - b[0]);
+    return list.length === 8 && list.every(([, wide], j) => wide !== list[(j + 1) % 8][1]);
+  });
 }
 // All white pieces in the top layer, all yellow ones in the bottom one.
 const whiteUp = (p) => layerOrder(p).up.every(([, i]) => has(p.built.pieces[i], 'W'));
@@ -401,6 +446,29 @@ export const TWISTY_GOALS = {
   dominoCorners: all('domino', ['centres', 'corners']),
   tetraCentres: all('tetraminx', ['layerAxials']),
   tetraLayer: all('tetraminx', ['layer']),
+  fusedCorners: home('fused', ['corners']),
+  bigCorners: home('bigblock', ['corners']),
+  jingCorners: all('jing', ['corners']),
+  jingEdges: all('jing', ['corners', 'edges']),
+  mskewbBottom: all('mirrorskewb', ['bottom']),
+  mskewbCorners: all('mirrorskewb', ['corners']),
+  mpyraTips: (p) => p.kind === 'mirrorpyra' && set(p, 'tips').every((t) => {
+    const tip = p.built.pieces[t], beside = (a) => Math.hypot(...p.built.pieces[a].home.map((v, k) => v - tip.home[k]));
+    return together(p, [t, set(p, 'axials').reduce((a, b) => (beside(b) < beside(a) ? b : a))]);
+  }),
+  mpyraCentres: all('mirrorpyra', ['layerAxials']),
+  mpyraLayer: all('mirrorpyra', ['layer']),
+  heliCorners: all('helicopter', ['corners']),
+  curvyEdges: all('curvycopter', ['edges']),
+  curvyCorners: all('curvycopter', ['edges', 'corners']),
+  ss1Shape: (p) => p.kind === 'supersquare1' && fourSquare(p),
+  ss1Inner: (p) => p.kind === 'supersquare1' && fourSquare(p) && home('supersquare1', ['inner'])(p),
+  redidoCorners: all('redidodeca', ['corners']),
+  p6First: all('pyraminx6', ['first']),
+  p6Centres: all('pyraminx6', ['first', 'centres']),
+  p6Deep: all('pyraminx6', ['first', 'centres', 'deep']),
+  petaCentres: all('petaminx', ['centres']),
+  petaEdges: all('petaminx', ['centres', 'edges']),
   c123Corners: all('cuboid123', ['corners']),
   c224Inner: all('cuboid224', ['inner']),
   c234Corners: all('cuboid234', ['corners']),
@@ -437,7 +505,11 @@ const GOAL_SETS = {
   kiloFirst: ['first'], kiloLower: ['lower'], kiloPlaced: ['lower'],
   gigaCentres: ['centres'], gigaEdges: ['centres', 'edges'],
   sq2Middle: ['middle'], sq2Bottom: ['middle', 'bottom'], sq2Even: ['middle', 'bottom'],
-  rediCorners: ['corners'], ivyCorners: ['corners'], duoCorners: ['corners'],
+  rediCorners: ['corners'], fusedCorners: ['corners'], bigCorners: ['corners'], jingCorners: ['corners'], jingEdges: ['corners', 'edges'],
+  mskewbBottom: ['bottom'], mskewbCorners: ['corners'], mpyraCentres: ['layerAxials'], mpyraLayer: ['layer'], heliCorners: ['corners'],
+  redidoCorners: ['corners'], p6First: ['first'], p6Centres: ['first', 'centres'], p6Deep: ['first', 'centres', 'deep'],
+  petaCentres: ['centres'], petaEdges: ['centres', 'edges'],
+  ivyCorners: ['corners'], duoCorners: ['corners'],
   msEdges: ['edges'], msCentres: ['edges', 'centres'], msWings: ['edges', 'centres', 'wings'], rexEdges: ['edges'], rexCentres: ['edges', 'centres'],
   dino4First: ['green'], dino4Second: ['green', 'blue'],
   ultLayer: ['layer'], ultBig: ['layer'], ultSmall: ['layer', 'small'],
@@ -452,7 +524,7 @@ const GOAL_SETS = {
   c334Inner: ['inner'], c334Centres: ['inner', 'centres'], c334Corners: ['inner', 'centres', 'corners'],
   c344Centres: ['centres'], c344Slice: ['centres', 'slice'], c344Corners: ['centres', 'slice', 'corners'],
   c355Centres: ['centres'], c355Slice: ['centres', 'slice'], c355Corners: ['centres', 'slice', 'corners'],
-  sq0Bottom: ['middle', 'bottom'],
+  sq0Bottom: ['middle', 'bottom'], ss1Inner: ['inner'],
 };
 export function inPlace(p, goal) {
   if (!GOAL_SETS[goal]) return true;
@@ -483,8 +555,7 @@ Object.assign(TWISTY_FOCUS, {
 // The inverse of a move on a twisty puzzle: U2 on a Megaminx is undone by U2', «/» by itself.
 export function invertTwisty(p, move) {
   if (move === '/') return move;
-  const sq = /^\((-?\d+),\s*(-?\d+)\)$/.exec(move);
-  if (sq) return `(${-Number(sq[1])},${-Number(sq[2])})`;
+  if (/^\(.*\)$/.test(move)) return `(${move.slice(1, -1).split(',').map((v) => -v).join(',')})`;
   const x = p.parse(move), t = p.turnOf(x.turn);
   return p.moveText(x.turn, stepOf(-x.step, t.order));
 }
@@ -753,6 +824,7 @@ const KILOMINX = {
 // then the colours to their layers, the corners, the edges, the parity.
 const SQ_CORNERS = '/ (3,-3) / (0,3) / (-3,0) / (3,0) / (-3,0) /';
 const SQ_EDGES = '(0,-2) / (0,3) / (-1,-1) / (1,-2) / (0,2)';
+const SQ_PARITY = '/ (-3,-3) / (-1,0) / (2,2) / (-2,0) / (-2,-2) / (1,0) / (3,3) / (2,0) / (-3,-3) / (-3,0) / (1,1) / (3,0) / (-1,-1) / (4,3)';
 const SQ_STAR = [
   '/ (2,4) / (1,2) / (3,3) /', '/ (-2,2) / (3,4) / (-4,3) / (5,4) / (-6,3) /', '/ (4,2) / (1,-4) / (3,0) /',
   '/ (4,0) / (-5,-4) / (-2,3) / (5,4) / (-6,3) /', '/ (-2,-2) / (0,1) / (-3,-3) /',
@@ -786,7 +858,7 @@ const SQUARE1 = {
     ] },
     { id: 'square1.edges', goal: 'solved', keep: ['sq1Corners'], cases: [c('square1.edges.swap', SQ_EDGES)] },
     { id: 'square1.parity', goal: 'solved', keep: ['sq1Corners'], cases: [
-      c('square1.parity.two', '/ (-3,-3) / (-1,0) / (2,2) / (-2,0) / (-2,-2) / (1,0) / (3,3) / (2,0) / (-3,-3) / (-3,0) / (1,1) / (3,0) / (-1,-1) / (4,3)'),
+      c('square1.parity.two', SQ_PARITY),
     ] },
   ],
 };
@@ -860,7 +932,7 @@ const PROFESSORPYRAMINX = {
     { id: 'professorpyraminx.centres', focus: 'tw.professorpyraminx.noEdges', goal: 'ppCentres', keep: ['ppFirst'], cases: [
       c('professorpyraminx.centres.three', "4Lw Uw 4Lw' Uw 4Lw Uw' 4Lw' Uw'", PP_MID),
     ] },
-    { id: 'professorpyraminx.inner', focus: 'tw.professorpyraminx.upToInner', goal: 'ppInner', keep: ['ppCentres'], cases: [
+    { id: 'professorpyraminx.inner', focus: 'tw.professorpyraminx.upToDeep', goal: 'ppInner', keep: ['ppCentres'], cases: [
       c('professorpyraminx.inner.three', "(4Lw Uw 4Bw Uw 4Bw' Uw' 4Lw' Uw')x2", PP_MID),
     ] },
     { id: 'professorpyraminx.edges', goal: 'solved', keep: ['ppInner'], cases: [
@@ -1331,6 +1403,211 @@ const CLOCK_LESSON = {
   ],
 };
 
+// ---------- glued cubes, the two mirrors, the Jing's, and puzzles whose pieces go round three at a time ----------
+const GLUED_NOTATION = notation('bicube', [['U', 'U'], ['Ui', "U'"], ['R', 'R'], ['F', 'F']]);
+const FUSED_EDGES = 'F2 R2 U2 R2 F2 R2 U2 R2';
+const FUSED = {
+  method: 'fused.method',
+  steps: [
+    intro('fused', "R U F' R2 U'", ['blocks', 'corners', 'edges']),
+    GLUED_NOTATION,
+    { id: 'fused.corners', focus: 'tw.fused.noEdges', goal: 'fusedCorners', keep: [], cases: [
+      c('glued.corners.turn', 'R', FUSED_EDGES), c('fused.corners.three', "F2 R' U R U' F2 U R' U' R", FUSED_EDGES),
+      c('fused.corners.twist', "(F' R' F' R U2 F U2 R' F R)x2", FUSED_EDGES),
+    ] },
+    { id: 'fused.edges', goal: 'solved', keep: ['fusedCorners'], cases: [
+      c('fused.edges.three', FUSED_EDGES), c('fused.edges.flip', "(F' U' F U' R U2 R')x3"),
+    ] },
+  ],
+};
+const BIG_EDGES = "U' R' U R2 U2 R2 U' R U R U2 R'";
+const BIGBLOCK = {
+  method: 'fused.method',
+  steps: [
+    intro('bigblock', "R U R' U2 R2", ['blocks', 'corners', 'edges']),
+    { id: 'bigblock.notation', goal: 'turnsPart', notation: true, cases: [['U', 'U'], ['Ui', "U'"], ['R', 'R']].map(([k, alg]) => ({ id: 'move.bicube.' + k, alg })) },
+    { id: 'bigblock.corners', focus: 'tw.bigblock.noEdges', goal: 'bigCorners', keep: [], cases: [
+      c('glued.corners.turn', 'R', BIG_EDGES), c('bigblock.corners.pairs', "(U' R U R')x3", BIG_EDGES),
+      c('bigblock.corners.five', "R2 U' R' U R U' R2 U R2 U' R' U R U' R2 U", BIG_EDGES),
+    ] },
+    { id: 'bigblock.edges', goal: 'solved', keep: ['bigCorners'], cases: [
+      c('bigblock.edges.three', BIG_EDGES), c('bigblock.edges.pairs', '(U2 R2)x3'),
+    ] },
+  ],
+};
+const ALCATRAZ = {
+  method: 'bicube.method',
+  steps: [
+    intro('alcatraz', "U' R'", ['blocks', 'corners', 'edges']),
+    GLUED_NOTATION,
+    { id: 'bicube.solve', goal: 'solved', keep: [], cases: [c('bicube.solve.two', 'R U'), c('alcatraz.solve.three', "U' R' U")] },
+  ],
+};
+// Jing's Pyraminx: a turn takes a corner, three edges and three centres; once the edges are home the centres
+// can only stand in two swapped pairs.
+const JING_CENTRES = "(U' L' U L)x3";
+const JING = {
+  method: 'jing.method',
+  steps: [
+    intro('jing', "R U' L B' U R'", ['corners', 'edges', 'centres']),
+    { id: 'tetraminx.notation', goal: 'turnsPart', notation: true, cases: [['U', 'U'], ['Ui', "U'"], ['R', 'R'], ['L', 'L'], ['B', 'B']].map(([k, alg]) => ({ id: 'move.tetraminx.' + k, alg })) },
+    { id: 'jing.corners', focus: 'tw.jing.corners', goal: 'jingCorners', keep: [], cases: [
+      c('jing.corners.one', 'U', "U' L' U L"), c('jing.corners.two', "R' B", "U' L' U L"),
+    ] },
+    { id: 'jing.edges', focus: 'tw.jing.noCentres', goal: 'jingEdges', keep: ['jingCorners'], cases: [
+      c('jing.edges.three', "U' L' U L"), c('jing.edges.other', "L' U' L U"),
+      c('jing.edges.flip', "L R B' U R' U' B R' L' U R U'", JING_CENTRES),
+    ] },
+    { id: 'jing.centres', goal: 'solved', keep: ['jingEdges'], cases: [
+      c('jing.centres.front', JING_CENTRES), c('jing.centres.other', "(U' R' U R)x3"),
+    ] },
+  ],
+};
+const MSKEWB_CENTRES = "UFR UFL UBR' UBL' UFR UFL UBR' UBL'";
+const MIRRORSKEWB = {
+  method: 'mirrorskewb.method',
+  steps: [
+    intro('mirrorskewb', "UFR DBL' UBR DFL'", ['corners', 'centres']),
+    { id: 'skewb.notation', goal: 'turnsPart', notation: true, cases: [['UFR', 'UFR'], ['UFRi', "UFR'"], ['UBL', 'UBL']].map(([k, alg]) => ({ id: 'move.skewb.' + k, alg })) },
+    { id: 'mirrorskewb.bottom', focus: 'tw.mirrorskewb.bottom', goal: 'mskewbBottom', keep: [], cases: [
+      c('mirrorskewb.bottom.down', "UFR'", SLEDGE + " UBR' UFR UBR UFR'"), c('mirrorskewb.bottom.twisted', "UFL UFR UFL' UFR'", SLEDGE + " UBR' UFR UBR UFR'"),
+    ] },
+    { id: 'mirrorskewb.top', focus: 'tw.mirrorskewb.corners', goal: 'mskewbCorners', keep: ['mskewbBottom'], cases: [
+      c('mirrorskewb.top.four', `(${SLEDGE})x2`, MSKEWB_CENTRES), c('mirrorskewb.top.other', "(UFL UFR' UFL' UFR)x2", MSKEWB_CENTRES),
+      c('mirrorskewb.top.two', `(${SLEDGE})x2 (UBR' UFR UBR UFR')x2`, MSKEWB_CENTRES),
+    ] },
+    { id: 'mirrorskewb.centres', goal: 'solved', keep: ['mskewbCorners'], cases: [
+      c('mirrorskewb.centres.three', MSKEWB_CENTRES), c('mirrorskewb.centres.pairs', `(${SLEDGE})x3`),
+      c('mirrorskewb.centres.one', "(UFL UBL UFL UBL DFL' DBL')x3"), c('mirrorskewb.centres.two', "(UBR' UBL DBL DBR UBR' DBR')x3"),
+    ] },
+  ],
+};
+const MIRRORPYRA = {
+  method: 'mirrorpyra.method',
+  steps: [
+    intro('mirrorpyra', "R U' L B' u r'", ['tips', 'axials', 'edges']),
+    { id: 'mirrorpyra.notation', goal: 'turnsPart', notation: true, cases: [['U', 'U'], ['Ui', "U'"], ['u', 'u'], ['L', 'L'], ['R', 'R'], ['B', 'B']].map(([k, alg]) => ({ id: 'move.pyraminx.' + k, alg })) },
+    { id: 'mirrorpyra.tips', focus: 'tw.mirrorpyra.tipsAndAxials', goal: 'mpyraTips', keep: [], cases: [
+      c('pyraminx.tips.one', 'u', "R U' L B R' U"), c('pyraminx.tips.back', "b'", "R U' L B R' U"), c('pyraminx.tips.all', "u l' r b", "R U' L B R' U"),
+    ] },
+    { id: 'mirrorpyra.centres', focus: 'tw.mirrorpyra.layer', goal: 'mpyraCentres', keep: ['mpyraTips'], cases: [
+      c('pyraminx.centres.one', 'L', "U R U' R' L' U L B U' B'"), c('pyraminx.centres.two', "R' B", "U R U' R' L' U L B U' B'"),
+    ] },
+    { id: 'mirrorpyra.layer', focus: 'tw.mirrorpyra.layer', goal: 'mpyraLayer', keep: ['mpyraCentres'], cases: [
+      c('mirrorpyra.layer.left', "R U' R'", PYRA_LL + ' U'), c('mirrorpyra.layer.right', "L' U L", PYRA_LL + ' U'), c('mirrorpyra.layer.front', "U R U' R'", PYRA_LL + ' U'),
+    ] },
+    { id: 'mirrorpyra.last', goal: 'solved', keep: ['mpyraLayer'], cases: [
+      c('mirrorpyra.last.right', PYRA_LL), c('mirrorpyra.last.left', "R' U' R U' R' U' R"),
+      c('pyraminx.last.flip', "R' L R L' U L' U' L"), c('pyraminx.last.turn', 'U'),
+    ] },
+  ],
+};
+const HELI_THREE = 'UF FR UF UR UF FR UF UR';
+const HELICOPTER = {
+  method: 'helicopter.method',
+  steps: [
+    intro('helicopter', 'UF UR FR DF UL', ['corners', 'triangles']),
+    notation('helicopter', [['UF', 'UF'], ['UR', 'UR'], ['FR', 'FR'], ['DF', 'DF']]),
+    { id: 'helicopter.corners', focus: 'tw.helicopter.corners', goal: 'heliCorners', keep: [], cases: [
+      c('helicopter.corners.two', 'UF', HELI_THREE), c('helicopter.corners.three', 'UF UR UF UL UF UR UF UL', HELI_THREE),
+    ] },
+    { id: 'helicopter.triangles', goal: 'solved', keep: ['heliCorners'], cases: [
+      c('helicopter.triangles.front', HELI_THREE), c('helicopter.triangles.right', 'UR FR UR UF UR FR UR UF'),
+    ] },
+  ],
+};
+// Curvy Copter: a Helicopter Cube with edges that only turn over where they stand. The sequences for the
+// corners and the petals turn each edge an even number of times, so the edges stay as they are.
+const CURVYCOPTER = {
+  method: 'curvycopter.method',
+  steps: [
+    intro('curvycopter', 'UF UR FR DF UL', ['edges', 'corners', 'petals']),
+    notation('curvycopter', [['UF', 'UF'], ['UR', 'UR'], ['FR', 'FR'], ['DF', 'DF']]),
+    { id: 'curvycopter.edges', focus: 'tw.curvycopter.edges', goal: 'curvyEdges', keep: [], cases: [
+      c('curvycopter.edges.one', 'UF'), c('curvycopter.edges.two', 'UF UR'),
+    ] },
+    { id: 'curvycopter.corners', focus: 'tw.curvycopter.corners', goal: 'curvyCorners', keep: ['curvyEdges'], cases: [
+      c('curvycopter.corners.three', 'UF UR UF UL UF UR UF UL', HELI_THREE), c('curvycopter.corners.back', 'UL UF UR UF UL UF UR UF', HELI_THREE),
+    ] },
+    { id: 'curvycopter.petals', goal: 'solved', keep: ['curvyCorners'], cases: [
+      c('curvycopter.petals.front', HELI_THREE), c('curvycopter.petals.right', 'UR FR UR UF UR FR UR UF'),
+    ] },
+  ],
+};
+// Super Square-1: two Square-1s that share «/». A Square-1 sequence with an even number of «/», made with
+// the outer two layers or with the inner two, leaves the other two layers as they were.
+const outer = (alg) => alg.replace(/\((-?\d+),(-?\d+)\)/g, '($1,0,0,$2)');
+const inner = (alg) => alg.replace(/\((-?\d+),(-?\d+)\)/g, '(0,$1,$2,0)');
+const SUPERSQUARE1 = {
+  method: 'supersquare1.method',
+  steps: [
+    intro('supersquare1', '/ (0,3,0,3) / (-3,0,-3,0) / (1,0,0,0)', ['outer', 'inner']),
+    notation('supersquare1', [['a', '(1,0,0,0)'], ['b', '(0,1,0,0)'], ['c', '(0,0,1,0)'], ['d', '(0,0,0,1)'], ['slash', '/']]),
+    { id: 'supersquare1.shape', goal: 'ss1Shape', keep: [], cases: [
+      c('supersquare1.shape.outer', outer(SQ_STAR[4])), c('supersquare1.shape.inner', inner(SQ_STAR[4])),
+    ] },
+    { id: 'supersquare1.inner', focus: 'tw.supersquare1.inner', goal: 'ss1Inner', keep: ['ss1Shape'], cases: [
+      c('supersquare1.inner.corners', inner(SQ_CORNERS), outer(SQ_EDGES)), c('supersquare1.inner.edges', inner(SQ_EDGES), outer(SQ_EDGES)),
+    ] },
+    { id: 'supersquare1.outer', goal: 'solved', keep: ['ss1Inner'], cases: [
+      c('supersquare1.outer.corners', outer(SQ_CORNERS)), c('supersquare1.outer.edges', outer(SQ_EDGES)), c('supersquare1.outer.parity', outer(SQ_PARITY)),
+    ] },
+  ],
+};
+const REDIDO_EDGES = "U-F-L U-F-R U-F-L' U-F-R'";
+const REDIDODECA = {
+  method: 'redidodeca.method',
+  steps: [
+    intro('redidodeca', "U-F-R U-F-L' U-R-BR", ['corners', 'edges']),
+    notation('redidodeca', [['UFR', 'U-F-R'], ['UFRi', "U-F-R'"], ['UFL', 'U-F-L']]),
+    { id: 'redidodeca.corners', focus: 'tw.redidodeca.corners', goal: 'redidoCorners', keep: [], cases: [
+      c('redidodeca.corners.clock', "U-F-R'", REDIDO_EDGES), c('redidodeca.corners.anti', 'U-F-R', REDIDO_EDGES),
+    ] },
+    { id: 'redidodeca.edges', goal: 'solved', keep: ['redidoCorners'], cases: [
+      c('redidodeca.edges.left', REDIDO_EDGES), c('redidodeca.edges.right', "U-R-BR U-F-R U-R-BR' U-F-R'"),
+    ] },
+  ],
+};
+const P6_WING = "5Lw U 5Lw' U'";
+const PYRAMINX6 = {
+  method: 'pyraminx6.method',
+  steps: [
+    intro('pyraminx6', "5Uw L' Rw 4Bw' u", ['first', 'centres', 'edges']),
+    notation('pyraminx6', [['u', 'u'], ['U', 'U'], ['Uw', 'Uw'], ['4Uw', '4Uw'], ['5Uw', '5Uw'], ['5Uwi', "5Uw'"]]),
+    { id: 'pyraminx6.first', focus: 'tw.pyraminx6.first', goal: 'p6First', keep: [], cases: [
+      c('pyraminx6.first.corner', 'U', P6_WING), c('masterpyraminx.first.tip', 'u', P6_WING),
+    ] },
+    { id: 'pyraminx6.centres', focus: 'tw.pyraminx6.noEdges', goal: 'p6Centres', keep: ['p6First'], cases: [
+      c('pyraminx6.centres.first', "5Lw 4Uw 5Lw' 4Uw 5Lw 4Uw' 5Lw' 4Uw'", P6_WING), c('pyraminx6.centres.second', "4Lw 5Uw 4Bw' 4Uw 4Bw 5Uw' 4Lw' 4Uw'", P6_WING),
+      c('pyraminx6.centres.third', "5Lw Uw 5Lw' Uw 5Lw Uw' 5Lw' Uw'", P6_WING),
+    ] },
+    { id: 'pyraminx6.deep', focus: 'tw.pyraminx6.upToDeep', goal: 'p6Deep', keep: ['p6Centres'], cases: [
+      c('pyraminx6.deep.middle', "(5Lw 4Bw 5Lw' 4Uw 5Lw 4Bw' 5Lw' 4Uw')x2", P6_WING), c('pyraminx6.deep.second', "(5Lw Rw 5Lw' Uw 5Lw Rw' 5Lw' Uw')x2", P6_WING),
+    ] },
+    { id: 'pyraminx6.flat', goal: 'solved', keep: ['p6Deep'], cases: [
+      c('pyraminx6.flat.beside', "4Lw Uw 4Lw' Uw'"), c('pyraminx6.flat.wing', P6_WING),
+    ] },
+  ],
+};
+const PETAMINX = {
+  method: 'teraminx.method',
+  steps: [
+    intro('petaminx', "4Rw U F' 3DRw L2 Uw'", ['centres', 'edges', 'corners']),
+    notation('petaminx', [['U', 'U'], ['Uw', 'Uw'], ['3Uw', '3Uw'], ['4Uw', '4Uw'], ['4Uwi', "4Uw'"]]),
+    { id: 'petaminx.centres', focus: 'tw.petaminx.centres', goal: 'petaCentres', keep: [], cases: [
+      c('petaminx.centres.cross', "F 4Uw F' 4Uw'"), c('petaminx.centres.points', "F 4DRw F' 4Uw F 4DRw' F' 4Uw'"),
+      c('petaminx.centres.between', "F 4DRw F' 3Uw F 4DRw' F' 3Uw'"), c('petaminx.centres.outer', "F DRw F' Uw F DRw' F' Uw'"),
+    ] },
+    { id: 'petaminx.edges', focus: 'tw.petaminx.noCorners', goal: 'petaEdges', keep: ['petaCentres'], cases: [
+      c('teraminx.edges.middle', "F U F' U'"), c('petaminx.edges.beside', "F DR F' 4Uw F DR' F' 4Uw'"),
+      c('petaminx.edges.next', "F DR F' 3Uw F DR' F' 3Uw'"), c('teraminx.edges.outer', "F DR F' Uw F DR' F' Uw'"),
+    ] },
+    { id: 'gigaminx.corners', goal: 'solved', keep: ['petaEdges'], cases: [
+      c('gigaminx.corners.three', "F DR F' U F DR' F' U'"),
+    ] },
+  ],
+};
+
 export const TWISTY_LESSONS = {
   clock: CLOCK_LESSON,
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
@@ -1338,5 +1615,7 @@ export const TWISTY_LESSONS = {
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,
   ultimate: ULTIMATE, dino4: DINO4, redi: REDI, ivy: IVY, pyraminxduo: PYRAMINXDUO, bicube: BICUBE_LESSON, masterskewb: MASTERSKEWB, rex: REX, fadi: FADI, domino: DOMINO, cuboid334: CUBOID334, tetraminx: TETRAMINX, cuboid123: CUBOID123, cuboid224: CUBOID224, cuboid234: CUBOID234, cuboid445: CUBOID445, cuboid344: CUBOID344, cuboid355: CUBOID355,
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
+  fused: FUSED, bigblock: BIGBLOCK, alcatraz: ALCATRAZ, jing: JING, mirrorskewb: MIRRORSKEWB, mirrorpyra: MIRRORPYRA,
+  helicopter: HELICOPTER, curvycopter: CURVYCOPTER, supersquare1: SUPERSQUARE1, redidodeca: REDIDODECA, pyraminx6: PYRAMINX6, petaminx: PETAMINX,
 };
 

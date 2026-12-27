@@ -15,6 +15,7 @@ import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, te
 import { lessonText } from '../core/lessons/words.js';
 import { scramble } from '../core/cube.js';
 import { SHAPES } from '../core/shapes.js';
+import { TWISTY } from '../core/twisty.js';
 import { countMarks } from '../core/marks.js';
 import { t, getLang, missingIn } from './i18n.js';
 
@@ -317,7 +318,7 @@ export function createLearn(host) {
   }
   // A mirror or ghost cube has one colour all over, and other shapes do not all stand with a white face up
   // and a green one in front: neither is told by those colours how to be held.
-  const shapeOf = () => (name === 'mirror' ? { metal: true } : SHAPES[name]);
+  const shapeOf = () => (name === 'mirror' ? { metal: true } : SHAPES[name] || (TWISTY[name] && TWISTY[name].metal ? { metal: true } : undefined));
   const oneColour = () => !!shapeOf() && !!shapeOf().metal;
   function statusGuided() {
     let text = '', ok = false;

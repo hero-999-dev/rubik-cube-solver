@@ -141,7 +141,7 @@ let greeting = null; // the chat's first message: written again when the languag
 const welcomeText = () => {
   const ai = settings && toolOf(settings.cli);
   return bullets([
-    'Bulmacanı fotoğraflarından kur ve çöz (79 bulmaca).',
+    'Bulmacanı fotoğraflarından kur ve çöz (91 bulmaca).',
     'Bulmacanı sol üstteki listeden seç.',
     ai ? 'Fotoğrafları sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle: her yüzden bir tane; tam karşıdan, düz zeminde.' : '«Fotoğraf ekle»: her yüzden bir fotoğraf; tam karşıdan, düz zeminde.',
     '2x2, 3x3 ve kutu bulmacalar (2x2x3, 3x5x5…): karşılıklı iki köşenin birer fotoğrafı yeter. Daha azında kalanı tahmin edilir.',

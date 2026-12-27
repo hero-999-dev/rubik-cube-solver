@@ -9,8 +9,7 @@ const QUARTER = ['', '', '2', "'"];
 // { turn, step, text } (or { parts, text } for a Square-1's "(x,y)") on a twisty puzzle.
 export function undoMove(puzzle, move) {
   if (puzzle.twisty) {
-    const pair = /^\((-?\d+),(-?\d+)\)$/.exec(move.text);
-    if (pair) return [`(${-pair[1]},${-pair[2]})`];
+    if (/^\(.*\)$/.test(move.text)) return [`(${move.text.slice(1, -1).split(',').map((v) => -v).join(',')})`];
     if (move.text === '/') return ['/'];
     // A half turn with no way back written is its own way back (a tower's or a floppy's F2).
     for (const text of [puzzle.moveText(move.turn, -move.step), move.text]) {

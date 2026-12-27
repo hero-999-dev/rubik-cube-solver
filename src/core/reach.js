@@ -55,9 +55,11 @@ export function reachOf(cube) {
   const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
   if (!name) return null;
   if (cube.twisty && TWISTY[name].square2) return SQUARE2;
+  if (cube.twisty && TWISTY[name].rounds) return SQUARE4;
   if (cube.twisty && TWISTY[name].square1) return SQUARE1;
   if (cube.twisty && TWISTY[name].layers) return layersOf(name);
   if (cube.twisty && TWISTY[name].glued) return null; // a glued puzzle is not judged: most turns are blocked from solved
+  if (cube.twisty && TWISTY[name].metal) return null; // nor a mirror one: its pieces are of different sizes and cannot be painted or read
   if (!memo.has(name)) memo.set(name, TWISTY[name] && TWISTY[name].deep ? buildKinds(name) : build(name));
   return memo.get(name);
 }
@@ -177,6 +179,13 @@ function middleGood(cube) {
 const turnY = (m, v) => m[3] * v[0] + m[4] * v[1] + m[5] * v[2];
 const SQUARE1 = {
   test: (cube) => middleGood(cube) && cube.cubies.every((c) => c.faces.every((f) => !f.color || Math.abs(f.normal[1]) < 0.9 || Math.abs(turnY(c.m, f.normal)) > 0.9)),
+};
+
+// A Super Square-1: two Square-1s that share «/», without a middle layer. A piece stands upright or upside
+// down and stays in its pair of layers, the outer or the inner one; within a pair any order can be reached
+// (solver/square4.js brings each home), whether the number of «/» made is even or odd.
+const SQUARE4 = {
+  test: (cube) => cube.cubies.every((c) => Math.abs(Math.abs(c.m[4]) - 1) < 1e-6 && Math.abs(Math.abs(cube.position(c)[1]) - Math.abs(c.home[1])) < 1e-6),
 };
 
 // A Square-2: its 24 wedges are all as wide as each other, so turns bring them into any order

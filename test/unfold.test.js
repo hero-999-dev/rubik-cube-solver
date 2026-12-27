@@ -52,6 +52,8 @@ test('a puzzle that keeps its shape shows every colour as often after turns as b
     puzzle.apply(Array.isArray(moves) ? moves.join(' ') : moves);
     const mixed = netOf(puzzle);
     assert.equal(mixed.stickers.filter((s) => !s.clip).length, solved.stickers.filter((s) => !s.clip).length, name);
+    // On a mirror puzzle every place finds its piece, but a smaller one leaves the slivers beside it bare.
+    if (TWISTY[name] && TWISTY[name].metal) { assert.ok(mixed.stickers.filter((s) => s.color === 'X').length < mixed.stickers.length / 3, name); continue; }
     if (SHAPES[name] && (!SHAPES[name].metal || SHAPES[name].exact)) continue; // changes shape: drawn on its solved shape
     assert.deepEqual(counts(mixed), counts(solved), name);
   }
@@ -71,7 +73,7 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
   const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
   for (const name of ALL) {
     const puzzle = make(name);
-    if (!paintable(puzzle)) { assert.ok((SHAPES[name] && SHAPES[name].metal) || (TWISTY[name] && TWISTY[name].glued), name); continue; }
+    if (!paintable(puzzle)) { assert.ok((SHAPES[name] && SHAPES[name].metal) || (TWISTY[name] && (TWISTY[name].glued || TWISTY[name].metal)), name); continue; }
     const colours = colorsOf(puzzle), before = counts(netOf(puzzle));
     let painted = 0;
     // A Square-0 has few pieces that can stand in a place, so fewer of the tries take: it gets more.
@@ -115,12 +117,13 @@ test('a scramble is entered colour by colour, each keeping the ones before', () 
 test('an Axis cube and a 3x4x4, whose pieces look alike, are entered in one go too', () => {
   const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-4);
   const sameAt = (a, b) => near(a.slot, b.slot) && near(a.dir, b.dir);
+  // Time enough for a busy computer: what is asked here is what the search finds, not how fast.
   const enter = (goal, cube) => {
     const pins = [];
     for (const w of netOf(goal).stickers) {
       if (w.color === 'X') continue; // a place its piece does not cover
       const s = netOf(cube).stickers.find((x) => sameAt(x, w)), pin = { slot: s.slot, dir: s.dir, color: w.color };
-      if (s.color !== w.color) assert.equal(repaint(cube, s, w.color, (c) => reachable(c) !== false, { pins, find: (l, ms) => reachWith(cube, l, ms) }), true, cube.kind);
+      if (s.color !== w.color) assert.equal(repaint(cube, s, w.color, (c) => reachable(c) !== false, { pins, find: (l) => reachWith(cube, l, 20000) }), true, cube.kind);
       pins.push(pin);
       assert.ok(pins.every((p) => showing(cube, p)), cube.kind + ': a colour painted before is gone');
     }
@@ -207,4 +210,12 @@ test('every coloured side of a scrambled shape mod seen in 3D can be named', () 
       assert.equal(netStickerOf(cube, i, f.normal)?.color, f.color, kind);
     }));
   }
+});
+
+// A piece's sides are matched to the places by trying every order, unless they face just the same way:
+// the core of a Redi Dodecahedron has twelve, whose orders could never all be tried.
+test('a piece with many sides is laid out at once', () => {
+  const puzzle = new Twisty('redidodeca'), start = Date.now();
+  assert.equal(netOf(puzzle).stickers.length, 132);
+  assert.ok(Date.now() - start < 5000);
 });

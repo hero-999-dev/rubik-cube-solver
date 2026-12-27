@@ -77,7 +77,7 @@ const plain = (cube) => !cube.twisty && cube.kind === 'nxn';
 export const hasLook = (puzzle) => BOXES.includes(puzzle) || plain(build(puzzle));
 // The puzzles whose moves a link may leave out: they have one way of being solved, and reachable() can
 // tell whether turns solve a state (on a big twisty puzzle in seconds: the solver's process asks it). No other puzzle's answers get that long.
-const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.clock && !!cube.def.big);
+const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.clock && !!cube.def.big && !cube.def.glued);
 
 // The 24 ways a cube's piece can stand, numbered as the quarter turns reach them from the first.
 const keyOf = (m) => m.map((v) => v || 0).join();
@@ -90,6 +90,8 @@ const wayAt = new Map(WAYS.map((m, i) => [keyOf(m), i]));
 
 // Every move of the puzzle, in an order that never changes: the numbers in a link are places in it.
 function movesOf(cube) {
+  // A Super Square-1's move of several layers is told as one move for each of them, see oneByOne.
+  if (cube.twisty && cube.def.rounds) return ['/', ...cube.def.rounds.flatMap((key) => cube.def.turns[key].steps.map((step) => cube.moveText(key, step)))];
   if (cube.twisty && cube.def.square1) {
     const out = ['/'];
     for (let x = -5; x <= 6; x++) for (let y = -5; y <= 6; y++) if (x || y) out.push(`(${x},${y})`);
@@ -102,6 +104,20 @@ function movesOf(cube) {
   const turns = [...'MESxyz', ...FACES];
   for (let d = 2; d <= cube.n; d++) turns.push(...FACES.map((f) => d + f), ...FACES.map((f) => (d > 2 ? d : '') + f + 'w'));
   return turns.flatMap((turn) => [turn, turn + "'", turn + '2']);
+}
+// A Super Square-1's move of several layers as one move for each layer, and such moves put together again:
+// what stands between two «/» is one move.
+const oneByOne = (cube, move) => (cube.twisty && cube.def.rounds ? (cube.parse(move).parts || [cube.parse(move)]).map((p) => cube.moveText(p.turn, p.step)) : [move]);
+function putTogether(cube, moves) {
+  if (!cube.twisty || !cube.def.rounds) return moves;
+  const out = [];
+  for (const m of moves) {
+    const last = out[out.length - 1];
+    if (m === '/' || !last || last === '/') { out.push(m); continue; }
+    const more = m.slice(1, -1).split(',').map(Number);
+    out[out.length - 1] = `(${last.slice(1, -1).split(',').map((v, i) => Number(v) + more[i]).join(',')})`;
+  }
+  return out;
 }
 // A move as that list writes it: «2Rw» is «Rw», «1R» and «1Rw» are «R», «R2'» is «R2»; six hours are the same both ways.
 const spelt = (cube, move) => (cube.clock ? move.replace(/([06])-/, '$1+') : cube.twisty ? cube.parse(move).text ?? move
@@ -200,7 +216,7 @@ export async function encodeShare({ puzzle, state, marks = null, look = null, ph
   const cube = build(puzzle);
   if (moves.length > MOST_MOVES) throw new Error('moves');
   const at = new Map(movesOf(cube).map((m, i) => [m, i]));
-  const numbers = moves.map((m) => {
+  const numbers = moves.flatMap((m) => oneByOne(cube, m)).map((m) => {
     const i = at.get(spelt(cube, m));
     if (i === undefined) throw new Error('move');
     return i;
@@ -225,7 +241,7 @@ export async function encodeShare({ puzzle, state, marks = null, look = null, ph
     const known = stages.length <= MOST_STAGES && stages.every((st) => STAGES.includes(st.label)) ? stages : [];
     byte(known.length);
     for (const st of known) { byte(STAGES.indexOf(st.label)); two(st.count); }
-    two(moves.length);
+    two(numbers.length);
     // A big cube has more moves than a byte holds: the turns first, then which way each goes (that packs best too).
     if (cube.twisty) list(numbers);
     else { list(numbers.map((i) => Math.floor(i / 3))); list(numbers.map((i) => i % 3)); }
@@ -327,8 +343,8 @@ export async function decodeShare(text) {
   let numbers = list(count, 255);
   if (!cube.twisty) { const ways = list(count, 2); numbers = numbers.map((v, k) => v * 3 + ways[k]); }
   if (i !== end || numbers.some((v) => v >= all.length)) throw new Error('moves');
-  if (stages.length && stages.reduce((sum, st) => sum + st.count, 0) !== count) throw new Error('stages');
-  const moves = numbers.map((v) => all[v]);
+  const moves = putTogether(cube, numbers.map((v) => all[v]));
+  if (stages.length && stages.reduce((sum, st) => sum + st.count, 0) !== moves.length) throw new Error('stages');
 
   // Whether the moves end with the puzzle solved; null: not looked at.
   let solves = null;

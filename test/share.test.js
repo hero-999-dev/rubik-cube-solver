@@ -31,7 +31,7 @@ const craft = (b, version = '1') => version + 'r' + text64([...b, sum(b) >> 8, s
 const name = (s) => [s.length, ...Buffer.from(s, 'latin1')];
 const packed = async (bytes) => text64(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
 
-test('the app has seventy-nine puzzles, and a link knows each', () => { assert.equal(NAMES.length, 79); });
+test('the app has ninety-one puzzles, and a link knows each', () => { assert.equal(NAMES.length, 91); });
 
 for (const puzzle of NAMES)
   test('a solution of ' + puzzle + ' goes in a link and back', async () => {
@@ -147,14 +147,14 @@ test('the biggest twisty puzzle fits, and what fits whole keeps its moves', asyn
   assert.equal(r.same(sent.moves), true);
   assert.equal((await encodeShare({ ...sent, moves: c.scramble(20) }))[0], '1');
   // Puzzles with several ways of being solved, or whose states cannot be judged, always keep them.
-  for (const puzzle of ['3x3', 'mirror4', 'skewb', 'bicube', 'clock']) {
+  for (const puzzle of ['3x3', 'mirror4', 'skewb', 'bicube', 'fused', 'clock']) {
     const p = fresh(puzzle), way = p.twisty ? p.scramble(400) : scramble(p.n, 400);
     assert.equal((await encodeShare({ puzzle, ...snapshot(p), moves: way, most: 0 }))[0], '1', puzzle);
   }
 });
 
 test('every puzzle whose moves may be left out can be judged', () => {
-  for (const [kind, def] of Object.entries(TWISTY)) if (def.big) assert.equal(reachable(new Twisty(kind)), true, kind);
+  for (const [kind, def] of Object.entries(TWISTY)) if (def.big && !def.glued) assert.equal(reachable(new Twisty(kind)), true, kind);
 });
 
 test('moves that do not solve a plain cube are no solution', async () => {

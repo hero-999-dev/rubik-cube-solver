@@ -94,7 +94,7 @@ test('algorithms: groups repeat, inverse undoes', () => {
     const p = puzzleOf(name);
     play(p, flat(alg));
     play(p, inverse(alg, name));
-    assert.ok(p.isSolved() && p.facelets().every((v, i) => v === puzzleOf(name).facelets()[i]), name);
+    assert.ok(p.isSolved() && p.facelets().join() === puzzleOf(name).facelets().join(), name);
   }
   assert.deepEqual(inverse("U2 R' U2'", 'megaminx'), ['U2', 'R', "U2'"]);
   assert.deepEqual(inverse('/ (1,-2) /', 'square1'), ['/', '(-1,2)', '/']);

@@ -586,6 +586,7 @@ const place = (m, v) => [0, 3, 6].map((o) => m[o] * v[0] + m[o + 1] * v[1] + m[o
 const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-6;
 
 function twistyView(puzzle) {
+  if (puzzle.def.rounds) return null; // a Super Square-1 has 20736 moves where it stands: too many to try
   const { turns, mul: times, group, pieces } = puzzle.built;
   const N = puzzle.cubies.length, G = group.length, square1 = !!puzzle.def.square1;
   const moves = keep('twisty-moves|' + puzzle.kind, () => {
@@ -609,7 +610,14 @@ function twistyView(puzzle) {
     // Two faces whose layers never hold the same piece (opposite faces of a Megaminx or an FTO) turn
     // the same in either order: such turns are tried in one order only (the face listed first last).
     const keys = Object.keys(turns);
-    const apart = (a, b) => turns[a].hit.every((row, i) => row.every((x, r) => !(x && turns[b].hit[i][r])));
+    // Which pieces, turned which way, each turn carries: a bit for each, so two turns are compared at once
+    // (a Petaminx has 1809 pieces and thousands of pairs of turns).
+    const carries = new Map(keys.map((k) => {
+      const bits = new Uint32Array(Math.ceil((N * G) / 32));
+      turns[k].hit.forEach((row, i) => row.forEach((x, r) => { if (x) bits[(i * G + r) >> 5] |= 1 << ((i * G + r) & 31); }));
+      return [k, bits];
+    }));
+    const apart = (a, b) => { const x = carries.get(a), y = carries.get(b); return x.every((v, i) => !(v & y[i])); };
     for (const m of out) {
       m.order = keys.indexOf(m.group);
       m.apart = square1 ? [] : keys.map((k) => k !== m.group && apart(m.group, k));

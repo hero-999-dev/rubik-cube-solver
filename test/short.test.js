@@ -31,7 +31,17 @@ test('a light mix of each twisty puzzle comes back in as few turns', () => {
   for (const name of Object.keys(TWISTY)) {
     if (TWISTY[name].square1) continue;
     // On a glued puzzle only some faces can turn: three turns that can be made one after the other.
-    if (TWISTY[name].glued) { check(name, "U F R'"); continue; }
+    if (TWISTY[name].glued) {
+      const p = new Twisty(name), mix = [];
+      for (let last = ''; mix.length < 3;) {
+        const move = p.moves().find((m) => p.parse(m).turn !== last && p.allowed(p.parse(m)));
+        p.apply(move);
+        mix.push(move);
+        last = p.parse(move).turn;
+      }
+      check(name, mix.join(' '));
+      continue;
+    }
     const p = new Twisty(name), all = p.moves();
     check(name, [all[3], all[all.length - 2], all[Math.floor(all.length / 2)]].join(' '));
   }

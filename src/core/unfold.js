@@ -23,6 +23,10 @@ const middleOf = (points) => scale(points.reduce(add), 1 / points.length);
 const UNIT = 20; // one length of the solid on the drawing
 const pieceMemo = new Map(); // shape → the faces of each of its pieces, by home
 
+// A mirror puzzle's pieces are of different sizes, so a piece that has turned does not stand on the very
+// point where the one before it stood: its place is told by the sides of the cuts it lies on.
+const spotOf = (cuts) => (c) => cuts.reduce((at, { n, d }) => add(at, scale(n, dot(c.home, n) > d ? 1 : -1)), [0, 0, 0]);
+
 // The solid (planes n·p ≤ d) and the flat faces of every piece where it stands when solved.
 export function solidOf(cube) {
   const shape = SHAPES[cube.kind];
@@ -42,7 +46,7 @@ export function solidOf(cube) {
     return { planes: shape.planes, faces, whole, metal: !!shape.metal, silver: !!shape.silver };
   }
   if (cube.clock) return null;
-  if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: false };
+  if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: !!cube.def.metal, spot: cube.def.metal ? spotOf(cube.def.cuts) : null };
   return null;
 }
 
@@ -168,6 +172,9 @@ export function unfold(planes) {
 // place left over gets -1. A piece has a few sides only, so every way is tried.
 function pair(score) {
   const rows = score.length, cols = rows ? score[0].length : 0;
+  // Sides that face just as the places do need no search (the core of a Redi Dodecahedron has twelve).
+  const exact = score.map((row) => row.findIndex((v) => v > 1 - 1e-6));
+  if (!exact.includes(-1) && new Set(exact).size === rows) return exact;
   let best = null, bestSum = -Infinity;
   const used = new Array(cols).fill(false), now = [];
   const go = (i, sum) => {
@@ -217,8 +224,9 @@ export function netOf(cube) {
   const [x0, y0, w, h] = net.box, pad = 0.12 * Math.max(w, h);
   const to = (v) => [(v[0] - x0 + pad) * UNIT, (v[1] - y0 + pad) * UNIT];
   const faceOf = (normal) => net.faces.findIndex((f) => near(f.normal, normal, 1e-4));
-  const where = (c) => turn(c.m, c.home);
-  const homes = cube.cubies.map((c) => c.home);
+  const spot = solid.spot || ((c) => c.home);
+  const where = (c) => turn(c.m, spot(c));
+  const homes = cube.cubies.map(spot);
   const at = homes.map((home) => cube.cubies.find((c) => near(where(c), home, 1e-4)));
   const stickers = [];
   const heights = [];

@@ -23,8 +23,8 @@ const mix = (c) => {
 
 test('solved and turned puzzles can be reached', () => {
   for (const name of ALL) {
-    // A glued puzzle (Bicube) is not judged: no answer, so no warning either.
-    if (TWISTY[name] && TWISTY[name].glued) { assert.equal(reachable(mix(make(name))), null, name); continue; }
+    // A glued puzzle (Bicube) and a twisty mirror one are not judged: no answer, so no warning either.
+    if (TWISTY[name] && (TWISTY[name].glued || TWISTY[name].metal)) { assert.equal(reachable(mix(make(name))), null, name); continue; }
     assert.equal(reachable(make(name)), true, name);
     for (let k = 0; k < 3; k++) assert.equal(reachable(mix(make(name))), true, name);
   }

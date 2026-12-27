@@ -32,15 +32,15 @@ export const PUZZLE_GROUPS = [
   // The WCA's events first (as the shops list them), then the families.
   ['WCA', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', 'megaminx', 'pyraminx', 'skewb', 'square1', 'clock']],
   ['NxN küpler', ['8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
-  ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube']],
-  ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5', 'mirror6', 'mirror7']],
+  ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube', 'fused', 'bigblock', 'alcatraz']],
+  ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5', 'mirror6', 'mirror7', 'mirrorskewb', 'mirrorpyra']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'morphix4', 'morphix5', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['cuboid123', 'floppy', 'tower', 'cuboid224', 'domino', 'cuboid234', 'cuboid334', 'cuboid344', 'cuboid355', 'cuboid445']],
-  ['Pyraminx ailesi', ['minipyraminx', 'tetraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx']],
+  ['Pyraminx ailesi', ['minipyraminx', 'tetraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx', 'pyraminx6', 'jing']],
   ['Skewb ailesi', ['masterskewb', 'diamond', 'ultimate']],
-  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto']],
-  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'crystal']],
-  ['Square-1 ailesi', ['square0', 'square2']],
+  ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto', 'helicopter', 'curvycopter']],
+  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'petaminx', 'redidodeca', 'crystal']],
+  ['Square-1 ailesi', ['square0', 'square2', 'supersquare1']],
 ];
 // A puzzle no heading names yet goes under the last one, so that none is ever missing from the list.
 {

@@ -38,7 +38,7 @@ const NET_NOTE = {
 const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
-const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.def.square1 || c.def.layers ? 'square1' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.def.square1 || c.def.layers ? 'square1' : c.def.metal ? 'metal' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
 // A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
 // a plain cube which colours do not add up when that is the reason.
 let reachMemo = { key: null, text: '' };

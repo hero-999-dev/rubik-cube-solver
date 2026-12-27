@@ -24,7 +24,7 @@ let pinned = { cube: null, at: '', list: [] };
 const standing = (c) => JSON.stringify(c.cubies.map((q) => (c.twisty ? q.r : q.m)));
 // Any puzzle but the plain and mirror cubes: the piece with the colour is put there, so that the
 // puzzle stays one turns can solve where it can (see repaint in core/unfold.js).
-const piecePaint = () => (cube.twisty && !cube.clock && !cube.def.glued) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
+const piecePaint = () => (cube.twisty && !cube.clock && !cube.def.glued && !cube.def.metal) || (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube));
 const paintSticker = (sticker) => {
   if (!paint) { nudgePalette(); return; }
   if (cube.bent) {

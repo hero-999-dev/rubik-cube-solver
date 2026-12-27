@@ -1,6 +1,6 @@
 # Rubik Cube Solver
 
-A 3D solver for 79 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 91 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
@@ -8,13 +8,14 @@ or the copy on GitHub Pages, built from this repository:
 [hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **79 puzzles:** 2x2 to 21x21, mirror cube (2x2 to 7x7), Void, Super 3x3, Bicube, picture cube,
+- **91 puzzles:** 2x2 to 21x21, mirror cube (2x2 to 7x7), Void, Super 3x3, Bicube, Fused Cube, Big Block,
+  Alcatraz, picture cube,
   Sudoku cube (read from photos of your own cube, whichever way its digits stand),
   Fisher, Fisher 4x4, Windmill, Ghost 3x3, Axis, Mastermorphix (3x3, 4x4, 5x5), Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
-  Pyraminx (Mini, plain, Duo, Master, Professor), Tetraminx, Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
-  colourings), Redi, Rex, Ivy, Fadi (Mosaic), 1x2x3, 2x2x3, 2x2x4, Floppy, 2x3x3, 2x3x4,
+  Pyraminx (Mini, plain, Duo, Master, Professor, 6x6, Mirror, Jing), Tetraminx, Skewb, Mirror Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
+  colourings), Redi, Rex, Ivy, Fadi (Mosaic), Helicopter Cube, Curvy Copter, 1x2x3, 2x2x3, 2x2x4, Floppy, 2x3x3, 2x3x4,
   3x3x4, 3x4x4, 3x5x5, 4x4x5, FTO, Megaminx, Pyraminx
-  Crystal, Gigaminx, Teraminx, Kilominx, Square-0, Square-1, Square-2 and Rubik's Clock (both
+  Crystal, Gigaminx, Teraminx, Petaminx, Kilominx, Redi Dodecahedron, Square-0, Square-1, Square-2, Super Square-1 and Rubik's Clock (both
   sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
   itself, as the puzzle named in the box in the chat (the one on screen until you pick another);
