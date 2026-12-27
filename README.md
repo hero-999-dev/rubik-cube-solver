@@ -1,6 +1,6 @@
 # Rubik Cube Solver
 
-A 3D solver for 70 twisty puzzles that can read your cube from six photos and walks you through
+A 3D solver for 79 twisty puzzles that can read your cube from six photos and walks you through
 the solution one turn at a time.
 
 **Try it in your browser:** [rubik-cube-solver-two.vercel.app](https://rubik-cube-solver-two.vercel.app)
@@ -8,11 +8,12 @@ or the copy on GitHub Pages, built from this repository:
 [hero-999-dev.github.io/rubik-cube-solver](https://hero-999-dev.github.io/rubik-cube-solver/)
 (works offline in the page; for the chat with your own AI tool, download the desktop app below).
 
-- **70 puzzles:** 2x2 to 21x21, mirror cube (2x2, 3x3, 4x4, 5x5), Void, Super 3x3, Bicube, picture cube,
+- **79 puzzles:** 2x2 to 21x21, mirror cube (2x2 to 7x7), Void, Super 3x3, Bicube, picture cube,
   Sudoku cube (read from photos of your own cube, whichever way its digits stand),
-  Fisher, Fisher 4x4, Windmill, Ghost 3x3, Axis, Mastermorphix, Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
-  Pyraminx (Mini, plain, Duo, Master, Professor), Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
-  colourings), Redi, Rex, Ivy, Fadi (Mosaic), 2x2x3, Floppy, 2x3x3, 3x3x4, 3x4x4, 3x5x5, FTO, Megaminx, Pyraminx
+  Fisher, Fisher 4x4, Windmill, Ghost 3x3, Axis, Mastermorphix (3x3, 4x4, 5x5), Octahedron, Barrel, Pyramorphix, Dodecahedron 2x2,
+  Pyraminx (Mini, plain, Duo, Master, Professor), Tetraminx, Skewb, Master Skewb, Skewb Diamond, Skewb Ultimate, Dino (two
+  colourings), Redi, Rex, Ivy, Fadi (Mosaic), 1x2x3, 2x2x3, 2x2x4, Floppy, 2x3x3, 2x3x4,
+  3x3x4, 3x4x4, 3x5x5, 4x4x5, FTO, Megaminx, Pyraminx
   Crystal, Gigaminx, Teraminx, Kilominx, Square-0, Square-1, Square-2 and Rubik's Clock (both
   sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers

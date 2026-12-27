@@ -1,7 +1,7 @@
-// Puzzles that are a 2x2, a 3x3, a 4x4 or a 5x5 inside another solid: the layers turn exactly as in a cube,
+// Puzzles that are a cube of 2 to 7 layers inside another solid: the layers turn exactly as in a cube,
 // only the outside is cut to a different shape. A shape is the solid (planes n·p ≤ d, each with a
-// colour) and how far from the middle the cuts between the layers lie on each axis (a 4x4 has one
-// more cut, through the middle; a 5x5 has a second cut on each side, `wide` from the middle). One
+// colour) and how far from the middle the cuts between the layers lie on each axis (an even
+// size has one more cut, through the middle; from 5x5 on `wide` lists the cuts further out). One
 // cubie is one unit.
 // The proportions are drawn here by eye, not measured from the toys.
 
@@ -64,6 +64,8 @@ export const SHAPES = {
   // marks: the 3D draws an arrow on the centres and on the one-coloured triangles, whose turn in place
   // the colours alone do not show (view3d.js).
   morphix: { label: 'Mastermorphix', n: 3, cuts: [0.5, 0.5, 0.5], size: 4.5, marks: true, planes: tetra(2.3, 'RGBY') },
+  morphix4: { label: 'Mastermorphix 4x4', n: 4, cuts: [0.55, 0.55, 0.55], size: 4.5, marks: true, planes: tetra(2.3, 'RGBY') },
+  morphix5: { label: 'Mastermorphix 5x5', n: 5, cuts: [0.2, 0.2, 0.2], wide: [0.6], size: 4.5, marks: true, planes: tetra(2.3, 'RGBY') },
   octa: { label: 'Oktahedron', n: 3, cuts: [0.5, 0.5, 0.5], size: 2.9, marks: true, planes: octa(2.3, 'WRGOBYPK') },
   barrel: {
     label: 'Fıçı', n: 3, cuts: [0.5, 0.5, 0.5], size: 3,
@@ -83,8 +85,16 @@ export const SHAPES = {
     planes: box([-1.7, -2.25, -1.85], [2.3, 1.75, 2.15], 'MMMMMM'),
   },
   mirror5: {
-    label: 'Mirror 5x5', n: 5, cuts: [0.5, 0.5, 0.5], wide: 1.5, size: 5.6, metal: true, offset: [-0.3, 0.25, -0.15],
+    label: 'Mirror 5x5', n: 5, cuts: [0.5, 0.5, 0.5], wide: [1.5], size: 5.6, metal: true, offset: [-0.3, 0.25, -0.15],
     planes: box([-2.2, -2.75, -2.35], [2.8, 2.25, 2.65], 'MMMMMM'),
+  },
+  mirror6: {
+    label: 'Mirror 6x6', n: 6, cuts: [1, 1, 1], wide: [2], size: 6.6, metal: true, offset: [-0.3, 0.25, -0.15],
+    planes: box([-2.7, -3.25, -2.85], [3.3, 2.75, 3.15], 'MMMMMM'),
+  },
+  mirror7: {
+    label: 'Mirror 7x7', n: 7, cuts: [0.5, 0.5, 0.5], wide: [1.5, 2.5], size: 7.6, metal: true, offset: [-0.3, 0.25, -0.15],
+    planes: box([-3.2, -3.75, -3.35], [3.8, 3.25, 3.65], 'MMMMMM'),
   },
   // Ghost cube: one colour, and no two pieces alike. A cube that stands turned and off the middle of
   // a 3x3. Whole, its bottom and top layers are cut at other angles than the middle one: they must be
@@ -129,7 +139,8 @@ export function pieceFaces(shape, home) {
     const back = e.map((v) => -v);
     // The cuts on this axis from low to high, and the layer the piece is in (0: the lowest).
     const c = shape.cuts[a];
-    const cuts = shape.n === 2 ? [0] : shape.n === 3 ? [-c, c] : shape.n === 4 ? [-c, 0, c] : [-shape.wide, -c, c, shape.wide];
+    const out = shape.n === 2 ? [] : [c, ...(shape.wide || [])];
+    const cuts = [...out.map((v) => -v).reverse(), ...(shape.n % 2 ? [] : [0]), ...out];
     const layer = (home[a] + shape.n - 1) / 2;
     if (layer > 0) planes.push({ n: back, d: -cuts[layer - 1], color: null });
     if (layer < cuts.length) planes.push({ n: e, d: cuts[layer], color: null });

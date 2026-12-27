@@ -4,7 +4,8 @@
 // 1. Corners (even sizes: as a 2x2) or corners with the middle edges (odd sizes: as a 3x3), outer turns only.
 // 2. Wing edges: an inner quarter turn first where a ring of 24 wings is an odd permutation away,
 //    then three-piece swaps.
-// 3. Centres, by colour, with three-piece swaps.
+// 3. Centres, with three-piece swaps: by colour, or each in its own place (exact: a shape puzzle,
+//    whose centres are all cut differently; the fixed ones of a 5x5 are turned right before the wings).
 //
 // A three-piece swap is a commutator A B A' B' (B = X Y X') whose two halves share exactly one piece;
 // it moves three pieces and nothing else. Any other three places are reached by a few turns before it
@@ -184,8 +185,10 @@ function tidy(moves) {
 }
 
 // ms: one rotation matrix per cubie, in the order of new Cube(n).cubies.
+// cores: given for an exact answer; a function that takes a 3x3 solved but for its centres and gives
+// the moves that turn those right.
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
-export function solveBig(n, ms) {
+export function solveBig(n, ms, cores = null) {
   if (!Number.isInteger(n) || n < 4 || n > 21) return { ok: false, error: 'size' };
   const start = new Cube(n);
   if (!Array.isArray(ms) || ms.length !== start.cubies.length
@@ -231,6 +234,13 @@ export function solveBig(n, ms) {
   if (!first) return { ok: false, error: 'unreachable' };
   for (const m of first) cube.apply(m);
   stage(n % 2 ? 'Köşeler ve orta kenarlar' : 'Köşeler', first.map((m) => names.indexOf(m)));
+  if (cores && n % 2) {
+    // What follows turns no fixed centre for good: every face turn in it is undone again.
+    const fix = cores(small.apply(first.join(' ')));
+    if (!fix) return { ok: false, error: 'check' };
+    for (const m of fix) cube.apply(m);
+    stage('Merkezlerin yönü', fix.map((m) => names.indexOf(m)));
+  }
 
   // From here on only places matter: at[place] = piece (its home place).
   let at = new Int32Array(P);
@@ -269,11 +279,33 @@ export function solveBig(n, ms) {
   }
   stage('Kenar parçaları', wings);
 
-  // 3. centres, by colour
+  // 3. centres
   const faceOf = (p) => { const c = coords[p]; const i = c.findIndex((v) => Math.abs(v) === k); return i * 2 + (c[i] > 0 ? 0 : 1); };
   const centres = [];
   for (const orbit of orbits) {
     if (orbit.type !== 'centre') continue;
+    if (cores) {
+      // With all the rest in place the shuffle is even, so three-piece swaps always finish it.
+      for (let guard = 0; guard < orbit.members.length; guard++) {
+        const wrong = orbit.members.filter((p) => at[p] !== p);
+        if (!wrong.length) break;
+        let best = null, bestScore = -1;
+        for (const a of wrong) {
+          const b = at[a];
+          // A pair that only has to change places needs a third piece from anywhere in the ring.
+          for (const c of wrong.length > 2 && at[b] === a ? wrong : [at[b], ...wrong]) {
+            if (c === a || c === b) continue;
+            const score = (at[b] === c ? 1 : 0) + (at[c] === a ? 1 : 0);
+            if (score < bestScore) continue;
+            const seq = cycle3(orbit, a, b, c);
+            if (seq && (score > bestScore || seq.length < best.length)) { best = seq; bestScore = score; }
+          }
+        }
+        if (!best) return { ok: false, error: 'search' };
+        run(best, centres);
+      }
+      continue;
+    }
     const face = (p) => faceOf(p), colour = (p) => faceOf(at[p]);
     for (let guard = 0; guard < 400; guard++) {
       const a = orbit.members.find((p) => colour(p) !== face(p));
@@ -306,6 +338,7 @@ export function solveBig(n, ms) {
   const check = new Cube(n);
   check.cubies.forEach((c, i) => { c.m = ms[i].slice(); });
   for (const m of moves) check.apply(m);
+  if (cores) return check.cubies.every((c) => c.m.join() === check.cubies[0].m.join()) ? { ok: true, moves, stages } : { ok: false, error: 'check' };
   const faces = check.facelets('face');
   for (let i = 0; i < faces.length; i++) if (faces[i] !== faces[i - (i % (n * n))]) return { ok: false, error: 'check' };
   return { ok: true, moves, stages };

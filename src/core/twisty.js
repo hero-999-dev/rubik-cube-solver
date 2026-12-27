@@ -396,6 +396,14 @@ export const TWISTY = {
     ])),
     solve: ['U', 'L', 'R', 'B'], loose: ['u', 'l', 'r', 'b'],
   },
+  // A Pyraminx without its tips.
+  tetraminx: {
+    label: 'Tetraminx', size: 3.1, look: 'o köşeye bakarak', noPhotos: true,
+    planes: [...tetra(PR), ...[...'ULRB'].map((v) => ({ n: TIP[v], d: PR * 5 / 3, color: null }))],
+    cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR / 3 })),
+    turns: Object.fromEntries([...'ULRB'].map((v, i) => [v, { cut: i, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][0] }])),
+    solve: ['U', 'L', 'R', 'B'], loose: [],
+  },
   // Only the four tips turn (not the Pyramorphix, which is a 2x2 inside).
   minipyraminx: {
     label: 'Mini Pyraminx', size: 3.5, look: 'o köşeye bakarak', noPhotos: true,
@@ -534,6 +542,53 @@ export const TWISTY = {
     cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0.5 }, { n: [0, 0, 1], d: -0.5 }],
     turns: { R: half(0, 1, 'Sağ sırayı'), L: half(1, -1, 'Sol sırayı'), F: half(2, 1, 'Ön sırayı'), B: half(3, -1, 'Arka sırayı') },
     solve: ['R', 'L', 'F', 'B'], loose: [],
+  },
+  cuboid123: {
+    label: '1x2x3', size: 2.6, look: 'o yüze bakarak', noPhotos: true,
+    planes: box(1.5, 0.5, 1),
+    cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0 }],
+    turns: { R: half(0, 1, 'Sağ sırayı'), L: half(1, -1, 'Sol sırayı'), F: half(2, 1, 'Ön sırayı'), B: half(2, -1, 'Arka sırayı') },
+    solve: ['R', 'L', 'F', 'B'], loose: [],
+  },
+  cuboid224: {
+    label: '2x2x4', size: 3.4, look: 'o yüze bakarak', noPhotos: true, big: true, deep: ['U', 'Uw'],
+    planes: box(1, 2, 1),
+    cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 }, { n: [1, 0, 0], d: 0 }, { n: [0, 0, 1], d: 0 }],
+    turns: {
+      U: quarter(0, 1, 'Üst katmanı'), Uw: { ...quarter(1, 1, 'Üst iki katmanı'), level: 1 },
+      D: quarter(2, -1, 'Alt katmanı'), Dw: { ...quarter(1, -1, 'Alt iki katmanı'), level: 1 },
+      R: half(3, 1, 'Sağ yarıyı'), L: half(3, -1, 'Sol yarıyı'), F: half(4, 1, 'Ön yarıyı'), B: half(4, -1, 'Arka yarıyı'),
+    },
+    solve: ['U', 'Uw', 'D', 'Dw', 'R', 'L', 'F', 'B'], loose: [],
+  },
+  // No face is square: every turn is a half.
+  cuboid234: {
+    label: '2x3x4', size: 3.4, look: 'o yüze bakarak', noPhotos: true,
+    planes: box(1.5, 2, 1),
+    cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
+      { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0 }],
+    turns: {
+      U: half(0, 1, 'Üst katmanı'), Uw: { ...half(1, 1, 'Üst iki katmanı'), level: 1 },
+      D: half(2, -1, 'Alt katmanı'), Dw: { ...half(1, -1, 'Alt iki katmanı'), level: 1 },
+      R: half(3, 1, 'Sağ katmanı'), L: half(4, -1, 'Sol katmanı'), F: half(5, 1, 'Ön yarıyı'), B: half(5, -1, 'Arka yarıyı'),
+    },
+    solve: ['U', 'Uw', 'D', 'Dw', 'R', 'L', 'F', 'B'], loose: [],
+  },
+  cuboid445: {
+    label: '4x4x5', size: 4.4, look: 'o yüze bakarak', noPhotos: true, big: true, deep: ['U', 'R2', 'Rw2'],
+    planes: box(2, 2.5, 2),
+    cuts: [{ n: [0, 1, 0], d: 1.5 }, { n: [0, 1, 0], d: 0.5 }, { n: [0, 1, 0], d: -0.5 }, { n: [0, 1, 0], d: -1.5 },
+      { n: [1, 0, 0], d: 1 }, { n: [1, 0, 0], d: 0 }, { n: [1, 0, 0], d: -1 },
+      { n: [0, 0, 1], d: 1 }, { n: [0, 0, 1], d: 0 }, { n: [0, 0, 1], d: -1 }],
+    turns: {
+      U: quarter(0, 1, 'Üst katmanı'), Uw: { ...quarter(1, 1, 'Üst iki katmanı'), level: 1 },
+      D: quarter(3, -1, 'Alt katmanı'), Dw: { ...quarter(2, -1, 'Alt iki katmanı'), level: 1 },
+      R: half(4, 1, 'Sağ katmanı'), Rw: { ...half(5, 1, 'Sağ iki katmanı'), level: 1 },
+      L: half(6, -1, 'Sol katmanı'), Lw: { ...half(5, -1, 'Sol iki katmanı'), level: 1 },
+      F: half(7, 1, 'Ön katmanı'), Fw: { ...half(8, 1, 'Ön iki katmanı'), level: 1 },
+      B: half(9, -1, 'Arka katmanı'), Bw: { ...half(8, -1, 'Arka iki katmanı'), level: 1 },
+    },
+    solve: ['U', 'Uw', 'D', 'Dw', 'R', 'Rw', 'L', 'Lw', 'F', 'Fw', 'B', 'Bw'], loose: [],
   },
   // Cuboids: a side that is not square turns by halves only. All three are put right three at a
   // time (big); the two with four layers also by the turn with the layer under it (deep).

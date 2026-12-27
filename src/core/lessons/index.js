@@ -369,16 +369,23 @@ const CUBE2 = [notation('cube2.notation'), layer2, placed2, turned2];
 const introStep = (id) => ({ ...intro3, id, cases: intro3.cases.map((c) => ({ ...c })) });
 const intro2 = { id: 'cube2.intro', goal: null, cases: [{ id: 'cube2.intro.corners', focus: 'all', alg: "R U F' R' U' F" }] };
 
-// Fisher 4x4: the 4x4 steps, where "solved" means every face of one colour; on this puzzle each
-// centre piece has a place of its own, which the last step gives it with a three-piece swap of centres.
-function fisher4Lesson() {
-  const base = bigLesson(4);
-  const steps = base.steps.map((s) => (s.id === 'big.intro' ? { ...s, id: 'fisher4.intro' }
+// A bigger cube in another solid (Fisher 4x4, Mastermorphix 4x4 and 5x5): the steps of its size, where
+// "solved" means every face of one colour; on these puzzles each centre piece has a place of its own,
+// which the last step gives it with three-piece swaps of centres.
+const SWAP_CORNERS = "2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2";
+const CENTRES4 = { id: 'fisher4.centres', cases: [{ id: 'fisher4.centres.three', alg: SWAP_CORNERS }] };
+// The 5x5 also has a middle that turns, with the eight round it, and centre pieces beside that middle.
+const CENTRES5 = { id: 'morphix5.centres', cases: [
+  { id: 'morphix5.centres.half', alg: "(R U R' U)x5" },
+  { id: 'morphix5.centres.quarter', alg: "(4Rw R' U 4Rw' R U')x5" },
+  { id: 'morphix5.centres.corners', alg: SWAP_CORNERS },
+  { id: 'morphix5.centres.beside', alg: "2U2 3R2 F 2U2 F' 3R2 F 2U2 F' 2U2" },
+] };
+function shapeLesson(n, introId, last) {
+  const base = bigLesson(n);
+  const steps = base.steps.map((s) => (s.id === 'big.intro' ? { ...s, id: introId }
     : s.goal === 'solved' ? { ...s, goal: 'looksSolved' } : s));
-  steps.push({
-    id: 'fisher4.centres', focus: 'centres', goal: 'solved', keep: ['looksSolved'],
-    cases: [{ id: 'fisher4.centres.three', alg: "2U2 2R2 F 2U2 F' 2R2 F 2U2 F' 2U2" }],
-  });
+  steps.push({ focus: 'centres', goal: 'solved', keep: ['looksSolved'], ...last });
   return { ...base, steps };
 }
 
@@ -407,9 +414,13 @@ export const LESSONS = {
   dodeca2: { method: 'cube2.method', steps: [{ ...intro2, id: 'dodeca2.intro' }, ...CUBE2] },
   // 4x4 … 21x21: the reduction method, the same steps on each size with its own slices (big.js).
   ...Object.fromEntries(BIG_SIZES.map((n) => [`${n}x${n}`, bigLesson(n)])),
-  fisher4: fisher4Lesson(),
+  fisher4: shapeLesson(4, 'fisher4.intro', CENTRES4),
+  morphix4: shapeLesson(4, 'morphix4.intro', CENTRES4),
+  morphix5: shapeLesson(5, 'morphix5.intro', CENTRES5),
   mirror4: mirrorLesson(4),
   mirror5: mirrorLesson(5),
+  mirror6: mirrorLesson(6),
+  mirror7: mirrorLesson(7),
   // The puzzles of core/twisty.js, each its own beginner method (twisty.js).
   ...TWISTY_LESSONS,
 };

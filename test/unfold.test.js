@@ -75,9 +75,11 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
     const colours = colorsOf(puzzle), before = counts(netOf(puzzle));
     let painted = 0;
     // A Square-0 has few pieces that can stand in a place, so fewer of the tries take: it gets more.
-    for (let k = 0; k < (TWISTY[name] && TWISTY[name].layers ? 40 : 12); k++) {
+    // Where a square can only show two colours (1x2x3, Floppy) it goes on until one takes.
+    const tries = TWISTY[name] && TWISTY[name].layers ? 40 : 12;
+    for (let k = 0; k < tries || (!painted && k < 200); k++) {
       const list = netOf(puzzle).stickers.filter((s) => s.color !== 'X');
-      const sticker = list[(k * 7919) % list.length], colour = colours[(k * 31) % colours.length];
+      const sticker = list[(k * 7919) % list.length], colour = colours[(k * 31 + Math.floor(k / list.length)) % colours.length];
       if (colour === sticker.color || !repaint(puzzle, sticker, colour)) continue;
       painted++;
       // (A Square-1's middle turned over has its sides a little to the side of where they were.)
@@ -85,7 +87,7 @@ test('a sticker painted on the net shows the colour there, the pieces only chang
       assert.ok(half ? showing(puzzle, { ...sticker, color: colour }) : netOf(puzzle).stickers.some((s) => s.color === colour && near(s.slot, sticker.slot) && near(s.dir, sticker.dir)), name);
       if (!(SHAPES[name] && !SHAPES[name].metal)) assert.deepEqual(counts(netOf(puzzle)), before, name);
     }
-    assert.ok(painted > 0 || name === 'floppy', name + ' took no paint');
+    assert.ok(painted > 0, name + ' took no paint');
   }
 });
 
