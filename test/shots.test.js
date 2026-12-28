@@ -72,6 +72,21 @@ test('the ring of stickers on a megaminx is not taken for the face of a 3x3, see
   assert.deepEqual(sides('void', { tilt: 0.3, away: 4 }), [3, 3, 3, 3, 3]);
 });
 
+// Read only as the puzzle the user chose (photos: 'chosen' in core/twisty.js): never offered for another.
+const CHOSEN = Object.keys(TWISTY).filter((k) => TWISTY[k].photos === 'chosen');
+test('the puzzles read only when chosen can be read, and those with no way to be read cannot', () => {
+  assert.equal(CHOSEN.length, 22);
+  for (const kind of CHOSEN) assert.equal(canRead(kind), true, kind);
+  for (const kind of ['dino4', 'cuboid234', 'bicube', 'alcatraz', 'mirrorskewb', 'mirrorpyra', 'teraminx', 'petaminx', 'square2', 'supersquare1', 'square0']) assert.equal(canRead(kind), false, kind);
+});
+for (const kind of CHOSEN) {
+  test(`a chosen ${kind} is read back from a photo of each face`, () => {
+    const { model, rs, r } = roundTrip(kind, 20);
+    assert.equal(r.ok, true, r.error);
+    assert.ok([r.state, ...r.others].some((s) => sameLook(model, s, rs)), `wrong ${r.wrong.length} fits ${r.fits}`);
+  });
+}
+
 test('too few photos are told, not guessed', () => {
   const r = readPhotos('pyraminx', []);
   assert.equal(r.ok, false);

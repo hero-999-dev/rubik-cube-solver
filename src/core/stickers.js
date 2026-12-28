@@ -949,7 +949,7 @@ function faceFrom(seen) {
 const SOLID = 0.82; // a patch must fill at least this share of the outline drawn tight round it
 
 // The area inside the tightest convex outline round a list of points [x, y].
-function hullArea(points) {
+export function hullArea(points) {
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return 0;
   const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -965,7 +965,7 @@ function hullArea(points) {
 // image: { data (RGBA bytes), width, height }. Returns { w, h, f, rgb: the picture at the working
 // size (one pixel of it is f pixels of the picture), blobs: [{ x, y: the middle, at the working
 // size, area: in its pixels, as the sticker was before the wearing down, rgb: its colour }] }.
-export function findBlobs(image) {
+export function findBlobs(image, solid = 1) {
   const { rgb, w, h, f } = shrink(image);
   const n = w * h;
   const { value, steep } = relief(rgb, w, h);
@@ -988,7 +988,7 @@ export function findBlobs(image) {
       }
       const k = pixels.length;
       const hull = hullArea(outline);
-      if (!hull || k / (hull + outline.length / 2) < SOLID) continue;
+      if (!hull || k / (hull + outline.length / 2) < SOLID * Math.min(1, solid * 1.03)) continue;
       // Worn down by THIN all round: the sticker was larger by its outline times THIN, and a bit.
       const area = k + outline.length * THIN + Math.PI * THIN * THIN;
       found.push({ x: sx / k, y: sy / k, area, rim: edge, rgb: [r / k, g / k, b / k] });

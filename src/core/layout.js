@@ -11,6 +11,7 @@
 import { Twisty, TWISTY } from './twisty.js';
 import { Cube, NORMALS, DEFAULT_COLORS } from './cube.js';
 import { inset } from './shapes.js';
+import { hullArea } from './stickers.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -29,6 +30,16 @@ const area2 = (poly) => {
   return Math.abs(a) / 2;
 };
 
+// The middle of a flat shape by its area, which is where a photo's patch has its middle: the corners' own
+// mean lies elsewhere on a sticker with a curved side, whose corners crowd along the curve.
+const weight = (poly) => {
+  let a = 0, x = 0, y = 0;
+  poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], c = p[0] * q[1] - p[1] * q[0]; a += c; x += (p[0] + q[0]) * c; y += (p[1] + q[1]) * c; });
+  return [x / (3 * a), y / (3 * a)];
+};
+// How much of the tightest outline round a shape the shape fills: 1, or less for one with a side curved inwards.
+export const fullness = (poly) => area2(poly) / hullArea(poly);
+
 // Kinds of the cube family read here.
 export const CUBE_KINDS = ['void', 'super'];
 // (A puzzle marked noPhotos in core/twisty.js is set by hand: the 24 wedges of a Square-2 are too narrow to read, say.)
@@ -36,6 +47,8 @@ export const canRead = (kind) => (!!TWISTY[kind] && !TWISTY[kind].noPhotos) || C
 // The boxes whose sides are not all alike. The pattern of their smaller faces lies on part of a bigger
 // one too, and photos of them often fit more than one real puzzle (core/shots.js).
 export const BOXES = ['tower', 'domino', 'cuboid334', 'cuboid344', 'cuboid355'];
+// Every box read from a photo of each face: those, and the ones read in no other way.
+export const BOX_SHOTS = [...BOXES, 'cuboid123', 'cuboid224', 'cuboid234', 'cuboid445'];
 
 // The 24 turns of a cube, as matrices.
 function cubeTurns() {
@@ -63,7 +76,7 @@ function partsOf(kind, at = null) {
         home: move(p.home),
         faces: p.faces.filter((f) => f.color).map((f) => {
           const points = f.points.map(move);
-          return { normal: move(f.normal), color: f.color, points, mid: middle(points) };
+          return { normal: move(f.normal), color: f.color, points, mid: middle(points), ...(f.sticker && { sticker: f.sticker.map(move) }) };
         }),
       };
     });
@@ -143,9 +156,9 @@ export function photoModel(kind, at = null) {
     p.faces.forEach((f, k) => {
       const pi = at ? facing(f.normal) : planes.findIndex((pl) => close(pl.n, f.normal));
       const plane = planes[pi];
-      const sticker = inset(f.points, f.normal, margin) || f.points;
+      const sticker = f.sticker || inset(f.points, f.normal, margin) || f.points;
       const poly = sticker.map((q) => flat(plane, q));
-      plane.slots.push({ place: places.length, face: k, mid: f.mid, xy: flat(plane, f.mid), poly, area: area2(poly) });
+      plane.slots.push({ place: places.length, face: k, mid: f.mid, xy: weight(poly), poly, area: area2(poly) });
       place.slots.push([pi, plane.slots.length - 1]);
     });
     places.push(place);
@@ -157,7 +170,7 @@ export function photoModel(kind, at = null) {
       plane.seen = [];
       parts.forEach((p, j) => p.faces.forEach((f) => {
         if (dot(f.normal, plane.n) < 0.2) return;
-        const sticker = inset(f.points, f.normal, margin) || f.points;
+        const sticker = f.sticker || inset(f.points, f.normal, margin) || f.points;
         const poly = sticker.map((q) => flat(plane, q));
         plane.seen.push({ piece: j, xy: flat(plane, f.mid), poly, area: area2(poly) });
       }));
@@ -226,7 +239,8 @@ export function photoModel(kind, at = null) {
   }
   const counts = {};
   for (const p of parts) for (const f of p.faces) counts[f.color] = (counts[f.color] || 0) + 1;
-  const model = { kind, parts, group, mul, still, planes, places, classes, counts, make, load, base: at };
+  const solid = Math.min(...planes.flatMap((pl) => pl.slots.map((s) => fullness(s.poly))));
+  const model = { kind, solid, parts, group, mul, still, planes, places, classes, counts, make, load, base: at };
   if (at) {
     // Shapes are tried by the hundred: only the latest are kept.
     shaped.push(key);

@@ -26,7 +26,12 @@ or the copy on GitHub Pages, built from this repository:
   2x3x3, 3x3x4, 3x4x4 and 3x5x5 are read the same way, one photo of each face, the top up on the side
   faces; when the photos fit more than one real puzzle, the app says so and shows them in turn. So are
   Void, Super 3x3, Pyraminx, Skewb, Skewb Diamond, Dino (6 colours), FTO, Megaminx, Gigaminx, Kilominx
-  and Square-1. The rest are set by hand, on the net or on the 3D puzzle.
+  and Square-1.
+- **22 more puzzles from photos, once picked in the box:** Tetraminx, Mini, Master, Professor and
+  6x6 Pyraminx, Pyraminx Duo, Jing Pyraminx, Master Skewb, Skewb Ultimate, Helicopter, Curvy Copter,
+  Redi, Ivy, Rex, Fadi, the fused and the big-block cube, 1x2x3, 2x2x4, 4x4x5, Pyraminx Crystal and Redi
+  Dodecahedron: one photo of each face, the top up on the side faces. The app never offers these for
+  another puzzle. The rest are set by hand, on the net or on the 3D puzzle.
 - **4x4, 5x5 and Skewb from two photos:** one photo of each of two opposite corners shows every
   sticker, so nothing is guessed; both photos are needed.
 - **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six

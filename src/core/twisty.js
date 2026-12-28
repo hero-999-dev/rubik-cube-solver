@@ -544,7 +544,7 @@ export const TWISTY = {
   },
   // Four cuts close to the middle, one facing each point: a turn carries everything round its point.
   jing: {
-    label: 'Jing Pyraminx', size: 3.5, look: 'o köşeye bakarak', noPhotos: true,
+    label: 'Jing Pyraminx', size: 3.5, look: 'o köşeye bakarak', photos: 'chosen',
     planes: tetra(PR), cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR * 0.12 })),
     turns: Object.fromEntries([['U', 'Üst köşeyi çevresindeki parçalarla'], ['L', 'Sol köşeyi çevresindeki parçalarla'],
       ['R', 'Sağ köşeyi çevresindeki parçalarla'], ['B', 'Arka köşeyi çevresindeki parçalarla']].map(([v, text], i) => [v, {
@@ -554,7 +554,7 @@ export const TWISTY = {
   },
   // A Pyraminx without its tips.
   tetraminx: {
-    label: 'Tetraminx', size: 3.1, look: 'o köşeye bakarak', noPhotos: true,
+    label: 'Tetraminx', size: 3.1, look: 'o köşeye bakarak', photos: 'chosen',
     planes: [...tetra(PR), ...[...'ULRB'].map((v) => ({ n: TIP[v], d: PR * 5 / 3, color: null }))],
     cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR / 3 })),
     turns: Object.fromEntries([...'ULRB'].map((v, i) => [v, { cut: i, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][0] }])),
@@ -562,13 +562,13 @@ export const TWISTY = {
   },
   // Only the four tips turn (not the Pyramorphix, which is a 2x2 inside).
   minipyraminx: {
-    label: 'Mini Pyraminx', size: 3.5, look: 'o köşeye bakarak', noPhotos: true,
+    label: 'Mini Pyraminx', size: 3.5, look: 'o köşeye bakarak', photos: 'chosen',
     planes: tetra(PR), cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: PR })),
     turns: Object.fromEntries([...'ULRB'].map((v, i) => [v.toLowerCase(), { cut: i, side: 1, order: 3, steps: [1, -1], text: TIP_TEXT[v][1] }])),
     solve: [], loose: ['u', 'l', 'r', 'b'],
   },
   pyraminxduo: {
-    label: 'Pyraminx Duo', size: 3.5, look: 'o köşeye bakarak', lift: 1.9, noPhotos: true,
+    label: 'Pyraminx Duo', size: 3.5, look: 'o köşeye bakarak', lift: 1.9, photos: 'chosen',
     planes: tetra(PR), pieces: duoPieces, cuts: [...'ULRB'].map((v) => ({ n: TIP[v], d: 0 })),
     turns: Object.fromEntries([...'ULRB'].map((v, i) => [v, { cut: i, side: 1, order: 3, steps: [1, -1], text: DUO_TEXT[v] }])),
     solve: [...'ULRB'], loose: [],
@@ -576,17 +576,17 @@ export const TWISTY = {
   // Four and five layers: too big for the shortest-way search, put right three at a time with the
   // deeper turn of the first corner as well (deep), the tips one by one at the end.
   masterpyraminx: {
-    label: 'Master Pyraminx', size: 4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    label: 'Master Pyraminx', size: 4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], photos: 'chosen',
     planes: tetra(1.1), cuts: MASTER.cuts, turns: MASTER.turns,
     solve: ['U', 'L', 'R', 'B', 'Uw', 'Lw', 'Rw', 'Bw'], loose: ['u', 'l', 'r', 'b'],
   },
   professorpyraminx: {
-    label: 'Professor Pyraminx', size: 4.4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], noPhotos: true,
+    label: 'Professor Pyraminx', size: 4.4, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw'], photos: 'chosen',
     planes: tetra(1.2), cuts: PROFESSOR.cuts, turns: PROFESSOR.turns,
     solve: ['U', 'L', 'R', 'B', 'Uw', 'Lw', 'Rw', 'Bw', '4Uw', '4Lw', '4Rw', '4Bw'], loose: ['u', 'l', 'r', 'b'],
   },
   pyraminx6: {
-    label: 'Pyraminx 6x6', size: 4.8, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw', '4Uw'], noPhotos: true,
+    label: 'Pyraminx 6x6', size: 4.8, look: 'o köşeye bakarak', big: true, deep: ['U', 'Uw', '4Uw'], photos: 'chosen',
     planes: tetra(1.3), cuts: ROYAL.cuts, turns: ROYAL.turns,
     solve: ['', 'w', '4', '5'].flatMap((k) => [...'ULRB'].map((v) => (k > '' && k < 'a' ? k + v + 'w' : v + k))), loose: ['u', 'l', 'r', 'b'],
   },
@@ -611,7 +611,7 @@ export const TWISTY = {
   // A Skewb cut off the middle: each corner turns what lies beyond a cut 0.65 in from it along its
   // axis, so each face shows a corner, its own middle, four edges and four pieces between them.
   masterskewb: {
-    label: 'Master Skewb', size: 3, look: 'o köşeye bakarak', big: true, noPhotos: true,
+    label: 'Master Skewb', size: 3, look: 'o köşeye bakarak', big: true, photos: 'chosen',
     planes: box(1.5, 1.5, 1.5), cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 0.65 * S3 })),
     turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
       cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} köşenin çevresindeki parçaları', cornerText(c)],
@@ -621,7 +621,7 @@ export const TWISTY = {
   // A Skewb in the shape of a dodecahedron: the same turns; its six big pieces show which way
   // round they stand.
   ultimate: {
-    label: 'Skewb Ultimate', size: 3, look: 'o köşeye bakarak', noPhotos: true,
+    label: 'Skewb Ultimate', size: 3, look: 'o köşeye bakarak', photos: 'chosen',
     planes: cube12(1.5, 'WEGBROYPNLKC'), cuts: skewbCuts, turns: skewbTurns('{c} köşenin çevresindeki yarıyı'),
     solve: CORNERS.slice(0, 4).map(cornerName), loose: [],
   },
@@ -652,11 +652,11 @@ export const TWISTY = {
   // Eight pieces glued into one 2x2x2 block at the back, the bottom and the left; those faces cannot
   // turn at all, and the other three are never locked.
   fused: {
-    ...boxOf('Fused Cube', 'URF'), solids: () => blockSolids(gluedCells([FUSED])), big: true, glued: true,
+    ...boxOf('Fused Cube', 'URF'), noPhotos: false, photos: 'chosen', solids: () => blockSolids(gluedCells([FUSED])), big: true, glued: true,
   },
   // A 2x2x3 block: only the two faces off it turn, and never lock.
   bigblock: {
-    ...boxOf('Big Block', 'UR'), solids: () => blockSolids(gluedCells([[...FUSED, 'DFL', 'DF', 'FL', 'F']])), blocked: ['U', 'R'], glued: true,
+    ...boxOf('Big Block', 'UR'), noPhotos: false, photos: 'chosen', solids: () => blockSolids(gluedCells([[...FUSED, 'DFL', 'DF', 'FL', 'F']])), blocked: ['U', 'R'], glued: true,
   },
   // The 2x2x2 block and six small ones: 551 thousand states, none further than 33 moves.
   alcatraz: {
@@ -665,13 +665,13 @@ export const TWISTY = {
   // A turn takes half an edge's length on both its faces: two corners, two triangles of each face
   // beside the edge and one of each of the faces at its ends change places.
   helicopter: {
-    label: 'Helicopter Cube', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], noPhotos: true,
+    label: 'Helicopter Cube', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], photos: 'chosen',
     planes: box(1.5, 1.5, 1.5), cuts: EDGES.map(([, n]) => ({ n, d: 1.5 * Math.SQRT1_2 })),
     turns: Object.fromEntries(EDGES.map(([key, , words], i) => [key, { cut: i, side: 1, order: 2, steps: [1], text: ['{c} kenarın çevresini', words] }])),
     solve: EDGES.map(([key]) => key), loose: [],
   },
   curvycopter: {
-    label: 'Curvy Copter', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], lift: 0.5, quick: true, noPhotos: true,
+    label: 'Curvy Copter', size: 3, look: 'o kenara bakarak', big: true, sets: ['UF', 'UR', 'UB', 'UL'], lift: 0.5, quick: true, photos: 'chosen',
     planes: box(1.5, 1.5, 1.5), solids: curvySolids, cuts: EDGES.map(([, n]) => ({ n, d: CURVY_CUT })),
     turns: Object.fromEntries(EDGES.map(([key, , words], i) => [key, { cut: i, side: 1, order: 2, steps: [1], text: ['{c} kenarın çevresini', words] }])),
     solve: EDGES.map(([key]) => key), loose: [],
@@ -679,7 +679,7 @@ export const TWISTY = {
   // Its edges do not part along the cuts, so a turning corner rises off the rest while it turns
   // (lift), as on the Kilominx.
   redi: {
-    label: 'Redi', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, noPhotos: true,
+    label: 'Redi', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, photos: 'chosen',
     planes: box(REDI_R, REDI_R, REDI_R), pieces: rediPieces,
     cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 0.85 })),
     turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
@@ -688,7 +688,7 @@ export const TWISTY = {
     solve: CORNERS.map(cornerName), loose: [],
   },
   ivy: {
-    label: 'Ivy', size: 3, look: 'o köşeye bakarak', lift: 0.5, quick: true, noPhotos: true,
+    label: 'Ivy', size: 3, look: 'o köşeye bakarak', lift: 0.5, quick: true, photos: 'chosen',
     planes: box(IVY_A, IVY_A, IVY_A), solids: ivySolids,
     cuts: DINO4.map((c) => ({ n: c.map((v) => v * S3), d: 0.3 })),
     turns: Object.fromEntries(DINO4.map((c, i) => [cornerName(c), {
@@ -697,7 +697,7 @@ export const TWISTY = {
     solve: DINO4.map(cornerName), loose: [],
   },
   rex: {
-    label: 'Rex', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, quick: true, noPhotos: true,
+    label: 'Rex', size: 3, look: 'o köşeye bakarak', big: true, lift: 0.5, quick: true, photos: 'chosen',
     planes: box(REX_A, REX_A, REX_A), solids: rexSolids,
     cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: REX_CUT })),
     turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
@@ -707,7 +707,7 @@ export const TWISTY = {
   },
   // The middles first, three at a time (the wings may go where they will meanwhile), then the wings.
   fadi: {
-    label: 'Fadi (Mosaic)', size: 3.3, look: 'o köşeye bakarak', big: true, lift: 0.5, noPhotos: true,
+    label: 'Fadi (Mosaic)', size: 3.3, look: 'o köşeye bakarak', big: true, lift: 0.5, photos: 'chosen',
     planes: box(2 * FADI_U, 2 * FADI_U, 2 * FADI_U), pieces: fadiPieces,
     cuts: [...CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 2.05 * FADI_U })), ...CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 1.2 * FADI_U }))],
     turns: Object.fromEntries(CORNERS.flatMap((c, i) => [
@@ -734,14 +734,14 @@ export const TWISTY = {
     solve: ['R', 'L', 'F', 'B'], loose: [],
   },
   cuboid123: {
-    label: '1x2x3', size: 2.6, look: 'o yüze bakarak', noPhotos: true,
+    label: '1x2x3', size: 2.6, look: 'o yüze bakarak', photos: 'chosen',
     planes: box(1.5, 0.5, 1),
     cuts: [{ n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0 }],
     turns: { R: half(0, 1, 'Sağ sırayı'), L: half(1, -1, 'Sol sırayı'), F: half(2, 1, 'Ön sırayı'), B: half(2, -1, 'Arka sırayı') },
     solve: ['R', 'L', 'F', 'B'], loose: [],
   },
   cuboid224: {
-    label: '2x2x4', size: 3.4, look: 'o yüze bakarak', noPhotos: true, big: true, deep: ['U', 'Uw'],
+    label: '2x2x4', size: 3.4, look: 'o yüze bakarak', photos: 'chosen', big: true, deep: ['U', 'Uw'],
     planes: box(1, 2, 1),
     cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 }, { n: [1, 0, 0], d: 0 }, { n: [0, 0, 1], d: 0 }],
     turns: {
@@ -765,7 +765,7 @@ export const TWISTY = {
     solve: ['U', 'Uw', 'D', 'Dw', 'R', 'L', 'F', 'B'], loose: [],
   },
   cuboid445: {
-    label: '4x4x5', size: 4.4, look: 'o yüze bakarak', noPhotos: true, big: true, deep: ['U', 'R2', 'Rw2'],
+    label: '4x4x5', size: 4.4, look: 'o yüze bakarak', photos: 'chosen', big: true, deep: ['U', 'R2', 'Rw2'],
     planes: box(2, 2.5, 2),
     cuts: [{ n: [0, 1, 0], d: 1.5 }, { n: [0, 1, 0], d: 0.5 }, { n: [0, 1, 0], d: -0.5 }, { n: [0, 1, 0], d: -1.5 },
       { n: [1, 0, 0], d: 1 }, { n: [1, 0, 0], d: 0 }, { n: [1, 0, 0], d: -1 },
@@ -857,7 +857,7 @@ export const TWISTY = {
   // A Megaminx cut deeper: the cuts of two neighbouring faces cross at the edge between them, so
   // it has no middle pieces, only thirty edges and twenty corners.
   crystal: {
-    label: 'Pyraminx Crystal', size: 1.95, look: 'o yüze bakarak', big: true, noPhotos: true,
+    label: 'Pyraminx Crystal', size: 1.95, look: 'o yüze bakarak', big: true, photos: 'chosen',
     planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, MEGA_R * UP5).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: allBut(DODECA, ['D', 'DBL', 'DL']), loose: [],
   },
@@ -913,7 +913,7 @@ export const TWISTY = {
   },
   // A Redi Cube with twelve faces: it turns round its twenty corners.
   redidodeca: {
-    label: 'Redi Dodecahedron', size: 2.2, look: 'o köşeye bakarak', big: true, noPhotos: true,
+    label: 'Redi Dodecahedron', size: 2.2, look: 'o köşeye bakarak', big: true, photos: 'chosen',
     planes: facesOf(DODECA, MEGA_R), cuts: rediDodecaCuts(),
     turns: Object.fromEntries(DODECA_CORNERS.map(({ key }, i) => [key, { cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} yüzlerinin birleştiği köşeyi', key] }])),
     solve: DODECA_CORNERS.map(({ key }) => key), loose: [],

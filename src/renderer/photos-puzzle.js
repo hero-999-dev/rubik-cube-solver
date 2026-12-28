@@ -1,7 +1,7 @@
 // The other puzzles built from photos: which puzzle the photos show, the picture cube, the Sudoku
 // cube, and the puzzles read one photo a face.
 import { TWISTY } from '../core/twisty.js';
-import { photoModel, canRead, BOXES } from '../core/layout.js';
+import { photoModel, canRead, BOXES, BOX_SHOTS } from '../core/layout.js';
 import { readShot, fromReads, readBoth, readPhotos, photoKinds } from '../core/shots.js';
 import { readPictureCube, shotFaces, sameFaces, handFace, markedFace, findPictureFace, cutTiles } from '../core/picture.js';
 import { slotTurns, sameFace, groupsOf } from '../core/pick.js';
@@ -29,7 +29,7 @@ export function readsOwn() {
 // The faces of the box on screen by their size, as a photo of each is wanted ('2 yüz 3×3, 4 yüz 3×4'),
 // or '' for any other puzzle.
 export function facesWanted() {
-  if (!BOXES.includes(puzzle)) return '';
+  if (!BOX_SHOTS.includes(puzzle)) return '';
   const { classes, planes } = photoModel(puzzle);
   return classes.map((c) => {
     const [a, b] = [0, 1].map((i) => new Set(planes[c.ref].slots.map((s) => Math.round(s.xy[i] * 100))).size).sort((x, y) => x - y);
@@ -42,7 +42,7 @@ export function facesWanted() {
 // (and the plain cubes, for six); stickers of one colour or two all over are a mirror cube's.
 // More photos than six may be several photos of the faces of a puzzle with fewer faces than there
 // are photos: those puzzles are weighed too (loosely, see photoKinds), the Square-1 left out, whose
-// faces are read together.
+// faces are read together. A puzzle read only when chosen (photos: 'chosen') is never offered for another.
 export async function suggestPuzzle(photos) {
   const n = photos.length, chosen = puzzle, isCube = (k) => !TWISTY[k];
   const plain = cube.kind === 'nxn' ? otherCube(photos, cube.n) : null;
@@ -52,7 +52,7 @@ export async function suggestPuzzle(photos) {
   if (n >= 6 && isCube(chosen) && canRead(chosen)) cubes.push(chosen); // void and super
   if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(chosen);
   const faces = (k) => photoModel(k).planes.length;
-  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (faces(k) === n || (n > 6 && k !== 'square1' && faces(k) < n))), ...cubes];
+  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (k === chosen || TWISTY[k].photos !== 'chosen') && (faces(k) === n || (n > 6 && k !== 'square1' && faces(k) < n))), ...cubes];
   if (!kinds.some((k) => k !== chosen)) return plain;
   // Too few photos of the puzzle chosen are still photos of it: it is weighed by those there are.
   const part = readsOwn() > n ? chosen : '';
@@ -403,7 +403,8 @@ async function fromEachFace(photos, quiet, tell = note) {
   const name = (i) => t('{n}. fotoğraf', { n: i + 1 });
   const how = ' ' + t('Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.');
   try {
-    const model = photoModel(kind);
+    // A puzzle read only when chosen is never called certain while a sticker or the turns speak against it.
+    const model = photoModel(kind), chosen = TWISTY[kind]?.photos === 'chosen';
     const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how;
     let r;
     if (kind === 'square1') {
@@ -436,11 +437,11 @@ async function fromEachFace(photos, quiet, tell = note) {
       await drawn();
       // Upright photos settle faces that look alike turned; photos taken any way are tried after (a
       // box's always: turned a quarter they can pass for upright ones of another box).
-      r = BOXES.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright: true });
-      if (!BOXES.includes(kind) && (!r.ok || r.cost > 2)) {
+      r = BOX_SHOTS.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright: true });
+      if (!BOX_SHOTS.includes(kind) && (!r.ok || r.cost > 2 || (chosen && !r.fits))) {
         await drawn();
         const free = fromReads(model, reads);
-        if (free.ok && (!r.ok || free.cost < r.cost)) r = free;
+        if (free.ok && (!r.ok || free.cost < r.cost || (chosen && free.fits && !r.fits))) r = free;
       }
     }
     if (!r.ok) {
@@ -461,7 +462,7 @@ async function fromEachFace(photos, quiet, tell = note) {
     };
     put(r.state);
     const lines = [t(fitting.length > 1 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.'
-      : BOXES.includes(kind) && r.cost > 2 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: bazı karelerin rengi parçalara uymadı.'
+      : (BOX_SHOTS.includes(kind) && r.cost > 2) || (chosen && (!r.fits || r.wrong.length)) ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: bazı karelerin rengi parçalara uymadı.'
         : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
     if (r.wrong.length) {
       const by = [...new Set(r.wrong.map((w) => w.photo))].sort((a, b) => a - b);

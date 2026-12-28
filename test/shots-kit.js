@@ -58,7 +58,7 @@ export function shoot(model, rs, face, { turn = 0, tilt = 0, size = 900, fill = 
       const depth = dot(carry(g, f.mid), view);
       const shade = 0.75 + 0.25 * Math.max(0, dot(n, unit(light)));
       polys.push({ depth, pts: pts.map(project), rgb: [26, 24, 24] });
-      const st = inset(f.points, f.normal, margin);
+      const st = f.sticker || inset(f.points, f.normal, margin);
       if (st) polys.push({ depth: depth + 1e-4, pts: st.map((q) => project(carry(g, q))), rgb: SEEN[f.color].map((v) => v * shade) });
       if (arrows && p.centre && st) {
         // The 3D view's arrow: a triangle on the sticker, pointing up in its own frame.
