@@ -511,7 +511,7 @@ function solveStanding({ model, kinds, moving, moves, frames, free }, state, g0)
   const { pieces, turns, mul } = model.built;
   const out = [], stages = [];
   const deep = !!model.def.deep;
-  const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours);
+  const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours || (model.def.fewFirst ? a.pieces.length - b.pieces.length : 0));
   let now = state; // the puzzle as the turns so far have left it
   const put = (list, label) => {
     if (!list.length) return;

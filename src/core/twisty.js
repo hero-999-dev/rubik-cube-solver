@@ -81,6 +81,19 @@ function kiloPieces() {
   }));
 }
 
+// Master Kilominx: each corner of a Kilominx cut once more under each of its three faces, into a
+// corner, three wings and three inner pieces (and a part inside that is never seen).
+const MKILO_CUT = 0.72;
+function masterKiloPieces() {
+  const cuts = facesOf(DODECA, MKILO_CUT * KILO_R);
+  return kiloPieces().flatMap((sides) => {
+    const at = sides.reduce((sum, s) => sum.map((v, i) => v - s.n[i]), [0, 0, 0]);
+    const own = cuts.map((c) => [dot(c.n, at), c]).sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, c]) => c);
+    return [7, 6, 5, 3, 4, 2, 1].map((bits) => [...sides, ...own.map(({ n, d }, i) => (bits & (1 << i)
+      ? { n: n.map((v) => -v), d: -d, color: null } : { n, d, color: null }))]);
+  });
+}
+
 // Square-1: a cube cut into a thin middle layer and two thick ones; each thick layer is cut from the
 // axis into kites (corners, 60°) and wedges (edges, 30°). Angles are in degrees from the front
 // towards the right. The top and the bottom turn in steps of 30°; «/» turns the right half over,
@@ -162,6 +175,13 @@ function rediDodecaCuts() {
   const c = Math.max(...DODECA.map((f) => dot(normal(f), DODECA_CORNERS[0].n))), s = Math.sqrt(1 - c * c);
   const d = MEGA_R * c + 0.5 * ((MEGA_R * s) / c) * s;
   return DODECA_CORNERS.map(({ n }) => ({ n, d }));
+}
+
+// Starminx: the cuts join the corners of a face that are not neighbours, a five-pointed star.
+const STAR_CUT = MEGA_R * (Math.sqrt(5) - 2);
+function starCornerCuts() {
+  const c = Math.max(...DODECA.map((f) => dot(normal(f), DODECA_CORNERS[0].n))), r = MEGA_R / c;
+  return DODECA_CORNERS.map(({ n }) => ({ n, d: r * Math.sqrt(5) / 3 }));
 }
 
 // The twelve edges of a cube: [name, direction, text]. The Helicopter Cube turns round them.
@@ -843,6 +863,30 @@ export const TWISTY = {
   },
   // deep: its inner pieces are put right first, by cycles that may disturb the pieces done after
   // them, found with the wide turn of the first face as well (solver/twisty.js).
+  masterkilominx: {
+    label: 'Master Kilominx', size: 1.9, noPhotos: true, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'], lift: 0.16,
+    planes: facesOf(DODECA, KILO_R), pieces: masterKiloPieces,
+    cuts: [...facesOf(DODECA, MKILO_CUT * KILO_R), ...facesOf(DODECA, 0.5 * KILO_R)].map(({ n, d }) => ({ n, d })),
+    turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true) },
+    solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w')], loose: [],
+  },
+  pentultimate: {
+    label: 'Pentultimate', size: 1.65, noPhotos: true, look: 'o yüze bakarak', big: true,
+    planes: facesOf(DODECA, KILO_R), cuts: facesOf(DODECA, 0).slice(0, 6).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(DODECA.slice(0, 6), 5, [1, -1, 2, -2]),
+    solve: ['U', 'F', 'R', 'BR', 'BL', 'L'], loose: [],
+  },
+  starminx2: {
+    label: 'Starminx II', size: 1.75, noPhotos: true, look: 'o yüze bakarak', big: true, fewFirst: true,
+    planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, STAR_CUT).map(({ n, d }) => ({ n, d })),
+    turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
+  },
+  starminx1: {
+    label: 'Starminx I', size: 1.75, noPhotos: true, look: 'o köşeye bakarak', big: true,
+    planes: facesOf(DODECA, MEGA_R), cuts: starCornerCuts(),
+    turns: Object.fromEntries(DODECA_CORNERS.map(({ key }, i) => [key, { cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} yüzlerinin birleştiği köşeyi', key] }])),
+    solve: DODECA_CORNERS.map(({ key }) => key), loose: [],
+  },
   gigaminx: {
     label: 'Gigaminx', size: 2.2, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'],
     planes: facesOf(DODECA, GIGA_R),

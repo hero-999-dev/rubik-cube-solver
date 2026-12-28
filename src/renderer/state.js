@@ -39,7 +39,7 @@ export const PUZZLE_GROUPS = [
   ['Pyraminx ailesi', ['minipyraminx', 'tetraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx', 'pyraminx6', 'jing']],
   ['Skewb ailesi', ['masterskewb', 'diamond', 'ultimate']],
   ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto', 'helicopter', 'curvycopter']],
-  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'petaminx', 'redidodeca', 'crystal']],
+  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'petaminx', 'masterkilominx', 'redidodeca', 'crystal', 'pentultimate', 'starminx1', 'starminx2']],
   ['Square-1 ailesi', ['square0', 'square2', 'supersquare1']],
 ];
 // A puzzle no heading names yet goes under the last one, so that none is ever missing from the list.

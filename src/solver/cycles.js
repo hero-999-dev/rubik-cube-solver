@@ -61,4 +61,18 @@ export const STORED = {
     ["F DR F' Uw F DR' F' Uw'", "F DR' F' Uw F DR F' Uw'", "F DR2 F' Uw F DR2' F' Uw'", "F DR2' F' Uw F DR2 F' Uw'", "F DRw F' U F DRw' F' U'", "F DRw' F' U F DRw F' U'"],
     ["F DR F' U F DR' F' U'", "F DR' F' U F DR F' U'", "F DR2 F' U F DR2' F' U'", "F DR2' F' U F DR2 F' U'", "F' DL F U F' DL' F U'", "F' DL' F U F' DL F U'"],
   ],
+  pentultimate: [
+    ["U F U2' R2' U F' U F U2' R2' U F' U F U2' R2' U F' U F U2' R2' U F'", "U F U' F R2' F2' U F U' F R2' F2' U F U' F R2' F2' U F U' F R2' F2'", "U F2' U2' R U R' U F2' U2' R U R' U F2' U2' R U R' U F2' U2' R U R'", "U F' U F U2' R2' U F' U F U2' R2' U F' U F U2' R2' U F' U F U2' R2'", "U F' U' F2 R2 F' U F' U' F2 R2 F' U F' U' F2 R2 F' U F' U' F2 R2 F'", "U F' L2 F2 U' F' U F' L2 F2 U' F' U F' L2 F2 U' F' U F' L2 F2 U' F'"],
+    ["U F BL2' L' R2 U' U F BL2' L' R2 U'", "U F L2 R' BR2' U' U F L2 R' BR2' U'", "U F2 BR' BL2' R U' U F2 BR' BL2' R U'", "U F2' BL BR2 L' U' U F2' BL BR2 L' U'", "U F' BR2 R L2' U' U F' BR2 R L2' U'", "U R F2 BR' BL2' U' U R F2 BR' BL2' U'"],
+  ],
+  starminx2: [
+    ["U DR U' DR'", "U DR2 U' DR2'", "U DR2' U' DR2", "U DR' U' DR", "U DBR U' DBR'", "U DBR' U' DBR"],
+    ["DR2 U D' DL2' U DL2 D U' DR2' U'", "DR2 U' D DBR2' U DBR2 D' U DR2' U'", "DR2 U2 D2' DBL2' U DBL2 D2 U2' DR2' U'", "DR2 U2' D2 B2' U B2 D2' U2 DR2' U'", "DR2 D U' DBR2' U DBR2 U D' DR2' U'", "DR2 D' U DL2' U DL2 U' D DR2' U'"],
+    ["U F2 DR' DBL F2' U F2 DR' DBL F2' U F2 DR' DBL F2' U F2 DR' DBL F2' U F2 DR' DBL F2'", "U F2' DL' F2 DBR' U F2' DL' F2 DBR' U F2' DL' F2 DBR' U F2' DL' F2 DBR' U F2' DL' F2 DBR'", "U R2' DR' R2 B' U R2' DR' R2 B' U R2' DR' R2 B' U R2' DR' R2 B' U R2' DR' R2 B'", "U BR2 B' DR BR2' U BR2 B' DR BR2' U BR2 B' DR BR2' U BR2 B' DR BR2' U BR2 B' DR BR2'"],
+  ],
+  masterkilominx: [
+    ["F DR F' U F DR' F' U'", "F DR' F' U F DR F' U'", "F DR2 F' U F DR2' F' U'", "F DR2' F' U F DR2 F' U'", "F' DL F U F' DL' F U'", "F' DL' F U F' DL F U'"],
+    ["F DR F' Uw F DR' F' Uw'", "F DR' F' Uw F DR F' Uw'", "F DR2 F' Uw F DR2' F' Uw'", "F DR2' F' Uw F DR2 F' Uw'", "F Uw L' U L Uw' F' U'", "F Uw' R' U R Uw F' U'"],
+    ["F Uw L' Uw L Uw' F' Uw'", "F Uw' R' Uw R Uw F' Uw'", "F Uw2 BL' Uw BL Uw2' F' Uw'", "F Uw2' BR' Uw BR Uw2 F' Uw'", "F DRw F' Uw F DRw' F' Uw'", "F DRw' F' Uw F DRw F' Uw'"],
+  ],
 };

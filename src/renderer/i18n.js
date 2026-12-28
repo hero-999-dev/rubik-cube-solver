@@ -3528,14 +3528,14 @@ export const WORDS = {
     'Não há cubo real com as cores pintadas e lidas; talvez um quadrado esteja errado. O cubo ficou como está.',
     'Con i colori dipinti e letti non si può formare un cubo reale; una casella potrebbe essere sbagliata. Il cubo è rimasto com’è.',
     'Mit den gemalten und gelesenen Farben ist kein echter Würfel möglich; ein Feld ist vielleicht falsch. Der Würfel bleibt, wie er ist.'],
-  'Bulmacanı fotoğraflarından kur ve çöz (91 bulmaca).': [
-    'Build your puzzle from photos and solve it (91 puzzles).',
-    'Zbuduj łamigłówkę ze zdjęć i rozwiąż ją (91 łamigłówek).',
-    'Construisez votre casse-tête à partir de photos et résolvez-le (91 casse-têtes).',
-    'Monta tu puzle a partir de fotos y resuélvelo (91 puzles).',
-    'Monte seu quebra-cabeça a partir de fotos e resolva-o (91 quebra-cabeças).',
-    'Costruisci il tuo rompicapo dalle foto e risolvilo (91 rompicapi).',
-    'Baue dein Puzzle aus Fotos und löse es (91 Puzzles).'],
+  'Bulmacanı fotoğraflarından kur ve çöz (95 bulmaca).': [
+    'Build your puzzle from photos and solve it (95 puzzles).',
+    'Zbuduj łamigłówkę ze zdjęć i rozwiąż ją (95 łamigłówek).',
+    'Construisez votre casse-tête à partir de photos et résolvez-le (95 casse-têtes).',
+    'Monta tu puzle a partir de fotos y resuélvelo (95 puzles).',
+    'Monte seu quebra-cabeça a partir de fotos e resolva-o (95 quebra-cabeças).',
+    'Costruisci il tuo rompicapo dalle foto e risolvilo (95 rompicapi).',
+    'Baue dein Puzzle aus Fotos und löse es (95 Puzzles).'],
   'Bulmacanı sol üstteki listeden seç.': [
     'Pick your puzzle from the list at the top left.',
     'Wybierz łamigłówkę z listy w lewym górnym rogu.',

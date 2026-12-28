@@ -186,6 +186,16 @@ const SETS = {
   // Super Square-1: the outer two layers and the inner two, which never trade pieces.
   supersquare1: { outer: (q) => Math.abs(q.home[1]) > 0.5, inner: (q) => Math.abs(q.home[1]) < 0.5 },
   redidodeca: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  starminx1: { corners: (q) => size(q) === 3, edges: (q) => size(q) === 2 },
+  // The tips of the stars stand further out than the centres; both have one colour.
+  starminx2: {
+    edges: (q) => size(q) === 2, centres: (q) => size(q) === 1 && far(q) < 1.13,
+    tips: (q) => size(q) === 1 && far(q) > 1.13, noTips: (q) => size(q) === 2 || (size(q) === 1 && far(q) < 1.13),
+  },
+  pentultimate: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1 },
+  masterkilominx: {
+    centres: (q) => size(q) === 1, edges: (q) => size(q) === 2, corners: (q) => size(q) === 3, noCorners: (q) => size(q) < 3,
+  },
   // Pyraminx 6x6: along an edge, from the middle out: middle (1.50), beside it (1.95), second (1.84), wing (2.46). Deep: the first and the third.
   pyraminx6: {
     first: (q) => size(q) === 3, centres: (q) => size(q) === 1, edges: (q) => size(q) === 2,
@@ -464,6 +474,12 @@ export const TWISTY_GOALS = {
   ss1Shape: (p) => p.kind === 'supersquare1' && fourSquare(p),
   ss1Inner: (p) => p.kind === 'supersquare1' && fourSquare(p) && home('supersquare1', ['inner'])(p),
   redidoCorners: all('redidodeca', ['corners']),
+  star1Corners: all('starminx1', ['corners']),
+  star2Edges: all('starminx2', ['edges']),
+  star2Centres: all('starminx2', ['edges', 'centres']),
+  pentCorners: all('pentultimate', ['corners']),
+  mkiloCentres: all('masterkilominx', ['centres']),
+  mkiloEdges: all('masterkilominx', ['centres', 'edges']),
   p6First: all('pyraminx6', ['first']),
   p6Centres: all('pyraminx6', ['first', 'centres']),
   p6Deep: all('pyraminx6', ['first', 'centres', 'deep']),
@@ -509,6 +525,8 @@ const GOAL_SETS = {
   mskewbBottom: ['bottom'], mskewbCorners: ['corners'], mpyraCentres: ['layerAxials'], mpyraLayer: ['layer'], heliCorners: ['corners'],
   redidoCorners: ['corners'], p6First: ['first'], p6Centres: ['first', 'centres'], p6Deep: ['first', 'centres', 'deep'],
   petaCentres: ['centres'], petaEdges: ['centres', 'edges'],
+  star1Corners: ['corners'], star2Edges: ['edges'], star2Centres: ['edges', 'centres'], pentCorners: ['corners'],
+  mkiloCentres: ['centres'], mkiloEdges: ['centres', 'edges'],
   ivyCorners: ['corners'], duoCorners: ['corners'],
   msEdges: ['edges'], msCentres: ['edges', 'centres'], msWings: ['edges', 'centres', 'wings'], rexEdges: ['edges'], rexCentres: ['edges', 'centres'],
   dino4First: ['green'], dino4Second: ['green', 'blue'],
@@ -1608,6 +1626,66 @@ const PETAMINX = {
   ],
 };
 
+// Starminx I turns as the Redi Dodecahedron does, so its two steps are the same.
+const STARMINX1 = {
+  method: 'redidodeca.method',
+  steps: [
+    intro('starminx1', "U-F-R U-F-L' U-R-BR", ['corners', 'edges']),
+    notation('starminx1', [['UFR', 'U-F-R'], ['UFRi', "U-F-R'"], ['UFL', 'U-F-L']]),
+    { id: 'redidodeca.corners', focus: 'tw.starminx1.corners', goal: 'star1Corners', keep: [], cases: [
+      c('redidodeca.corners.clock', "U-F-R'", REDIDO_EDGES), c('redidodeca.corners.anti', 'U-F-R', REDIDO_EDGES),
+    ] },
+    { id: 'redidodeca.edges', goal: 'solved', keep: ['star1Corners'], cases: [
+      c('redidodeca.edges.left', REDIDO_EDGES), c('redidodeca.edges.right', "U-R-BR U-F-R U-R-BR' U-F-R'"),
+    ] },
+  ],
+};
+const STARMINX2 = {
+  method: 'starminx2.method',
+  steps: [
+    intro('starminx2', "U F' DR L2 U'", ['edges', 'centres', 'tips']),
+    notation('starminx2', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['DR', 'DR']]),
+    { id: 'starminx2.edges', focus: 'tw.starminx2.edges', goal: 'star2Edges', keep: [], cases: [
+      c('starminx2.edges.one', "U DR U' DR'"), c('starminx2.edges.two', "U DR2 U' DR2'"),
+    ] },
+    { id: 'starminx2.centres', focus: 'tw.starminx2.noTips', goal: 'star2Centres', keep: ['star2Edges'], cases: [
+      c('starminx2.centres.one', "(U F2 DR' DBL F2')x5"), c('starminx2.centres.two', "(U F2' DL' F2 DBR')x5"),
+    ] },
+    { id: 'starminx2.tips', goal: 'solved', keep: ['star2Centres'], cases: [
+      c('starminx2.tips.one', "DR2 U D' DL2' U DL2 D U' DR2' U'"), c('starminx2.tips.two', "DR2 U' D DBR2' U DBR2 D' U DR2' U'"),
+    ] },
+  ],
+};
+const PENTULTIMATE = {
+  method: 'pentultimate.method',
+  steps: [
+    intro('pentultimate', "U F' R BL2 U'", ['corners', 'centres']),
+    notation('pentultimate', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['F', 'F']]),
+    { id: 'pentultimate.corners', focus: 'tw.pentultimate.corners', goal: 'pentCorners', keep: [], cases: [
+      c('pentultimate.corners.one', "(U F BL2' L' R2 U')x2"), c('pentultimate.corners.two', "(U F L2 R' BR2' U')x2"),
+    ] },
+    { id: 'pentultimate.centres', goal: 'solved', keep: ['pentCorners'], cases: [
+      c('pentultimate.centres.one', "(U F U2' R2' U F')x4"), c('pentultimate.centres.two', "(U F U' F R2' F2')x4"),
+    ] },
+  ],
+};
+const MASTERKILOMINX = {
+  method: 'gigaminx.method',
+  steps: [
+    intro('masterkilominx', "Rw U F' DRw L2 Uw'", ['centres', 'edges', 'corners']),
+    notation('masterkilominx', [['U', 'U'], ['Uw', 'Uw'], ['Uwi', "Uw'"], ['DRw', 'DRw']]),
+    { id: 'masterkilominx.centres', focus: 'tw.masterkilominx.centres', goal: 'mkiloCentres', keep: [], cases: [
+      c('masterkilominx.centres.three', "F DRw F' Uw F DRw' F' Uw'"),
+    ] },
+    { id: 'masterkilominx.edges', focus: 'tw.masterkilominx.noCorners', goal: 'mkiloEdges', keep: ['mkiloCentres'], cases: [
+      c('masterkilominx.edges.wing', "F DR F' Uw F DR' F' Uw'"),
+    ] },
+    { id: 'gigaminx.corners', goal: 'solved', keep: ['mkiloEdges'], cases: [
+      c('gigaminx.corners.three', "F DR F' U F DR' F' U'"),
+    ] },
+  ],
+};
+
 export const TWISTY_LESSONS = {
   clock: CLOCK_LESSON,
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
@@ -1617,5 +1695,6 @@ export const TWISTY_LESSONS = {
   crystal: CRYSTAL, teraminx: TERAMINX, square0: SQUARE0,
   fused: FUSED, bigblock: BIGBLOCK, alcatraz: ALCATRAZ, jing: JING, mirrorskewb: MIRRORSKEWB, mirrorpyra: MIRRORPYRA,
   helicopter: HELICOPTER, curvycopter: CURVYCOPTER, supersquare1: SUPERSQUARE1, redidodeca: REDIDODECA, pyraminx6: PYRAMINX6, petaminx: PETAMINX,
+  masterkilominx: MASTERKILOMINX, pentultimate: PENTULTIMATE, starminx1: STARMINX1, starminx2: STARMINX2,
 };
 

@@ -31,7 +31,7 @@ const craft = (b, version = '1') => version + 'r' + text64([...b, sum(b) >> 8, s
 const name = (s) => [s.length, ...Buffer.from(s, 'latin1')];
 const packed = async (bytes) => text64(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
 
-test('the app has ninety-one puzzles, and a link knows each', () => { assert.equal(NAMES.length, 91); });
+test('the app has ninety-five puzzles, and a link knows each', () => { assert.equal(NAMES.length, 95); });
 
 for (const puzzle of NAMES)
   test('a solution of ' + puzzle + ' goes in a link and back', async () => {

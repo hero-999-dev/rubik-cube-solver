@@ -9,18 +9,18 @@ const PIECES = { pyraminx: 14, skewb: 14, diamond: 14, dino: 12, tower: 12, flop
   minipyraminx: 5, masterpyraminx: 30, professorpyraminx: 54, ultimate: 14, dino4: 12, redi: 20, ivy: 10, fadi: 44, domino: 18, cuboid334: 34, cuboid344: 44, cuboid355: 66,
   crystal: 50, teraminx: 542, square0: 10, pyraminxduo: 8, masterskewb: 50, rex: 42, bicube: 13,
   tetraminx: 10, cuboid123: 6, cuboid224: 16, cuboid234: 24, cuboid445: 68,
-  pyraminx6: 86, petaminx: 962, mirrorpyra: 15, jing: 14, mirrorskewb: 14, fused: 20, bigblock: 16, alcatraz: 12, helicopter: 32, redidodeca: 51, curvycopter: 44, supersquare1: 32 };
+  pyraminx6: 86, petaminx: 962, mirrorpyra: 15, jing: 14, mirrorskewb: 14, fused: 20, bigblock: 16, alcatraz: 12, helicopter: 32, redidodeca: 51, masterkilominx: 140, pentultimate: 32, starminx1: 51, starminx2: 102, curvycopter: 44, supersquare1: 32 };
 const GROUP = { pyraminx: 12, skewb: 12, diamond: 12, dino: 12, tower: 8, floppy: 4, fto: 12, megaminx: 60, gigaminx: 60, kilominx: 60, square1: 24, square2: 24,
   minipyraminx: 12, masterpyraminx: 12, professorpyraminx: 12, ultimate: 12, dino4: 12, redi: 12, ivy: 12, fadi: 12, domino: 8, cuboid334: 8, cuboid344: 8, cuboid355: 8,
   crystal: 60, teraminx: 60, square0: 8, pyraminxduo: 12, masterskewb: 12, rex: 12, bicube: 24,
   tetraminx: 12, cuboid123: 4, cuboid224: 8, cuboid234: 4, cuboid445: 8,
-  pyraminx6: 12, petaminx: 60, mirrorpyra: 12, jing: 12, mirrorskewb: 12, fused: 24, bigblock: 24, alcatraz: 24, helicopter: 24, redidodeca: 60, curvycopter: 24, supersquare1: 24 };
+  pyraminx6: 12, petaminx: 60, mirrorpyra: 12, jing: 12, mirrorskewb: 12, fused: 24, bigblock: 24, alcatraz: 24, helicopter: 24, redidodeca: 60, masterkilominx: 60, pentultimate: 60, starminx1: 60, starminx2: 60, curvycopter: 24, supersquare1: 24 };
 // The faces a glued puzzle cannot turn when it is solved.
 const BLOCKED_AT_START = { bicube: ['L', 'D', 'B'] };
 // Turns that leave the solved puzzle looking solved: a corner of the 4-colour Dino whose three edges
 // have one colour.
 // The biggest take seconds a solve and many more moves: fewer solves, a higher bound.
-const SLOW = { teraminx: 2, petaminx: 2, professorpyraminx: 3 }, LONG = { teraminx: 2300, petaminx: 6500, crystal: 100 };
+const SLOW = { teraminx: 2, petaminx: 2, professorpyraminx: 3 }, LONG = { teraminx: 2300, petaminx: 6500, crystal: 100, starminx2: 200 };
 const UNSEEN = { dino4: ['UFR', 'UBL', 'DFL', 'DBR'] };
 // Pieces one face turn carries (Megaminx: centre, five edges, five corners).
 const TURNED = { fto: 15, megaminx: 11, kilominx: 5 };
@@ -181,10 +181,13 @@ for (const [name, kinds] of Object.entries(STORED)) {
   test(name + ': every stored cycle carries just three pieces of one kind', () => {
     const p = new Twisty(name);
     const kindOf = (c) => c.faces.filter((f) => f.color).length + '@' + Math.hypot(...c.home).toFixed(3);
+    // A piece of one colour that only turned where it stands (the centres of the Starminx II) looks untouched.
+    const seen = (c) => c.r && (c.faces.filter((f) => f.color).length > 1
+      || [0, 1, 2].some((i) => Math.abs(c.m[3 * i] * c.home[0] + c.m[3 * i + 1] * c.home[1] + c.m[3 * i + 2] * c.home[2] - c.home[i]) > 1e-6));
     for (const alg of kinds.flat()) {
       p.reset().apply(alg);
       const moved = {};
-      for (const c of p.cubies) if (c.r && c.faces.some((f) => f.color)) moved[kindOf(c)] = (moved[kindOf(c)] || 0) + 1;
+      for (const c of p.cubies) if (seen(c) && c.faces.some((f) => f.color)) moved[kindOf(c)] = (moved[kindOf(c)] || 0) + 1;
       assert.ok(Object.values(moved).includes(3), alg);
     }
   });
