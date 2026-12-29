@@ -5,6 +5,9 @@ import { reachable, reachWith } from '../src/core/reach.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { Cube } from '../src/core/cube.js';
+import { Gear } from '../src/core/gear.js';
+import { Mixup } from '../src/core/mixup.js';
+import { Clock } from '../src/core/clock.js';
 
 const make = (name) => (TWISTY[name] ? new Twisty(name) : new Cube(SHAPES[name].n, name));
 const ALL = [...Object.keys(TWISTY), ...Object.keys(SHAPES)];
@@ -218,4 +221,33 @@ test('a piece with many sides is laid out at once', () => {
   const puzzle = new Twisty('redidodeca'), start = Date.now();
   assert.equal(netOf(puzzle).stickers.length, 132);
   assert.ok(Date.now() - start < 5000);
+});
+
+// Which faces of the net (by the middle of each) every sticker lies nearest to, in order of the faces.
+const byFace = (net) => net.stickers.reduce((list, s) => {
+  const at = middle(s.points), far = net.faces.map((f) => Math.hypot(...middle(f).map((v, k) => v - at[k])));
+  list[far.indexOf(Math.min(...far))].push(s.color);
+  return list;
+}, net.faces.map(() => []));
+
+test('a Gear Cube and a Mixup Cube unfold as a cube does, whichever way their pieces lean', () => {
+  for (const [cube, mix] of [[new Gear(), "U R2 F' L3 D B2 R'"], [new Mixup(), "M U R' E3 F2 S L B"]]) {
+    assert.ok(unfolds(cube) && !paintable(cube), cube.kind);
+    const solved = netOf(cube);
+    assert.deepEqual(byFace(solved).map((f) => [f.length, new Set(f).size]), Array(6).fill([9, 1]), cube.kind + ': nine of one colour on each face');
+    let leaning = 0;
+    for (const move of mix.split(' ')) {
+      cube.apply(move);
+      const net = netOf(cube);
+      assert.deepEqual([net.width, net.height], [solved.width, solved.height], cube.kind + ': the net does not jump');
+      for (const f of byFace(net)) assert.equal(f.length >= 8, true, cube.kind + ' ' + move + ': ' + f.length + ' on a face');
+      for (const s of net.stickers) assert.ok(!s.slot && s.points.flat().every(Number.isFinite));
+      leaning += net.stickers.length !== 54 || net.stickers.some((s, i) => Math.abs(Math.abs(area(s.points)) - Math.abs(area(solved.stickers[i].points))) > 1);
+    }
+    assert.ok(leaning > 0, cube.kind + ': no piece ever leaned');
+  }
+  // A quarter turn of the top carries the front's top row to the left.
+  const cube = new Mixup().apply('U'), faces = unfold(solidOf(cube).planes).faces, left = faces.findIndex((f) => f.normal[0] < -0.9);
+  assert.equal(byFace(netOf(cube))[left].filter((c) => c === 'G').length, 3);
+  assert.equal(unfolds(new Clock()), false);
 });

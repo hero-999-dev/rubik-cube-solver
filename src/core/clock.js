@@ -56,7 +56,7 @@ export class Clock {
   constructor() {
     this.kind = 'clock';
     this.twisty = true;
-    this.clock = true;
+    this.clock = this.alone = true; // alone: a model and a solver of its own
     this.n = 0;
     // Each turn as a twisty puzzle's: the undo and lesson code reads its order and steps.
     const turns = Object.fromEntries(CLOCK_ORDER.map((key) => [key, { unit: HOUR, order: 12, steps: STEPS, text: PIN_WORDS[key] }]));

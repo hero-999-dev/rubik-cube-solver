@@ -1477,7 +1477,7 @@ export class Twisty {
 // The first of these turns the puzzle could not make one after the other from where it stands (a Bicube's
 // locked layer, a Square-1's «/» across a piece), or null. The puzzle itself is left as it is.
 export function firstBlocked(puzzle, texts) {
-  if (!puzzle.twisty || puzzle.clock) return null;
+  if (!puzzle.twisty || puzzle.alone) return null;
   const copy = new Twisty(puzzle.kind).setState(puzzle.state);
   for (const text of texts) {
     const move = copy.parse(text);

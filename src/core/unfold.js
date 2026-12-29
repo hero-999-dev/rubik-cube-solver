@@ -27,6 +27,9 @@ const pieceMemo = new Map(); // shape → the faces of each of its pieces, by ho
 // point where the one before it stood: its place is told by the sides of the cuts it lies on.
 const spotOf = (cuts) => (c) => cuts.reduce((at, { n, d }) => add(at, scale(n, dot(c.home, n) > d ? 1 : -1)), [0, 0, 0]);
 
+// The six faces of a cube three pieces wide.
+const BOX = [0, 1, 2].flatMap((a) => [1, -1].map((side) => ({ n: [0, 1, 2].map((i) => (i === a ? side : 0)), d: 1.5, color: 'X' })));
+
 // The solid (planes n·p ≤ d) and the flat faces of every piece where it stands when solved.
 export function solidOf(cube) {
   const shape = SHAPES[cube.kind];
@@ -45,7 +48,9 @@ export function solidOf(cube) {
     };
     return { planes: shape.planes, faces, whole, metal: !!shape.metal, silver: !!shape.silver };
   }
-  if (cube.clock) return null;
+  // A Gear Cube or a Mixup Cube: a cube whose pieces do not always lie flat on its faces (see bentNet).
+  if (cube.gear || cube.mixup) return { planes: BOX, faces: (cubie) => cubie.faces, tilting: true };
+  if (cube.alone) return null; // a Clock
   if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: !!cube.def.metal, spot: cube.def.metal ? spotOf(cube.def.cuts) : null };
   return null;
 }
@@ -239,7 +244,7 @@ export function netOf(cube) {
       const own = f.sticker || inset(f.points, f.normal, 0.05) || f.points;
       stickers.push({ points: own.map((p) => to(net.place[k](turn(c.m, p)))), color: f.color });
     }));
-  else if (cube.bent) return bentNet(cube, solid, net);
+  else if (cube.bent || solid.tilting) return bentNet(cube, solid, net);
   else cube.cubies.forEach((slot, s) => {
     const occupant = at[s];
     if (!occupant) return;
@@ -272,6 +277,8 @@ export function netOf(cube) {
 
 // A puzzle out of shape: its pieces stand out over the edges of its faces, so the faces are drawn further apart
 // and every side of every piece where it now stands, the ones further out on top; there is no place to paint.
+// tilting: a piece may lean, so each side is drawn as it looks from straight in front of the face, on
+// every face the piece stands at that it leans towards (a middle of a Mixup Cube on an edge: on two).
 const APART = 1.4;
 function bentNet(cube, solid, net) {
   const mean = (list) => [0, 1].map((k) => list.reduce((sum, p) => sum + p[k], 0) / list.length);
@@ -286,13 +293,23 @@ function bentNet(cube, solid, net) {
     const s = dot(sub(c, a), e), N = [0, 1].map((i) => (C[i] - A[i] - s * E[i]) / Math.hypot(...up));
     return (p) => { const d = sub(p, a); return [0, 1].map((i) => A[i] + dot(d, e) * E[i] + dot(d, n) * N[i]); };
   });
-  const stickers = cube.cubies.flatMap((c) => solid.faces(c).filter((f) => f.color).map((f) => {
-    const normal = turn(c.m, f.normal), k = net.faces.findIndex((x) => near(x.normal, normal, 1e-4));
+  const seenOn = (c, normal) => {
+    if (!solid.tilting) return [net.faces.findIndex((x) => near(x.normal, normal, 1e-4))];
+    const at = cube.position(c);
+    return net.faces.flatMap((x, k) => (dot(x.normal, normal) > 0.3 && dot(x.normal, at) > 0.5 ? [k] : []));
+  };
+  const stickers = cube.cubies.flatMap((c) => solid.faces(c).filter((f) => f.color).flatMap((f) => {
+    const normal = turn(c.m, f.normal);
     const points = (f.sticker || inset(f.points, f.normal, 0.05) || f.points).map((p) => turn(c.m, p));
-    return { points: points.map((p) => moved(k, onto[k](p))), color: f.color, mark: markOn(c, f), out: dot(points[0], normal) };
+    return seenOn(c, normal).map((k) => ({
+      points: points.map((p) => moved(k, onto[k](p))), color: f.color, mark: markOn(c, f),
+      out: solid.tilting ? dot(middleOf(points), net.faces[k].normal) : dot(points[0], normal),
+    }));
   })).sort((a, b) => a.out - b.out);
   const faces = flat.map((points, k) => points.map((p) => moved(k, p)));
-  const all = [...faces, ...stickers.map((s) => s.points)].flat(), [low, high] = [Math.min, Math.max].map((of) => [0, 1].map((k) => of(...all.map((p) => p[k]))));
+  // Tilting pieces stand out and go back in at every turn: room is kept for them, so the net stays put.
+  const room = solid.tilting ? faces.flat().flatMap((p) => [-0.5, 0.5].map((r) => p.map((v) => v + r))) : [];
+  const all = [...faces, ...stickers.map((s) => s.points), room].flat(), [low, high] = [Math.min, Math.max].map((of) => [0, 1].map((k) => of(...all.map((p) => p[k]))));
   const pad = 0.04 * Math.max(high[0] - low[0], high[1] - low[1]);
   const to = (points) => points.map((p) => p.map((v, k) => (v - low[k] + pad) * UNIT));
   return {
@@ -358,8 +375,8 @@ export const CUBE_TURNS = (() => {
 })();
 
 // Whether the stickers of the net can be painted: not on a mirror puzzle, which has one colour.
-// Nor on a glued one (Bicube), whose stickers have no place of their own.
-export const paintable = (cube) => { const solid = solidOf(cube); return !!solid && !solid.metal && !(cube.twisty && cube.def.glued); };
+// Nor on a glued one (Bicube) or a tilting one, whose stickers have no place of their own.
+export const paintable = (cube) => { const solid = solidOf(cube); return !!solid && !solid.metal && !solid.tilting && !(cube.twisty && cube.def.glued); };
 
 // The colours the puzzle's pieces carry, in the order first met.
 export function colorsOf(cube) {

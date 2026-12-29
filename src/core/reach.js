@@ -16,6 +16,7 @@
 // elements and stops after 60 sifts in a row change nothing; should it still be short of the whole
 // group, a state that can be reached may be called out of reach, never the other way round.
 
+import { canBe } from './mixup.js';
 import { TWISTY, Twisty, halvesOf } from './twisty.js';
 import { SHAPES } from './shapes.js';
 import { Cube } from './cube.js';
@@ -51,7 +52,7 @@ const memo = new Map();
 
 // The checker of a puzzle of the kinds below, or null for one it cannot judge.
 export function reachOf(cube) {
-  if (cube.clock) return null;
+  if (cube.alone) return null;
   const name = cube.twisty ? cube.kind : SHAPES[cube.kind] ? cube.kind : null;
   if (!name) return null;
   if (cube.twisty && TWISTY[name].square2) return SQUARE2;
@@ -68,6 +69,8 @@ export function reachOf(cube) {
 export function reachable(cube) {
   // Every setting of a clock's dials can be reached (its corners behind are the same gears).
   if (cube.clock) return true;
+  if (cube.gear) return cube.solve().ok;
+  if (cube.mixup) return canBe(cube.state);
   if (cube.bent) return null; // out of shape
   if (!cube.twisty && !SHAPES[cube.kind]) {
     if (cube.kind === 'nxn') return isValid(cube.facelets(), cube.n);

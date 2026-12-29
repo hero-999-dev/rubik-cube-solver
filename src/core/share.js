@@ -39,6 +39,8 @@ import { Cube, FACES, QUARTER, IDENTITY, mul, parseMove } from './cube.js';
 import { SHAPES } from './shapes.js';
 import { TWISTY, Twisty } from './twisty.js';
 import { Clock, PIN_SETS } from './clock.js';
+import { Gear } from './gear.js';
+import { Mixup } from './mixup.js';
 import { PATTERNS } from './patterns.js';
 import { marksNow, putMarks } from './marks.js';
 import { isValid } from './validate.js';
@@ -57,6 +59,7 @@ export const STAGES = [
   'Üst köşelerin yeri', 'Üst kenarların yeri', 'Kenar parçaları', 'Merkezler', 'Merkezlerin yeri', 'Merkezlerin yönü',
   'Köşeler', 'Kenarlar', 'Köşeler ve orta kenarlar', 'Uçlar', 'Eşlik', 'Şekil', 'Parçalar',
   'pattern:checker', 'pattern:spots', 'pattern:incube', 'pattern:superflip',
+  'Merkezler ve kenarlar',
 ].map((name) => (name.startsWith('pattern:') ? 'Desen: ' + PATTERNS[name.slice(8)].label : name));
 const PATTERN = 'Desen: '; // how the names of the patterns' stages begin
 const MOST_STAGES = 64;
@@ -65,6 +68,8 @@ const MOST_PLAYED = 400000; // squares on the cube times moves: a fifth of a sec
 const KIND = { mirror: 'mirror', void: 'void', super: 'super', picture: 'super', sudoku: 'super' };
 const build = (name) => {
   if (name === 'clock') return new Clock();
+  if (name === 'gear') return new Gear();
+  if (name === 'mixup') return new Mixup();
   if (Object.hasOwn(TWISTY, name)) return new Twisty(name);
   if (Object.hasOwn(SHAPES, name)) return new Cube(SHAPES[name].n, name);
   if (Object.hasOwn(KIND, name)) return new Cube(3, KIND[name]);
@@ -77,7 +82,7 @@ const plain = (cube) => !cube.twisty && cube.kind === 'nxn';
 export const hasLook = (puzzle) => BOXES.includes(puzzle) || plain(build(puzzle));
 // The puzzles whose moves a link may leave out: they have one way of being solved, and reachable() can
 // tell whether turns solve a state (on a big twisty puzzle in seconds: the solver's process asks it). No other puzzle's answers get that long.
-const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.clock && !!cube.def.big && !cube.def.glued);
+const anew = (cube) => (plain(cube) ? cube.n > 3 : !!cube.twisty && !cube.alone && !!cube.def.big && !cube.def.glued);
 
 // The 24 ways a cube's piece can stand, numbered as the quarter turns reach them from the first.
 const keyOf = (m) => m.map((v) => v || 0).join();
@@ -180,7 +185,7 @@ function unpack(bytes, count, base) {
 // How many numbers a puzzle's state has, and what each is below.
 const stateSize = (cube) => (plain(cube) ? 6 * cube.n * cube.n : cube.cubies.length);
 // (a link without its moves holds no puzzle that is out of shape: it could not be solved anew).
-const stateBase = (cube) => (plain(cube) ? COLORS.length : cube.clock ? 12 : cube.twisty ? cube.built.group.length : WAYS.length);
+const stateBase = (cube) => (plain(cube) ? COLORS.length : cube.clock ? 12 : cube.gear ? 144 : cube.mixup ? 72 : cube.twisty ? cube.built.group.length : WAYS.length);
 
 // How the puzzle stands now: { state, marks, labels }, marks null when no square has one, labels: its
 // letters name no colours.

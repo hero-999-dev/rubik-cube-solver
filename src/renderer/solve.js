@@ -213,8 +213,8 @@ async function findAnswer(choice, mine, sent, lead = null) {
   // The shortest answer asked for, and the moves made since solved are known: undoing them is the
   // answer on a big cube, and on a small one or a twisty puzzle when it is shorter than the solver's.
   const back = method === 'short' && !pattern ? wayBack() : null;
-  // A clock is solved here, at once: its answer is a few equations in hours (core/clock.js).
-  const ask = () => cube.clock ? Promise.resolve(cube.solve()) : bare ? Promise.resolve({ ok: true, moves: [] }) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: goal.state, check } : {
+  // A clock and a Gear Cube are solved here, at once (core/clock.js, core/gear.js); a Mixup Cube takes seconds.
+  const ask = () => cube.solve ? Promise.resolve(cube.solve()) : bare ? Promise.resolve({ ok: true, moves: [] }) : rcs.solve(cube.twisty ? { twisty: cube.kind, state: goal.state, check } : {
     n: cube.n,
     colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
     cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
@@ -226,7 +226,7 @@ async function findAnswer(choice, mine, sent, lead = null) {
   // Moves not known (photos, paint) or many: a short search of about a second, in a process of its
   // own while the solver works. A light mix then comes back in as few turns, where the big solvers
   // give hundreds.
-  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short && !cube.clock && !bare
+  const looking = method === 'short' && !pattern && (!back || back.length > 3) && rcs.short && !cube.alone && !bare
     ? rcs.short({ ...shortPayload(goal), options: { ms: 1000 } }) : null;
   let r = asking ? await asking : null;
   const stopped = !!r && r.error === 'stopped'; // the puzzle was touched meanwhile, though it may stand as before

@@ -174,7 +174,7 @@ export function doReset() {
 
 // One column per turn: as written, its opposite, its half. A puzzle's column holds the turns it has,
 // and the columns share the width and the height of the row between them.
-const deepest = () => (cube.twisty && !cube.clock ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
+const deepest = () => (cube.twisty && !cube.alone ? Math.max(...Object.values(cube.def.turns).map(levelOf)) : 0);
 export let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
 export const setWideTurns = (v) => { wideTurns = v; };
 export function buildTurnButtons() {

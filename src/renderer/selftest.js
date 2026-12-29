@@ -37,7 +37,7 @@ window.selftest = async (options = {}) => {
     await queue;
     report.sizes[p] = { cubies: cube.cubies.length, groups: view.groups.length, scrambled: !cube.isSolved() };
   }
-  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', 'picture', 'sudoku', ...Object.keys(SHAPES), ...Object.keys(TWISTY), 'clock', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
+  for (const p of ['2x2', '3x3', 'mirror', 'void', 'super', 'picture', 'sudoku', ...Object.keys(SHAPES), ...Object.keys(TWISTY), 'clock', 'gear', 'mixup', '4x4', '5x5', '6x6', '7x7', '8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']) {
     setPuzzle(p);
     const mixed = randomMoves(25);
     if (cube.n === 3) mixed.push('M', "E'", 'R', 'S2', 'U');
@@ -159,7 +159,7 @@ window.selftest = async (options = {}) => {
 
   // One step on and one back in a solution leaves the puzzle as it was, however it writes its turns.
   report.stepped = {};
-  for (const [name, moves] of [['megaminx', "U2 R'"], ['square1', '/ (3,0) / (0,3) /'], ['clock', 'UR3+ DL2-']]) {
+  for (const [name, moves] of [['megaminx', "U2 R'"], ['square1', '/ (3,0) / (0,3) /'], ['clock', 'UR3+ DL2-'], ['gear', "U R'"], ['mixup', "M U'"]]) {
     setPuzzle(name);
     cube.apply(moves);
     const now = () => cube.facelets().join(' ');
@@ -373,6 +373,10 @@ window.selftest = async (options = {}) => {
     { name: 'app-supersquare1', puzzle: 'supersquare1', moves: '/ (3,0,0,3) /', view: 'both' },
     { name: 'app-ivy-mixed', puzzle: 'ivy', moves: "UFR DBR' UBL", view: 'both' },
     { name: 'app-clock', puzzle: 'clock', moves: '', view: 'both' },
+    { name: 'app-gear', puzzle: 'gear', moves: '', view: '3d' },
+    { name: 'app-mixup', puzzle: 'mixup', moves: '', view: '3d' },
+    { name: 'app-mixup-mixed', puzzle: 'mixup', moves: "M U R' E3 F2 S", view: '3d' },
+    { name: 'app-gear-mixed', puzzle: 'gear', moves: "U R' F3 U2", view: '3d' },
     { name: 'app-clock-mixed', puzzle: 'clock', moves: 'UR3+ DL2- U4+ y2 ALL1-', view: 'both' },
     { name: 'app-fadi', puzzle: 'fadi', moves: '', view: 'both' },
     { name: 'app-fadi-mixed', puzzle: 'fadi', moves: "UFR UBRw' DFLw", view: 'both' },

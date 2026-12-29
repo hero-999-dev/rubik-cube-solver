@@ -50,6 +50,8 @@
 //   (FTO: corners, edges, centres by commutators) and every algorithm was found by a search on the app's model.
 
 import { Twisty, stepOf } from '../twisty.js';
+import { Gear } from '../gear.js';
+import { Mixup } from '../mixup.js';
 
 
 // ---------- pieces ----------
@@ -90,6 +92,8 @@ const SETS = {
     layerAxials: (q) => size(q) === 3 && far(q) < 1.5 && has(q, 'Y'), layerTips: (q) => far(q) > 1.5 && has(q, 'Y'),
     layerEdges: (q) => size(q) === 2 && has(q, 'Y'),
   },
+  mixup: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1, edges: (q) => size(q) === 2 },
+  gear: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1, gears: (q) => size(q) === 2 },
   // Tetraminx: a Pyraminx without tips.
   tetraminx: { axials: (q) => size(q) === 3, edges: (q) => size(q) === 2, layer: (q) => has(q, 'Y'), layerAxials: (q) => size(q) === 3 && has(q, 'Y') },
   skewb: { corners: (q) => size(q) === 3, centres: (q) => size(q) === 1, layer: (q) => has(q, 'Y') },
@@ -367,6 +371,11 @@ export function knownShape(p) {
 export const TWISTY_GOALS = {
   // Rubik's Clock: on the first side (the one in front at the start), the five middle dials, then all nine.
   clockCross: (p) => !!p.clock && [1, 3, 4, 5, 7].every((i) => p.cubies[i].r === 0),
+  gearCorners: (p) => !!p.gear && p.standing().corners,
+  gearPlaces: (p) => !!p.gear && p.standing().corners && p.standing().places,
+  mixupCorners: (p) => !!p.mixup && p.standing().corners,
+  mixupCentres: (p) => !!p.mixup && p.standing().corners && p.standing().centres,
+  mixupPlaces: (p) => !!p.mixup && p.standing().corners && p.standing().places,
   clockFront: (p) => !!p.clock && p.cubies.slice(0, 9).every((c) => c.r === 0),
   // Pyraminx: each tip turned as its centre, then the three centres around the yellow face, its edges.
   pyraTips: (p) => p.kind === 'pyraminx' && set(p, 'tips').every((t) => {
@@ -580,7 +589,7 @@ export function invertTwisty(p, move) {
 // Notation: the move turns some pieces, its inverse brings them back, and made again and again it
 // comes back to the start (a turn of a part, not of the whole).
 export function turnsPart(name, move) {
-  const p = new Twisty(name);
+  const p = name === 'gear' ? new Gear() : name === 'mixup' ? new Mixup() : new Twisty(name);
   p.apply(move);
   if (p.isSolved() && p.state.every((r) => r === 0)) return false;
   const moved = p.state.some((r) => r !== 0) && !p.state.every((r) => r === p.state[0]);
@@ -1421,6 +1430,48 @@ const CLOCK_LESSON = {
   ],
 };
 
+// Gear Cube: the corners (24 ways they can stand, at most four moves), then the places of centres and
+// gears (U2, R2 and F2 keep the corners), then the gears' own turning (U4 turns four gears, nothing else).
+const GEAR_LESSON = {
+  method: 'gear.method',
+  steps: [
+    intro('gear', "R U' F2", ['corners', 'centres', 'gears']),
+    notation('gear', [['U', 'U'], ['Ui', "U'"], ['U2', 'U2'], ['R', 'R'], ['F', 'F']]),
+    { id: 'gear.corners', focus: 'tw.gear.corners', goal: 'gearCorners', keep: [], cases: [
+      c('gear.corners.one', 'U'), c('gear.corners.two', 'R U'), c('gear.corners.four', 'R F R U'),
+    ] },
+    { id: 'gear.places', goal: 'gearPlaces', keep: ['gearCorners'], cases: [
+      c('gear.places.layer', 'U2'), c('gear.places.pairs', "U' R2 U'"), c('gear.places.gears', "R2 U' R2 U'"),
+    ] },
+    { id: 'gear.spins', goal: 'solved', keep: ['gearPlaces'], cases: [
+      c('gear.spins.one', 'U4'), c('gear.spins.other', "U4'"), c('gear.spins.two', "F4 U4'"),
+    ] },
+  ],
+};
+
+// Mixup Cube: the corners by the faces, like a 2x2; the centres with middle layers between turns that
+// are undone; then the edges, three at a time, and last the ones turned in their places. The algorithms
+// come from the solver's own tables (solver/mixup.js).
+const MIXUP_LESSON = {
+  method: 'mixup.method',
+  steps: [
+    intro('mixup', "R U' M", ['corners', 'centres', 'edges']),
+    notation('mixup', [['U', 'U'], ['R', 'R'], ['M', 'M'], ['M2', 'M2'], ['E', 'E'], ['S', 'S']]),
+    { id: 'mixup.corners', focus: 'tw.mixup.corners', goal: 'mixupCorners', keep: [], cases: [
+      c('mixup.corners.one', "R U R' U R U2 R'"), c('mixup.corners.two', "R U2 R' U' R U' R'"),
+    ] },
+    { id: 'mixup.centres', focus: 'tw.mixup.centres', goal: 'mixupCentres', keep: ['mixupCorners'], cases: [
+      c('mixup.centres.layer', 'S'), c('mixup.centres.two', "M' E"),
+    ] },
+    { id: 'mixup.places', goal: 'mixupPlaces', keep: ['mixupCentres'], cases: [
+      c('mixup.places.three', "S U2 S U2 S' U2 S' U2"),
+    ] },
+    { id: 'mixup.spins', goal: 'solved', keep: ['mixupPlaces'], cases: [
+      c('mixup.spins.half', "E F2 E F2 E' F2 E' F2 E' L2 E' L2 E L2 E L2"), c('mixup.spins.quarter', "L2 E' L2 E' L2 E L' E' L2 E L2 E L2 E' L E"),
+    ] },
+  ],
+};
+
 // ---------- glued cubes, the two mirrors, the Jing's, and puzzles whose pieces go round three at a time ----------
 const GLUED_NOTATION = notation('bicube', [['U', 'U'], ['Ui', "U'"], ['R', 'R'], ['F', 'F']]);
 const FUSED_EDGES = 'F2 R2 U2 R2 F2 R2 U2 R2';
@@ -1687,7 +1738,7 @@ const MASTERKILOMINX = {
 };
 
 export const TWISTY_LESSONS = {
-  clock: CLOCK_LESSON,
+  clock: CLOCK_LESSON, gear: GEAR_LESSON, mixup: MIXUP_LESSON,
   pyraminx: PYRAMINX, skewb: SKEWB, diamond: DIAMOND, dino: DINO, tower: TOWER, floppy: FLOPPY,
   fto: FTO, megaminx: MEGAMINX, gigaminx: GIGAMINX, kilominx: KILOMINX, square1: SQUARE1, square2: SQUARE2,
   minipyraminx: MINIPYRAMINX, masterpyraminx: MASTERPYRAMINX, professorpyraminx: PROFESSORPYRAMINX,

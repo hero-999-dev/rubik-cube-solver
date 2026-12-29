@@ -6,6 +6,8 @@ import { Cube, scramble } from '../src/core/cube.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { Clock } from '../src/core/clock.js';
+import { Gear } from '../src/core/gear.js';
+import { Mixup } from '../src/core/mixup.js';
 import { countMarks, marksNow, putMarks, middles } from '../src/core/marks.js';
 import { inverse } from '../src/core/lessons/index.js';
 import { PATTERNS } from '../src/core/patterns.js';
@@ -16,8 +18,8 @@ import { solveAny } from '../src/solver/index.js';
 import { WORDS } from '../src/renderer/i18n.js';
 
 const KIND = { mirror: 'mirror', void: 'void', super: 'super', picture: 'super', sudoku: 'super' };
-const NAMES = [...Array.from({ length: 20 }, (_, i) => (i + 2) + 'x' + (i + 2)), ...Object.keys(KIND), ...Object.keys(SHAPES), ...Object.keys(TWISTY), 'clock'];
-const fresh = (name) => (name === 'clock' ? new Clock() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name)
+const NAMES = [...Array.from({ length: 20 }, (_, i) => (i + 2) + 'x' + (i + 2)), ...Object.keys(KIND), ...Object.keys(SHAPES), ...Object.keys(TWISTY), 'clock', 'gear', 'mixup'];
+const fresh = (name) => (name === 'clock' ? new Clock() : name === 'gear' ? new Gear() : name === 'mixup' ? new Mixup() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name)
   : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10)));
 const plain = (c) => !c.twisty && c.kind === 'nxn';
 const how = (c) => (c.twisty ? c.state.join() : plain(c) ? c.facelets().join('') + '|' + marksNow(c).join() : c.cubies.map((x) => x.m.map((v) => v || 0).join()).join('|'));
@@ -31,7 +33,7 @@ const craft = (b, version = '1') => version + 'r' + text64([...b, sum(b) >> 8, s
 const name = (s) => [s.length, ...Buffer.from(s, 'latin1')];
 const packed = async (bytes) => text64(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
 
-test('the app has ninety-five puzzles, and a link knows each', () => { assert.equal(NAMES.length, 95); });
+test('the app has ninety-seven puzzles, and a link knows each', () => { assert.equal(NAMES.length, 97); });
 
 for (const puzzle of NAMES)
   test('a solution of ' + puzzle + ' goes in a link and back', async () => {
@@ -76,10 +78,10 @@ test('every way a cube is solved, with its stages', async () => {
 });
 
 test('the answers of the other solvers', async () => {
-  for (const puzzle of ['pyraminx', 'skewb', 'bicube', 'square1', 'tower', 'kilominx', 'clock']) {
+  for (const puzzle of ['pyraminx', 'skewb', 'bicube', 'square1', 'tower', 'kilominx', 'clock', 'gear', 'mixup']) {
     const c = fresh(puzzle);
     c.apply(c.scramble().join(' '));
-    const r = c.clock ? c.solve() : solveAny({ twisty: puzzle, state: c.state });
+    const r = c.solve ? c.solve() : solveAny({ twisty: puzzle, state: c.state });
     assert.equal(r.ok, true, puzzle);
     const back = await decodeShare(await encodeShare({ puzzle, ...snapshot(c), moves: r.moves, stages: r.stages }));
     assert.deepEqual(back.stages, r.stages, puzzle);
@@ -229,6 +231,8 @@ const FROZEN = {
   skewb: ["UFR DFR' UFL", "UFL' DFR UFR'", '1rBXNrZXdiAAAACAMKCwgIBQgEAwoEAQEAAwADBwQBGOw'],
   square1: ['/ (3,0) / (0,3) / (1,-2)', '(-1,2) / (0,-3) / (-3,0) /', '1rB3NxdWFyZTEADgkJCQkQEA4RDAwREQEBEQMAAQEABgAGOAA_AB4AdQU'],
   clock: ['UR3+ DL2- y2 ALL1- U4+', 'U4- ALL1+ y2 DL2+ UR3-', '1zY03OyU_OZuBkZuBiZObmYmRgBgFubkZGRkYGVgZW04hkcY6tBwA'],
+  gear: ["U R' F3 D2 L' B", "B' L D2' F3' R U'", '1rBGdlYXIAGEA8XYQPAAQqQHIEEhJAcgQABCpLimkYQDwBAQAGAAY4LCQbCwG6tA'],
+  mixup: ["M U R' E3 F2 S L B", "B' L' S' F2 E3' R U' M'", '1rBW1peHVwAAYKCiNCKxU-Fy8gQwAOHANBBiEGBR0hDyAPAQEACAAIEA0hCB4DARNtOw'],
 };
 for (const [puzzle, [mix, moves, text]] of Object.entries(FROZEN))
   test('a link of ' + puzzle + ' made earlier still opens', async () => {

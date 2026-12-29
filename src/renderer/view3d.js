@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 import { buildClock, alignClock, animateClock } from './clock3d.js';
+import { animateGear, dragGear } from './gear3d.js';
 import { markedMaterial, signPlaces } from './guess3d.js';
 import { markOn } from '../core/marks.js';
 import { poseWhole, easeWhole } from './whole3d.js';
@@ -512,7 +513,7 @@ export class CubeView {
       this.sync();
       return Promise.resolve();
     }
-    if (cube.clock) return animateClock(this, cube, move, ms);
+    if (cube.clock || cube.gear) return (cube.clock ? animateClock : animateGear)(this, cube, move, ms);
     // A whole ghost cube first turns its layers to where the others can turn, then makes the move.
     if (this.whole || (this.twistBusy && this.twistGoal === 1)) {
       this.whole = false;
@@ -736,7 +737,7 @@ export class CubeView {
     this.dragging = true;
     this.dragDone = new Promise((resolve) => { this.releaseDrag = resolve; });
     return {
-      cube, groups, angle: 0, axis: best.axis, unit: best.grip.unit,
+      cube, groups, angle: 0, axis: best.axis, unit: best.grip.unit, turn: best.grip.turn,
       base: groups.map((g) => g.quaternion.clone()),
       ux: best.ux, uy: best.uy, perPixel: best.perPixel,
       finish: (k) => cube.gripMove(best.grip, k),
@@ -745,7 +746,7 @@ export class CubeView {
 
   setDragAngle(drag, angle) {
     const q = new THREE.Quaternion().setFromAxisAngle(drag.axis || AXES[drag.move.axis], angle);
-    drag.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, drag.base[i]));
+    if (drag.cube.gear) dragGear(this, drag, angle); else drag.groups.forEach((g, i) => g.quaternion.multiplyQuaternions(q, drag.base[i]));
     if (drag.unit) this.liftGroups(drag.groups, drag.axis, angle, drag.unit);
     drag.angle = angle;
   }

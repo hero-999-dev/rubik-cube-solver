@@ -4,6 +4,8 @@
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY } from '../core/twisty.js';
 import { CLOCK } from '../core/clock.js';
+import { GEAR } from '../core/gear.js';
+import { MIXUP } from '../core/mixup.js';
 import { CubeView } from './view3d.js';
 import { NetView } from './net.js';
 import { setLang, translatePage } from './i18n.js';
@@ -32,7 +34,7 @@ export const PUZZLE_GROUPS = [
   // The WCA's events first (as the shops list them), then the families.
   ['WCA', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', 'megaminx', 'pyraminx', 'skewb', 'square1', 'clock']],
   ['NxN küpler', ['8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
-  ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube', 'fused', 'bigblock', 'alcatraz']],
+  ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube', 'fused', 'bigblock', 'alcatraz', 'gear', 'mixup']],
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5', 'mirror6', 'mirror7', 'mirrorskewb', 'mirrorpyra']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'morphix4', 'morphix5', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['cuboid123', 'floppy', 'tower', 'cuboid224', 'domino', 'cuboid234', 'cuboid334', 'cuboid344', 'cuboid355', 'cuboid445']],
@@ -48,7 +50,7 @@ export const PUZZLE_GROUPS = [
   PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
 }
 export const PUZZLES = PUZZLE_GROUPS.flatMap(([, list]) => list);
-export const PUZZLE_LABEL = { mirror: 'Mirror 3x3', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label };
+export const PUZZLE_LABEL = { mirror: 'Mirror 3x3', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label, gear: GEAR.label, mixup: MIXUP.label };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.
 // A picture cube is a super cube that shows pictures (cube.pictures) in place of colours and arrows.

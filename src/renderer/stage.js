@@ -3,6 +3,8 @@ import { Cube } from '../core/cube.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY, Twisty } from '../core/twisty.js';
 import { Clock } from '../core/clock.js';
+import { Gear } from '../core/gear.js';
+import { Mixup } from '../core/mixup.js';
 import { shortPayload } from '../core/short.js';
 import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
@@ -32,13 +34,14 @@ const NET_NOTE = {
   pasted: 'Fotoğraflardan kesilen yüzler, verildikleri sırayla: ön, üst, sağ, alt, sol, arka. Altı yüz okununca küp gerçek dizilimiyle kurulur.',
   twisty: 'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.',
   shape: 'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.',
+  tilting: 'Küpün altı yüzü, her birine tam karşıdan bakıldığı gibi; küpü çevirdikçe değişir. Eğik duran parça daralmış görünür, bazen iki yüzde birden.',
   metal: 'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.',
   square1: 'Üstte: üst katman yukarıdan, alt katman aşağıdan bakılarak. Altta: yanlar bir şerit hâlinde, arkadan başlayıp soldan, önden ve sağdan dolaşarak.',
 };
 const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
-const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.def.square1 || c.def.layers ? 'square1' : c.def.metal ? 'metal' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.gear || c.mixup ? 'tilting' : c.def.square1 || c.def.layers ? 'square1' : c.def.metal ? 'metal' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
 // A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
 // a plain cube which colours do not add up when that is the reason.
 let reachMemo = { key: null, text: '' };
@@ -95,7 +98,7 @@ export let sudokuSet = null;
 export const setSudokuSet = (v) => { v.photo = true; sudokuSet = v; };
 // A puzzle of the kind named, solved.
 export const freshPuzzle = (name) => {
-  const made = name === 'clock' ? new Clock() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
+  const made = name === 'clock' ? new Clock() : name === 'gear' ? new Gear() : name === 'mixup' ? new Mixup() : TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name) : KIND[name] ? new Cube(3, KIND[name]) : new Cube(parseInt(name, 10));
   if (name === 'picture') made.pictures = pictureSet ||= demoPictures();
   if (name === 'sudoku') { made.pictures = sudokuSet ||= sudokuPictures(); made.digits = true; }
   return made;
@@ -119,7 +122,7 @@ export function setPuzzle(name, made) {
   setWideTurns(0);
   buildTurnButtons();
   // The short search's tables are made now, so the first «Çöz» does not wait for them.
-  if (window.rcs && rcs.short && !cube.clock) rcs.short({ ...shortPayload(cube), warm: true });
+  if (window.rcs && rcs.short && !cube.alone) rcs.short({ ...shortPayload(cube), warm: true });
   $('palette').style.visibility = !cube.pictures && (cube.kind === 'nxn' || paintable(cube)) ? 'visible' : 'hidden';
   showPalette();
   buildMethods();

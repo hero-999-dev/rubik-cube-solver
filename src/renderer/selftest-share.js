@@ -20,7 +20,7 @@ const how = () => (!cube.twisty && cube.kind === 'nxn' ? cube.facelets().join(''
 export async function shareSelfTest() {
   const out = {};
   for (const [name, moves] of [['3x3', ['R', "U'", 'F2', 'M']], ['mirror', ['R', 'U', "F'"]], ['picture', ['R', 'U2']], ['sudoku', ['F', 'U2']],
-    ['pyraminx', ['U', "R'"]], ['square1', ['/', '(3,0)', '/']], ['clock', ['UR3+', 'DL2-']], ['5x5', ['R', '2U', "3Fw'"]]]) {
+    ['pyraminx', ['U', "R'"]], ['square1', ['/', '(3,0)', '/']], ['clock', ['UR3+', 'DL2-']], ['gear', ['U', "R2'"]], ['mixup', ['U', "M3'"]], ['5x5', ['R', '2U', "3Fw'"]]]) {
     await mix(name, moves);
     if (name === '3x3') { // a cube read from photos: its own colours, and squares that are a guess
       putMarks(cube, Array.from({ length: 54 }, (_, i) => (i < 4 ? 'guess' : null)));

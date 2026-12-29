@@ -1,5 +1,6 @@
 // One door for every solve request: picks the solver by size and by the way of solving asked for.
 
+import { solveMixup } from './mixup.js';
 import { Cube, FACES, invertMove, mergeTurns } from '../core/cube.js';
 import { toFaceLetters, reachable, isValid, piecesOf } from '../core/validate.js';
 import { patternMoves, PATTERNS } from '../core/patterns.js';
@@ -131,6 +132,7 @@ function beyondTurns(name, state) {
 export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, twisty, state, check = false }) {
   if (twisty) {
     if (method !== 'short' || pattern) return { ok: false, error: 'method' };
+    if (twisty === 'mixup') return solveMixup(state);
     return check && beyondTurns(twisty, state) ? { ok: false, error: 'unreachable' } : solveTwisty(twisty, state);
   }
   const extra = pattern ? patternMoves(pattern, n) : [];
