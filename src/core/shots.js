@@ -13,7 +13,7 @@
 
 import { findBlobs } from './stickers.js';
 import { colourKinds, greyish, manyColours } from './colors.js';
-import { TWISTY } from './twisty.js';
+import { TWISTY, Twisty } from './twisty.js';
 import { photoModel, BOX_SHOTS, SQ1_LAYERS, sq1Canon, sq1Turn, square1State } from './layout.js';
 import { reachable } from './reach.js';
 
@@ -423,49 +423,90 @@ function layPhotos(model, shots) {
     }
     return least;
   };
-  // The photos with the clearest colours go first; the first is laid in one way of each kind only.
-  const order = shots.map((s, i) => i);
+  // The first photo is laid in one way of each kind only, when which way is up is not known.
   let beam = [{ cost: 0, spots: new Array(shots.length).fill(null), seenAt: new Array(total).fill(null), placeCost: new Float64Array(places.length), used: 0, checked: 0, score: 0 }];
-  order.forEach((i, step) => {
-    const shot = shots[i];
-    const c = classes[shot.cls];
-    let spots;
-    if (shot.turn != null) {
-      // Photos taken upright (the puzzle's top up) stand only one way on a side face; on the top and
-      // bottom faces, which way is up is not known.
-      const flat = (sp) => Math.abs(model.planes[sp.plane].n[1]) > 0.9;
-      const off = c.spots.map((sp) => Math.abs(((shot.turn - sp.angle) % TAU + TAU + Math.PI) % TAU - Math.PI));
-      const least = Math.min(...c.spots.map((sp, k) => (flat(sp) ? Infinity : off[k])));
-      spots = c.spots.filter((sp, k) => flat(sp) || off[k] <= Math.max(least + 0.05, LEAN));
-    } else spots = step === 0 ? c.spots.filter((s, k) => c.spots.findIndex((o) => o.id === s.id) === k) : c.spots;
+  // The ways shot i can lie.
+  const spotsOf = (i) => {
+    const shot = shots[i], c = classes[shot.cls];
+    if (shot.turn == null) return c.spots;
+    // Photos taken upright (the puzzle's top up) stand only one way on a side face; on the top and
+    // bottom faces, which way is up is not known.
+    const flat = (sp) => Math.abs(model.planes[sp.plane].n[1]) > 0.9;
+    const off = c.spots.map((sp) => Math.abs(((shot.turn - sp.angle) % TAU + TAU + Math.PI) % TAU - Math.PI));
+    const least = Math.min(...c.spots.map((sp, k) => (flat(sp) ? Infinity : off[k])));
+    return c.spots.filter((sp, k) => flat(sp) || off[k] <= Math.max(least + 0.05, LEAN));
+  };
+  const once = (i) => { const { spots } = classes[shots[i].cls]; return spots.filter((s, k) => spots.findIndex((o) => o.id === s.id) === k); };
+  const lay = (state, i, spot) => {
+    const shot = shots[i], seenAt = state.seenAt.slice(), touched = new Set();
+    spot.perm.forEach((sk, k) => {
+      const at = base[spot.plane] + sk;
+      seenAt[at] = shot.colors[k];
+      touched.add(slotPlace[at]);
+    });
+    const pc = state.placeCost.slice();
+    let cost = state.cost, checked = state.checked;
+    for (const pi of touched) {
+      const v = placeCost(seenAt, pi);
+      cost += v - pc[pi];
+      pc[pi] = v;
+      // A piece seen on two photos that agree is a sign the photos were laid side by side right.
+      const n = placeSlots[pi].reduce((k, at) => k + (seenAt[at] ? 1 : 0), 0);
+      const was = placeSlots[pi].reduce((k, at) => k + (state.seenAt[at] ? 1 : 0), 0);
+      if (n >= 2 && was < 2) checked++;
+    }
+    const spots = state.spots.slice();
+    spots[i] = spot;
+    return { cost, spots, seenAt, placeCost: pc, used: state.used | (1 << spot.plane), checked, score: cost - 0.05 * checked };
+  };
+  const width = wide(model) ? BOX_BEAM : BEAM;
+  const ways = shots.map((_, i) => spotsOf(i));
+  if (chosen(model) && !BOX_SHOTS.includes(model.kind) && shots.length === planes.length) {
+    // Face by face, each the one that shares most pieces with those laid before it, and every photo
+    // left tried on it: the colours then tell from the second photo on. Photo by photo, the first
+    // few of a puzzle of twelve faces lie apart, in more ways than are kept, all as good.
+    const near = planes.map((_, a) => planes.map((_, b) => places.filter((p) => p.slots.some(([x]) => x === a) && p.slots.some(([x]) => x === b)).length));
+    const nextTo = new Map();
+    const nextPlane = (used) => {
+      if (!nextTo.has(used)) {
+        let best = -1, most = -1;
+        planes.forEach((_, b) => {
+          if (used & (1 << b)) return;
+          const n = planes.reduce((k, _, a) => k + (used & (1 << a) ? near[a][b] : 0), 0);
+          if (n > most) { most = n; best = b; }
+        });
+        nextTo.set(used, best);
+      }
+      return nextTo.get(used);
+    };
+    planes.forEach((_, step) => {
+      const next = [];
+      for (const state of beam) {
+        if (step === 0 && shots[0].turn == null) { for (const spot of once(0)) next.push(lay(state, 0, spot)); continue; }
+        const plane = nextPlane(state.used);
+        shots.forEach((_, i) => { if (!state.spots[i]) for (const spot of ways[i]) if (spot.plane === plane) next.push(lay(state, i, spot)); });
+      }
+      next.sort((a, b) => a.score - b.score);
+      // Photos that look alike change places without a difference: such ways are kept once.
+      const looks = new Set();
+      beam = [];
+      for (const state of next) {
+        const look = state.seenAt.map((o) => (o ? o.letter : '-')).join('');
+        if (looks.has(look)) continue;
+        looks.add(look);
+        beam.push(state);
+        if (beam.length === width) break;
+      }
+    });
+    return { beam, base, placeSlots };
+  }
+  shots.forEach((_, i) => {
     const next = [];
     for (const state of beam)
-      for (const spot of spots) {
-        if (state.used & (1 << spot.plane)) continue;
-        const seenAt = state.seenAt.slice();
-        const touched = new Set();
-        spot.perm.forEach((sk, k) => {
-          const at = base[spot.plane] + sk;
-          seenAt[at] = shot.colors[k];
-          touched.add(slotPlace[at]);
-        });
-        const pc = state.placeCost.slice();
-        let cost = state.cost, checked = state.checked;
-        for (const pi of touched) {
-          const v = placeCost(seenAt, pi);
-          cost += v - pc[pi];
-          pc[pi] = v;
-          // A piece seen on two photos that agree is a sign the photos were laid side by side right.
-          const n = placeSlots[pi].reduce((k, at) => k + (seenAt[at] ? 1 : 0), 0);
-          const was = placeSlots[pi].reduce((k, at) => k + (state.seenAt[at] ? 1 : 0), 0);
-          if (n >= 2 && was < 2) checked++;
-        }
-        const spotsNow = state.spots.slice();
-        spotsNow[i] = spot;
-        next.push({ cost, spots: spotsNow, seenAt, placeCost: pc, used: state.used | (1 << spot.plane), checked, score: cost - 0.05 * checked });
-      }
+      for (const spot of i === 0 && shots[0].turn == null ? once(0) : ways[i])
+        if (!(state.used & (1 << spot.plane))) next.push(lay(state, i, spot));
     next.sort((a, b) => a.score - b.score);
-    beam = next.slice(0, wide(model) ? BOX_BEAM : BEAM);
+    beam = next.slice(0, width);
   });
   return { beam, base, placeSlots };
 }
@@ -611,6 +652,8 @@ function arrowOf(n) {
 // of many layers it would be far too big.
 const reach = new Map();
 export function reachOf(model) {
+  // A model with a base reads rotations from there.
+  if (model.base && model.kind !== 'square1') return (rs) => { const q = model.make(); q.setState(rs.map((r, j) => model.mul[r][model.base[j]])); return reachable(q) !== false; };
   if (reach.has(model.kind)) return reach.get(model.kind);
   if (model.make().twisty && model.kind !== 'square1') {
     reach.set(model.kind, (rs) => { const q = model.make(); q.setState(Array.from(rs)); return reachable(q) !== false; });
@@ -686,6 +729,40 @@ export function reachOf(model) {
   reach.set(model.kind, test);
   return test;
 }
+// Pieces that look the same as each other: per look with more than one, the first two and the rotation
+// that takes the first's place at home, colours and all, to the second's.
+const twinsOf = new Map();
+function twins(model) {
+  if (twinsOf.has(model.kind)) return twinsOf.get(model.kind);
+  const { parts, group } = model, out = [], taken = new Set();
+  parts.forEach((p, a) => {
+    if (taken.has(a) || !p.faces.length) return;
+    let first = true;
+    for (let b = a + 1; b < parts.length; b++) {
+      const q = parts[b];
+      if (taken.has(b) || q.faces.length !== p.faces.length) continue;
+      const g = group.findIndex((m) => same(carry(m, p.home), q.home) && p.faces.every((f) => q.faces.some((o) => o.color === f.color && same(carry(m, f.mid), o.mid))));
+      if (g < 0) continue;
+      taken.add(b);
+      if (first) out.push([a, b, g, group.findIndex((m) => same(carry(m, q.home), p.home) && q.faces.every((f) => p.faces.some((o) => same(carry(m, f.mid), o.mid))))]);
+      first = false;
+    }
+  });
+  twinsOf.set(model.kind, out);
+  return out;
+}
+// The state as the turns can make it: as it is, or with two pieces that look the same in each other's
+// places, of one look or of two (the photos cannot tell them apart, the turns can). Null when neither is.
+function madeBy(model, can, rs) {
+  if (can(rs)) return rs;
+  if (!chosen(model) || TWISTY[model.kind].deep) return null;
+  const list = twins(model), { mul } = model;
+  const swap = (from, [a, b, g, back]) => { const to = Array.from(from); to[a] = mul[from[b]][g]; to[b] = mul[from[a]][back]; return to; };
+  for (const one of list) { const to = swap(rs, one); if (can(to)) return to; }
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++) { const to = swap(swap(rs, list[i]), list[j]); if (can(to)) return to; }
+  return null;
+}
 function stateOf(model, puzzle) {
   if (puzzle.cubies && puzzle.cubies[0] && puzzle.cubies[0].m) return puzzle.cubies.map((c) => model.group.findIndex((g) => g.every((v, i) => v === c.m[i])));
   return puzzle.state;
@@ -700,12 +777,121 @@ function stateOf(model, puzzle) {
 // that look the same turned (a Floppy's strips, a Dino's faces).
 export function readPhotos(kind, images, { upright } = {}) {
   if (kind === 'square1') return readSquare1(images, { upright });
+  if (kind === 'square0') return readShaped(kind, images, upright);
+  if (GLUED.includes(kind)) return readGlued(kind, images, upright);
   const model = photoModel(kind);
   if (images.length !== model.planes.length) return { ok: false, error: 'count', need: model.planes.length };
   const reads = images.map((img) => readShot(img, model));
   const lost = reads.map((r, i) => (r.ok ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) return { ok: false, error: 'faces', photos: lost };
   return upright === undefined && BOX_SHOTS.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright });
+}
+
+// A puzzle whose turns change its shape, but into few shapes (a Square-0: 140): the photos are laid over
+// every shape, and those they fit best are read in full.
+const shapesOf = new Map();
+function everyShape(kind) {
+  if (shapesOf.has(kind)) return shapesOf.get(kind);
+  const { pieces, group } = new Twisty(kind).built, start = new Twisty(kind);
+  const lookOfShape = (st) => pieces.flatMap((p, i) => p.faces.filter((f) => f.color)
+    .map((f) => f.points.map((q) => carry(group[st[i]], q).map((v) => Math.round(v * 50) + 0).join(',')).sort().join(' '))).sort().join('|');
+  const seen = new Map([[lookOfShape(start.state), Array.from(start.state)]]);
+  for (const st of seen.values())
+    for (const move of start.moves()) {
+      const next = new Twisty(kind);
+      next.setState(st);
+      if (!next.allowed(next.parse(move))) continue;
+      next.apply(move);
+      const look = lookOfShape(next.state);
+      if (!seen.has(look)) seen.set(look, Array.from(next.state));
+    }
+  shapesOf.set(kind, [...seen.values()]);
+  return shapesOf.get(kind);
+}
+const looked = new WeakMap();
+function readShaped(kind, images, upright) {
+  const home = photoModel(kind);
+  if (images.length !== home.planes.length) return { ok: false, error: 'count', need: home.planes.length };
+  // Kept while the photos are, as they are read a second time when they were not taken top up.
+  if (!looked.has(images)) looked.set(images, { seen: images.map((img) => findBlobs(img)), known: new Map() });
+  const { seen, known } = looked.get(images);
+  // A pattern fits as well turned by quarters, so it is weighed once for all four.
+  const names = new Map();
+  const nameOf = (slots) => {
+    if (!names.has(slots)) names.set(slots, [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([c, d]) => slots
+      .map(({ xy: [x, y] }) => [c * x - d * y, d * x + c * y].map((v) => Math.round(v * 20) + 0).join(',')).sort().join(' ')).sort()[0]);
+    return names.get(slots);
+  };
+  const fitOf = (i, slots) => {
+    const key = i + ':' + nameOf(slots);
+    if (!known.has(key)) known.set(key, fitScore(seen[i].blobs, slots).score);
+    return known.get(key);
+  };
+  // Each shape with every way of giving the photos to its faces, the best fits first: faces of one shape
+  // can look nearly alike, so a second or third way is read too while the colours do not agree.
+  const orders = [[]];
+  while (orders[0].length < images.length) {
+    const list = orders.shift();
+    for (let j = 0; j < images.length; j++) if (!list.includes(j)) orders.push([...list, j]);
+  }
+  const ranked = everyShape(kind).flatMap((st) => {
+    const model = photoModel(kind, st), table = seen.map((_, i) => model.planes.map((pl) => -fitOf(i, pl.seen || pl.slots)));
+    return orders.map((planes) => ({ model, planes, off: planes.reduce((sum, j, i) => sum + table[i][j], 0) }));
+  }).sort((a, b) => a.off - b.off);
+  let out = null, tries = 0;
+  const done = new Map();
+  for (const { model, planes, off } of ranked) {
+    if (off > ranked[0].off + 9 || tries === 40 || (out && out.fits && out.cost < 1.5)) break;
+    // Photos given to faces of one kind among themselves read the same.
+    const kinds = planes.map((j) => model.classes.findIndex((c) => c.planes.includes(j)));
+    if (!done.has(model)) done.set(model, new Set());
+    if (done.get(model).has(kinds.join())) continue;
+    done.get(model).add(kinds.join());
+    tries++;
+    const reads = seen.map((sn, i) => readSeen(sn, model, [kinds[i]]));
+    if (reads.some((r) => !r.ok)) continue;
+    const r = fromReads(model, reads, { upright });
+    if (r.ok && (!out || (r.fits && !out.fits) || (r.fits === out.fits && r.cost < out.cost))) out = r;
+  }
+  return out || { ok: false, error: 'faces', photos: seen.map((_, i) => i) };
+}
+
+// Cubes with pieces glued together, the glued ones moving about: their faces show the nine squares of a
+// plain 3x3, so they are read as one, and the pieces are then found by the colours of the squares.
+const GLUED = ['bicube', 'alcatraz'];
+// Those whose photos are read all together (readPhotos), as one alone does not tell what it shows.
+export const TOGETHER = ['square1', 'square0', ...GLUED];
+function readGlued(kind, images, upright) {
+  const plain = photoModel('plain'), r = readPhotos('plain', images, { upright });
+  if (!r.ok) return r;
+  const found = [r.state, ...r.others].map((rs) => glueOn(photoModel(kind), plain, rs)).filter(Boolean);
+  if (!found.length) return { ok: false, error: 'pieces' };
+  return { ...r, state: found[0], others: found.slice(1) };
+}
+// The state of a glued cube that shows the colours a plain 3x3 in state rs does: every piece laid where
+// all its squares are of the right colour, no two on one square. Null when there is none.
+function glueOn(model, plain, rs) {
+  // The two models are of different sizes: a place is told by thirds of the way out to the face.
+  const keyIn = (m) => { const out = Math.max(...m.parts[0].faces[0].mid.map(Math.abs)); return (v) => v.map((x) => Math.round((3 * x) / out) + 0).join(','); };
+  const key = keyIn(model), keyPlain = keyIn(plain);
+  const shown = new Map();
+  plain.parts.forEach((p, i) => p.faces.forEach((f) => shown.set(keyPlain(carry(plain.group[rs[i]], f.mid)), f.color)));
+  const ways = model.parts.map((p) => model.group.map((g, r) => ({ r, at: p.faces.map((f) => key(carry(g, f.mid))) }))
+    .filter(({ at }) => at.every((k, n) => shown.get(k) === p.faces[n].color)));
+  const order = model.parts.map((_, i) => i).sort((a, b) => ways[a].length - ways[b].length);
+  const state = model.parts.map(() => 0), used = new Set();
+  const lay = (n) => {
+    if (n === order.length) return true;
+    for (const { r, at } of ways[order[n]]) {
+      if (at.some((k) => used.has(k))) continue;
+      at.forEach((k) => used.add(k));
+      state[order[n]] = r;
+      if (lay(n + 1)) return true;
+      at.forEach((k) => used.delete(k));
+    }
+    return false;
+  };
+  return lay(0) ? state : null;
 }
 
 // A box's photos when it is not known whether they were taken top up: turned a quarter they can still
@@ -811,9 +997,10 @@ export function fromReads(model, reads, { upright = false } = {}) {
   // failing that, the cheapest.
   tried.sort((a, b) => a.cost - b.cost);
   const can = reachOf(model);
-  for (const t of tried) t.settled = settle(model, t.rs);
   const near = tried.filter((t) => t.cost <= tried[0].cost + 1);
-  const best = near.find((t) => t.settled.off === 0 && can(t.rs)) || near.find((t) => t.settled.off === 0) || tried[0];
+  for (const t of near) { const to = madeBy(model, can, t.rs); t.can = !!to; if (to) t.rs = to; }
+  for (const t of tried) t.settled = settle(model, t.rs);
+  const best = near.find((t) => t.settled.off === 0 && t.can) || near.find((t) => t.settled.off === 0) || tried[0];
   const finish = (t) => (model.kind === 'void' ? voidCentres(model, t.settled.rs) : t.settled.rs);
   const rs = finish(best);
   // Other puzzles the photos show just as well (photos of a face that look alike turned): the
@@ -821,7 +1008,7 @@ export function fromReads(model, reads, { upright = false } = {}) {
   const others = [];
   const looks = [lookOf(model, rs)];
   for (const t of near) {
-    if (t === best || t.cost > best.cost + 0.5 || t.settled.off !== 0 || !can(t.rs)) continue;
+    if (t === best || t.cost > best.cost + 0.5 || t.settled.off !== 0 || !t.can) continue;
     const alt = finish(t);
     const look = lookOf(model, alt);
     if (looks.includes(look)) continue;
@@ -832,7 +1019,7 @@ export function fromReads(model, reads, { upright = false } = {}) {
   best.way.spots.forEach((spot, i) => spot.perm.forEach((sk, k) => { where[base[spot.plane] + sk] = { photo: i, slot: k }; }));
   // A model with a base (a Square-1 out of cube shape) reads rotations from there.
   const whole = (st) => (model.base ? st.map((r, j) => model.mul[r][model.base[j]]) : st);
-  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost, fits: best.settled.off === 0 && can(best.rs) };
+  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost, fits: best.settled.off === 0 && !!best.can };
 }
 
 // ---------- 6. a Square-1 in any shape ----------

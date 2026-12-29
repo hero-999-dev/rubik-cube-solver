@@ -497,6 +497,33 @@ export function findStickers(image) {
   };
 }
 
+// The four stickers of a 2x2 mirror cube, two by two round the point where its cuts cross, given as
+// findStickers gives nine. Every sticker has a corner at that point, whatever its size.
+export function findFour(image) {
+  const seen = boxesOf(image, 3);
+  if (!seen) return { ok: false };
+  const boxes = seen.boxes.slice().sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 14);
+  let best = null;
+  for (const a of boxes) // top left
+    for (const d of boxes) { // bottom right
+      if (d.u <= a.u || d.v <= a.v) continue;
+      const x = (a.u + a.w / 2 + d.u - d.w / 2) / 2, y = (a.v + a.h / 2 + d.v - d.h / 2) / 2;
+      const size = Math.min(a.w, a.h, d.w, d.h), far = (px, py) => Math.hypot(px - x, py - y) / size;
+      if (far(a.u + a.w / 2, a.v + a.h / 2) > 0.35) continue;
+      const pick = (right) => boxes.filter((b) => (right ? b.u > x && b.v < y : b.u < x && b.v > y))
+        .map((b) => ({ b, off: right ? far(b.u - b.w / 2, b.v + b.h / 2) : far(b.u + b.w / 2, b.v - b.h / 2) })).sort((p, q) => p.off - q.off)[0];
+      const b = pick(true), c = pick(false);
+      if (!b || !c || Math.max(b.off, c.off) > 0.35) continue;
+      const four = [a, b.b, c.b, d], area = four.reduce((sum, f) => sum + f.w * f.h, 0);
+      if (four.some((f) => Math.max(f.w, f.h) > 5 * size)) continue;
+      if (!best || area > best.area) best = { area, four };
+    }
+  if (!best) return { ok: false };
+  const { angle, cos, sin, f } = seen;
+  const cells = best.four.map((c) => ({ w: c.w * f, h: c.h * f, x: (c.u * cos - c.v * sin) * f, y: (c.u * sin + c.v * cos) * f, bw: c.w * f, bh: c.h * f }));
+  return { ok: true, angle, cut: 0, missing: 0, cells: [cells.slice(0, 2), cells.slice(2)] };
+}
+
 const SPECK = 0.12; // a find narrower than this share of the step from sticker to sticker is a speck
 const WHOLE = 0.6;  // one at least this share of it wide is a sticker seen whole
 const LARGE = 1.15; // and one wider than this share of it is several stickers run together
@@ -964,8 +991,9 @@ export function hullArea(points) {
 
 // image: { data (RGBA bytes), width, height }. Returns { w, h, f, rgb: the picture at the working
 // size (one pixel of it is f pixels of the picture), blobs: [{ x, y: the middle, at the working
-// size, area: in its pixels, as the sticker was before the wearing down, rgb: its colour }] }.
-export function findBlobs(image, solid = 1) {
+// size, area: in its pixels, as the sticker was before the wearing down, rgb: its colour,
+// pixels: with whole, the pixels left of it after the wearing down }] }.
+export function findBlobs(image, solid = 1, whole = false) {
   const { rgb, w, h, f } = shrink(image);
   const n = w * h;
   const { value, steep } = relief(rgb, w, h);
@@ -991,7 +1019,7 @@ export function findBlobs(image, solid = 1) {
       if (!hull || k / (hull + outline.length / 2) < SOLID * Math.min(1, solid * 1.03)) continue;
       // Worn down by THIN all round: the sticker was larger by its outline times THIN, and a bit.
       const area = k + outline.length * THIN + Math.PI * THIN * THIN;
-      found.push({ x: sx / k, y: sy / k, area, rim: edge, rgb: [r / k, g / k, b / k] });
+      found.push({ x: sx / k, y: sy / k, area, rim: edge, rgb: [r / k, g / k, b / k], ...(whole ? { pixels } : {}) });
     }
   }
   // The same sticker found in several tries is kept once: the find with the clearest rim.

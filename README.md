@@ -20,17 +20,19 @@ or the copy on GitHub Pages, built from this repository:
   sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
   itself, as the puzzle named in the box in the chat (the one on screen until you pick another);
-  if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube by the size of its pieces. More photos
+  if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube (3x3 and 2x2) and the Mirror Skewb by the size of their pieces.
+  The Clock takes two photos, one of each side, with 12 at the top. More photos
   than the puzzle has faces are fine: photos of the same face are found and one is kept for each
-  face (not for the mirror cube and the Square-1, which need the exact number). The boxes 1x3x3, 2x2x3,
+  face (not for the mirror cubes, the Clock, the Square-1 and a few others, which need the exact number). The boxes 1x3x3, 2x2x3,
   2x3x3, 3x3x4, 3x4x4 and 3x5x5 are read the same way, one photo of each face, the top up on the side
   faces; when the photos fit more than one real puzzle, the app says so and shows them in turn. So are
   Void, Super 3x3, Pyraminx, Skewb, Skewb Diamond, Dino (6 colours), FTO, Megaminx, Gigaminx, Kilominx
   and Square-1.
-- **22 more puzzles from photos, once picked in the box:** Tetraminx, Mini, Master, Professor and
+- **32 more puzzles from photos, once picked in the box:** Tetraminx, Mini, Master, Professor and
   6x6 Pyraminx, Pyraminx Duo, Jing Pyraminx, Master Skewb, Skewb Ultimate, Helicopter, Curvy Copter,
-  Redi, Ivy, Rex, Fadi, the fused and the big-block cube, 1x2x3, 2x2x4, 4x4x5, Pyraminx Crystal and Redi
-  Dodecahedron: one photo of each face, the top up on the side faces. The app never offers these for
+  Redi, Ivy, Rex, Fadi, the fused and the big-block cube, 1x2x3, 2x2x4, 2x3x4, 4x4x5, Pyraminx Crystal, Redi
+  Dodecahedron, Dino (4 colours), Bicube, Alcatraz, Square-0, Master Kilominx, Teraminx (large, close
+  photos), Pentultimate and Starminx I and II: one photo of each face, the top up on the side faces. The app never offers these for
   another puzzle. The rest are set by hand, on the net or on the 3D puzzle.
 - **4x4, 5x5 and Skewb from two photos:** one photo of each of two opposite corners shows every
   sticker, so nothing is guessed; both photos are needed.

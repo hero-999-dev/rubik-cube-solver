@@ -11,7 +11,8 @@ import { BOXES } from '../core/layout.js';
 import { solve, closeSolution } from './solve.js';
 import { showPreview, renderTray } from './tray.js';
 import { readPictures } from './mark.js';
-import { mirrorSet, forgetMirror, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
+import { TOGETHER } from '../core/shots.js';
+import { MEASURED, mirrorSet, forgetMirror, goOn, mirrorFromPhotos, plainPhotos } from './photos-mirror.js';
 import { colorSet, colorSide, forgetColors, cubeFromPhotos, sixOfMany, otherCube } from './photos-cube.js';
 import { fewFromPhotos, forgetFew } from './photos-few.js';
 import { boxFromPhotos } from './photos-box.js';
@@ -20,6 +21,7 @@ import { countMarks } from '../core/marks.js';
 import { readsOwn, suggestPuzzle, puzzleFromPhotos, facesOfMany } from './photos-puzzle.js';
 import { hasAi, showChoice } from './settings.js';
 import { fromPhotos } from './picker.js';
+import { clockFromPhotos, CLOCK_SHOTS } from './photos-clock.js';
 
 // ---------- chat ----------
 
@@ -188,7 +190,7 @@ export async function send() {
   const offer = (like, options) => {
     const el = note(t('Seçili bulmaca {was}, ama fotoğraflar {now} gibi görünüyor.', { was: nameOf(was), now: nameOf(like) }));
     readAsButton(el, t('{name} olarak oku', { name: nameOf(like) }), like, options);
-    if (!options.built && (ai || like === 'mirror' || was === 'mirror')) readAsButton(el, t('Yine de {name} olarak oku', { name: nameOf(was) }), was, { ...options, sure: true });
+    if (!options.built && (ai || like === 'mirror' || MEASURED.includes(was))) readAsButton(el, t('Yine de {name} olarak oku', { name: nameOf(was) }), was, { ...options, sure: true });
   };
   // Looks for another puzzle the photos sent may show, and offers it. True when there is one.
   const others = async (options) => {
@@ -221,9 +223,33 @@ export async function send() {
     else await others({ waiting: true });
     return;
   }
+  // The clock is read by the app from two photos, one of each side; they come back to the tray when they could not be.
+  if (puzzle === 'clock' && sent.length) {
+    if (sent.length !== CLOCK_SHOTS) {
+      note(t('Saati kurmak için iki yüzünün birer fotoğrafı gerekiyor (tam karşıdan, 12 üstte). Şu an {n} fotoğraf var.', { n: sent.length })
+        + '\n' + t(sent.length > CLOCK_SHOTS ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+      return;
+    }
+    pending.splice(0, sent.length);
+    renderTray();
+    $('input').value = '';
+    growInput();
+    addMessage('user', text, sent.map((p) => p.url));
+    lastSent = { photos: sent, faces: sent.map((p) => p.face) };
+    if (!await clockFromPhotos(sent)) {
+      sent.forEach((p) => { p.shown = true; }); // its picture stands in a message
+      pending.unshift(...sent);
+      renderTray();
+      note(t('Okunamayan fotoğraflar aşağıda bekliyor; yenilerini eklemeden önce × ile çıkar.'));
+      return;
+    }
+    const then = localCommand(text); // "solve it" sent along with the photos
+    if (then) await then();
+    return;
+  }
   // Photos taken again take the place of the ones marked as the same faces: the mirror cube's
   // among the six last measured, a plain cube's among the six last read.
-  const kept = cube.kind === 'mirror' ? mirrorSet : cube.kind === 'nxn' && colorSide === cube.n ? colorSet : null;
+  const kept = MEASURED.includes(cube.kind) ? mirrorSet : cube.kind === 'nxn' && colorSide === cube.n ? colorSet : null;
   if (kept && photos.length > 0 && photos.length < 6
     && photos.every((p) => p.face && kept.some((old) => old.face === p.face)) && new Set(photos.map((p) => p.face)).size === photos.length) {
     const fresh = photos;
@@ -231,7 +257,7 @@ export async function send() {
   }
   // An AI tool reads plain cubes: photos that look like one go on to it when the app could not read
   // them. Those of another puzzle wait for the button, as no AI reads them.
-  const own = readsOwn(), mirror = cube.kind === 'mirror', plain = cube.kind === 'nxn';
+  const own = readsOwn(), mirror = MEASURED.includes(cube.kind), plain = cube.kind === 'nxn';
   const need = own || 6, all = photos === sent, aiReads = (like) => ai && /^\d+x/.test(like);
   // A plain 2x2 or 3x3 is built from fewer photos too, what they do not show as a guess.
   // So is a box puzzle, whose photos may show a corner: also when there are more of them than faces.
@@ -245,9 +271,10 @@ export async function send() {
     return;
   }
   // More photos than the puzzle has faces: every photo is read, and one photo is kept for each face.
-  // A mirror cube's faces are all of one colour and a Square-1's are read together: not those.
+  // A mirror cube's faces are all of one colour, and those of a Square-1 and a few others are read
+  // together: not those.
   let chosen = null, hint = null;
-  if (all && photos.length > need && (own || plain) && puzzle !== 'square1') {
+  if (all && photos.length > need && (own || plain) && !TOGETHER.includes(puzzle)) {
     chosen = await (own ? facesOfMany(photos, ai || box) : sixOfMany(photos, ai));
     if (chosen) photos = chosen.photos;
     else if (box) fewer = true;

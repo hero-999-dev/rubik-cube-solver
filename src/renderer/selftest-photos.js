@@ -6,6 +6,11 @@ import { COLOR_HEX, colorsShown, cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { colorsOf, netStickerOf } from '../core/unfold.js';
 import { reachable } from '../core/reach.js';
+import { photoModel } from '../core/layout.js';
+import { inset } from '../core/shapes.js';
+import { Clock } from '../core/clock.js';
+import { clockFromPhotos } from './photos-clock.js';
+import { Twisty } from '../core/twisty.js';
 import { stickersNow } from '../core/picture.js';
 import { t } from './i18n.js';
 import { rcs, $, COLOR_NAME, view, net, puzzle, cube, solution, paint, set, queue, lastNote } from './state.js';
@@ -161,6 +166,107 @@ export async function mirrorSelfTest() {
   const built = await mirrorFromPhotos(photos);
   const mine = cube.facelets('face');
   const same = built && truth.facelets('face').every((l, i) => i % 9 === 4 || l === mine[i]);
+  const found = built && await solve();
+  if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  return { built, same, solved: !!found && cube.isSolved() };
+}
+
+// The same with a 2x2 mirror cube, its thin layers as thick as the app draws them.
+export async function mirror2SelfTest() {
+  const thin = { U: 0.7, D: 1.3, L: 0.75, R: 1.25, B: 0.9, F: 1.1 };
+  const truth = new Cube(2, 'mirror2').apply(scramble(2, 14).join(' '));
+  const thick = (cubie, axis) => {
+    const h = [0, 1, 2].find((b) => cubie.m[axis * 3 + b] !== 0);
+    return thin[FACES.find((f) => faceCell(f, 0, 0, 2)[h] === cubie.home[h] && faceCell(f, 1, 1, 2)[h] === cubie.home[h])];
+  };
+  const photos = [];
+  for (const face of FACES) {
+    const axis = (a, b) => [0, 1, 2].find((x) => a[x] !== b[x]);
+    const col = axis(faceCell(face, 0, 0, 2), faceCell(face, 0, 1, 2)), row = axis(faceCell(face, 0, 0, 2), faceCell(face, 1, 0, 2));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 800;
+    const ctx = canvas.getContext('2d'), px = 220, inset = 0.03;
+    ctx.fillStyle = 'rgb(228, 206, 176)';
+    ctx.fillRect(0, 0, 800, 800);
+    for (let r = 0; r < 2; r++)
+      for (let c = 0; c < 2; c++) {
+        const pos = faceCell(face, r, c, 2).join(',');
+        const cubie = truth.cubies.find((x) => truth.position(x).join(',') === pos);
+        const w = thick(cubie, col), h = thick(cubie, row), x = c ? 0 : -w, y = r ? 0 : -h;
+        ctx.fillStyle = 'rgb(34, 30, 28)';
+        ctx.fillRect(400 + x * px, 400 + y * px, w * px, h * px);
+        ctx.fillStyle = 'rgb(150, 62, 36)';
+        ctx.fillRect(400 + (x + inset) * px, 400 + (y + inset) * px, (w - 2 * inset) * px, (h - 2 * inset) * px);
+      }
+    photos.push({ blob: await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')), face });
+  }
+  setPuzzle('mirror2');
+  const built = await mirrorFromPhotos(photos);
+  const same = built && cube.facelets('face').join() === truth.facelets('face').join();
+  const found = built && await solve();
+  if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  return { built, same, solved: !!found && cube.isSolved() };
+}
+
+// And with a Mirror Skewb, each side drawn from the puzzle's own model.
+// A mixed clock pictured from both sides as the app itself draws it, read back and solved.
+export async function clockSelfTest() {
+  setPuzzle('clock');
+  cube.setState([...new Clock().apply(new Clock().scramble().join(' ')).state.slice(0, 18), 0]);
+  view.setCube(cube);
+  const truth = cube.state.join(), { renderer, camera, scene } = view, photos = [];
+  for (const side of [1, -1]) {
+    camera.position.set(0, 0, side * camera.position.length());
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+    const from = renderer.domElement, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    canvas.width = from.width;
+    canvas.height = from.height;
+    ctx.fillStyle = 'rgb(200, 186, 160)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(from, 0, 0);
+    photos.push({ blob: await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')), face: '' });
+  }
+  view.resetCamera();
+  setPuzzle('3x3');
+  const built = await clockFromPhotos(photos), same = built && cube.state.join() === truth;
+  const found = built && await solve();
+  if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+  return { built, same, solved: !!found && cube.isSolved() };
+}
+
+export async function mirrorSkewbSelfTest() {
+  const model = photoModel('mirrorskewb'), truth = new Twisty('mirrorskewb').apply("UFR UFL' UBL UBR' UFL UFR' UBR UBL");
+  const by = (m, v) => [0, 3, 6].map((r) => m[r] * v[0] + m[r + 1] * v[1] + m[r + 2] * v[2]);
+  const photos = [];
+  // Per side: the axis looked along and those that run to the right and up in the picture.
+  for (const [axis, out, right, way, up] of [[0, 1, 2, -1, 1], [0, -1, 2, 1, 1], [1, 1, 0, 1, 2], [1, -1, 0, 1, 2], [2, 1, 0, 1, 1], [2, -1, 0, -1, 1]]) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 900;
+    const ctx = canvas.getContext('2d'), rise = axis === 1 ? -out : 1, shapes = [];
+    ctx.fillStyle = 'rgb(200, 186, 160)';
+    ctx.fillRect(0, 0, 900, 900);
+    model.parts.forEach((part, i) => {
+      const m = model.group[truth.state[i]];
+      for (const f of part.faces) {
+        if (by(m, f.normal)[axis] * out < 0.05) continue;
+        const depth = by(m, f.mid)[axis] * out, sticker = inset(f.points, f.normal, 0.055);
+        shapes.push({ depth, points: f.points.map((p) => by(m, p)), fill: 'rgb(26, 24, 24)' });
+        if (sticker) shapes.push({ depth: depth + 1e-4, points: sticker.map((p) => by(m, p)), fill: 'rgb(214, 188, 40)' });
+      }
+    });
+    for (const { points, fill } of shapes.sort((a, b) => a.depth - b.depth)) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (const p of points) ctx.lineTo(450 + 125 * way * p[right], 450 - 125 * rise * p[up]);
+      ctx.fill();
+    }
+    photos.push({ blob: await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')), face: '' });
+  }
+  setPuzzle('mirrorskewb');
+  const built = await mirrorFromPhotos(photos);
+  const same = built && model.group.some((_, h) => cube.state.every((r, i) => model.mul[h][r] === truth.state[i]));
   const found = built && await solve();
   if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
   return { built, same, solved: !!found && cube.isSolved() };

@@ -2,7 +2,7 @@
 // cube, and the puzzles read one photo a face.
 import { TWISTY } from '../core/twisty.js';
 import { photoModel, canRead, BOXES, BOX_SHOTS } from '../core/layout.js';
-import { readShot, fromReads, readBoth, readPhotos, photoKinds } from '../core/shots.js';
+import { readShot, fromReads, readBoth, readPhotos, photoKinds, TOGETHER } from '../core/shots.js';
 import { readPictureCube, shotFaces, sameFaces, handFace, markedFace, findPictureFace, cutTiles } from '../core/picture.js';
 import { slotTurns, sameFace, groupsOf } from '../core/pick.js';
 import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
@@ -52,7 +52,7 @@ export async function suggestPuzzle(photos) {
   if (n >= 6 && isCube(chosen) && canRead(chosen)) cubes.push(chosen); // void and super
   if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(chosen);
   const faces = (k) => photoModel(k).planes.length;
-  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (k === chosen || TWISTY[k].photos !== 'chosen') && (faces(k) === n || (n > 6 && k !== 'square1' && faces(k) < n))), ...cubes];
+  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (k === chosen || TWISTY[k].photos !== 'chosen') && (faces(k) === n || (n > 6 && !TOGETHER.includes(k) && faces(k) < n))), ...cubes];
   if (!kinds.some((k) => k !== chosen)) return plain;
   // Too few photos of the puzzle chosen are still photos of it: it is weighed by those there are.
   const part = readsOwn() > n ? chosen : '';
@@ -407,15 +407,15 @@ async function fromEachFace(photos, quiet, tell = note) {
     const model = photoModel(kind), chosen = TWISTY[kind]?.photos === 'chosen';
     const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how;
     let r;
-    if (kind === 'square1') {
-      // A Square-1 in any shape: its shape is found from the photos together.
+    if (TOGETHER.includes(kind)) {
+      // A Square-1 or Square-0 in any shape, or a cube with glued pieces: found from the photos together.
       const images = [];
       for (let i = 0; i < photos.length; i++) {
         label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
         await drawn();
         images.push(await pixels(photos[i].blob));
       }
-      label.textContent = t('Şekli aranıyor');
+      label.textContent = kind.startsWith('square') ? t('Şekli aranıyor') : t('Parçalar yerleştiriliyor');
       await drawn();
       r = readPhotos(kind, images, { upright: true });
       if (!r.ok || r.cost > 2) {

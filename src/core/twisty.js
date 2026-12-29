@@ -636,7 +636,7 @@ export const TWISTY = {
     solve: CORNERS.filter((c) => !(c[1] < 0 && c[2] < 0)).map(cornerName), loose: [],
   },
   dino4: {
-    label: 'Dino (4 renk)', size: 3, look: 'o köşeye bakarak', noPhotos: true,
+    label: 'Dino (4 renk)', size: 3, look: 'o köşeye bakarak', photos: 'chosen',
     planes: box(1.5, 1.5, 1.5), paint: dino4Paint,
     cuts: CORNERS.map((c) => ({ n: c.map((v) => v * S3), d: 1.5 * S3 })),
     turns: Object.fromEntries(CORNERS.map((c, i) => [cornerName(c), {
@@ -647,7 +647,7 @@ export const TWISTY = {
   // A turn can be made only when no glued block lies across its cut; the search takes the turns
   // that can be made at each state (solver/twisty.js).
   bicube: {
-    ...boxOf('Bicube', 'RLUDFB'), solids: bicubeSolids, blocked: ['R', 'L', 'U', 'D', 'F', 'B'], glued: true,
+    ...boxOf('Bicube', 'RLUDFB'), noPhotos: false, photos: 'chosen', solids: bicubeSolids, blocked: ['R', 'L', 'U', 'D', 'F', 'B'], glued: true,
   },
   // Eight pieces glued into one 2x2x2 block at the back, the bottom and the left; those faces cannot
   // turn at all, and the other three are never locked.
@@ -660,7 +660,7 @@ export const TWISTY = {
   },
   // The 2x2x2 block and six small ones: 551 thousand states, none further than 33 moves.
   alcatraz: {
-    ...boxOf('Alcatraz', 'URF'), solids: () => blockSolids(gluedCells(ALCATRAZ)), blocked: ['U', 'R', 'F'], glued: true,
+    ...boxOf('Alcatraz', 'URF'), noPhotos: false, photos: 'chosen', solids: () => blockSolids(gluedCells(ALCATRAZ)), blocked: ['U', 'R', 'F'], glued: true,
   },
   // A turn takes half an edge's length on both its faces: two corners, two triangles of each face
   // beside the edge and one of each of the faces at its ends change places.
@@ -753,7 +753,7 @@ export const TWISTY = {
   },
   // No face is square: every turn is a half.
   cuboid234: {
-    label: '2x3x4', size: 3.4, look: 'o yüze bakarak', noPhotos: true,
+    label: '2x3x4', size: 3.4, look: 'o yüze bakarak', photos: 'chosen',
     planes: box(1.5, 2, 1),
     cuts: [{ n: [0, 1, 0], d: 1 }, { n: [0, 1, 0], d: 0 }, { n: [0, 1, 0], d: -1 },
       { n: [1, 0, 0], d: 0.5 }, { n: [1, 0, 0], d: -0.5 }, { n: [0, 0, 1], d: 0 }],
@@ -864,25 +864,25 @@ export const TWISTY = {
   // deep: its inner pieces are put right first, by cycles that may disturb the pieces done after
   // them, found with the wide turn of the first face as well (solver/twisty.js).
   masterkilominx: {
-    label: 'Master Kilominx', size: 1.9, noPhotos: true, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'], lift: 0.16,
+    label: 'Master Kilominx', size: 1.9, photos: 'chosen', look: 'o yüze bakarak', big: true, deep: ['U', 'Uw'], lift: 0.16,
     planes: facesOf(DODECA, KILO_R), pieces: masterKiloPieces,
     cuts: [...facesOf(DODECA, MKILO_CUT * KILO_R), ...facesOf(DODECA, 0.5 * KILO_R)].map(({ n, d }) => ({ n, d })),
     turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true) },
     solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w')], loose: [],
   },
   pentultimate: {
-    label: 'Pentultimate', size: 1.65, noPhotos: true, look: 'o yüze bakarak', big: true,
+    label: 'Pentultimate', size: 1.65, photos: 'chosen', look: 'o yüze bakarak', big: true,
     planes: facesOf(DODECA, KILO_R), cuts: facesOf(DODECA, 0).slice(0, 6).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA.slice(0, 6), 5, [1, -1, 2, -2]),
     solve: ['U', 'F', 'R', 'BR', 'BL', 'L'], loose: [],
   },
   starminx2: {
-    label: 'Starminx II', size: 1.75, noPhotos: true, look: 'o yüze bakarak', big: true, fewFirst: true,
+    label: 'Starminx II', size: 1.75, photos: 'chosen', look: 'o yüze bakarak', big: true, fewFirst: true,
     planes: facesOf(DODECA, MEGA_R), cuts: facesOf(DODECA, STAR_CUT).map(({ n, d }) => ({ n, d })),
     turns: faceTurns(DODECA, 5, [1, -1, 2, -2]), solve: DODECA.map((f) => f[0]), loose: [],
   },
   starminx1: {
-    label: 'Starminx I', size: 1.75, noPhotos: true, look: 'o köşeye bakarak', big: true,
+    label: 'Starminx I', size: 1.75, photos: 'chosen', look: 'o köşeye bakarak', big: true,
     planes: facesOf(DODECA, MEGA_R), cuts: starCornerCuts(),
     turns: Object.fromEntries(DODECA_CORNERS.map(({ key }, i) => [key, { cut: i, side: 1, order: 3, steps: [1, -1], text: ['{c} yüzlerinin birleştiği köşeyi', key] }])),
     solve: DODECA_CORNERS.map(({ key }) => key), loose: [],
@@ -898,7 +898,7 @@ export const TWISTY = {
     solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w')], loose: [],
   },
   teraminx: {
-    label: 'Teraminx', size: 2.5, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw'], noPhotos: true,
+    label: 'Teraminx', size: 2.5, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw'], photos: 'chosen',
     planes: facesOf(DODECA, TERA_R),
     cuts: [0.56, 0.42, 0.28].flatMap((t) => facesOf(DODECA, teraCut(t))).map(({ n, d }) => ({ n, d })),
     turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true), ...under(DODECA, 24, '3', 2) },
@@ -972,7 +972,7 @@ export const TWISTY = {
   // Written with plain letters: U and D turn the top and the bottom a quarter, «/» turns the right
   // half over. layers: drawn unfolded as the Square-1 is (the top, the bottom, the sides in a strip).
   square0: {
-    label: 'Square-0', size: 2.1, look: 'o yüze bakarak', layers: true, noPhotos: true,
+    label: 'Square-0', size: 2.1, look: 'o yüze bakarak', layers: true, photos: 'chosen',
     planes: box(1, 1, 1), pieces: square0Pieces,
     cuts: [{ n: [0, 1, 0], d: SQ_H }, { n: [0, 1, 0], d: -SQ_H }, { n: across(SQ_SLASH), d: 0 }],
     turns: {

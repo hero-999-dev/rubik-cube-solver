@@ -50,7 +50,9 @@ function photosOf(kind, seed, look = '', { any = false, h = 0, moves, ...way } =
   const order = model.planes.map((_, i) => i).sort(() => rnd() - 0.5);
   const shown = look === 'mirror'
     ? { ...model, parts: model.parts.map((pt) => ({ ...pt, faces: pt.faces.map((f) => ({ ...f, color: 'Y' })) })) } : model;
-  const images = order.map((i) => shoot(shown, rs, model.planes[i].n, {
+  // Turns change a Square-0's shape, so its faces are drawn as they stand after them.
+  const [drawn, turned] = kind === 'square0' ? [photoModel(kind, rs), rs.map(() => 0)] : [shown, rs];
+  const images = order.map((i) => shoot(drawn, turned, model.planes[i].n, {
     turn: (rnd() - 0.5) * 0.3 + (any ? (Math.floor(rnd() * 4) * Math.PI) / 2 : 0), tilt: 0.08, random: rnd,
     margin: kind === 'void' || kind === 'super' ? 0.14 : 0.055, arrows: kind === 'super' && !look,
     ...way, ...(way.light ? { light: [rnd() - 0.5, rnd(), rnd() - 0.5] } : {}),
@@ -74,14 +76,17 @@ test('the ring of stickers on a megaminx is not taken for the face of a 3x3, see
 
 // Read only as the puzzle the user chose (photos: 'chosen' in core/twisty.js): never offered for another.
 const CHOSEN = Object.keys(TWISTY).filter((k) => TWISTY[k].photos === 'chosen');
-test('the puzzles read only when chosen can be read, and those with no way to be read cannot', () => {
-  assert.equal(CHOSEN.length, 22);
+// (Not read here: a Mirror Skewb is by core/mirrorskewb.js, from the sizes of its stickers, and a Clock by core/clock-photo.js.)
+test('the puzzles read only when chosen can be read, and those with no way to be read here cannot', () => {
+  assert.equal(CHOSEN.length, 32);
   for (const kind of CHOSEN) assert.equal(canRead(kind), true, kind);
-  for (const kind of ['dino4', 'cuboid234', 'bicube', 'alcatraz', 'mirrorskewb', 'mirrorpyra', 'teraminx', 'petaminx', 'square2', 'supersquare1', 'square0']) assert.equal(canRead(kind), false, kind);
+  for (const kind of ['mirrorskewb', 'mirrorpyra', 'petaminx', 'square2', 'supersquare1', 'clock']) assert.equal(canRead(kind), false, kind);
 });
 for (const kind of CHOSEN) {
   test(`a chosen ${kind} is read back from a photo of each face`, () => {
-    const { model, rs, r } = roundTrip(kind, 20);
+    // A Teraminx's stickers are small: its photos are taken large and close.
+    const { model, rs, images } = photosOf(kind, 20, '', kind === 'teraminx' ? { size: 1500, fill: 0.9 } : {});
+    const r = readPhotos(kind, images, { upright: true });
     assert.equal(r.ok, true, r.error);
     assert.ok([r.state, ...r.others].some((s) => sameLook(model, s, rs)), `wrong ${r.wrong.length} fits ${r.fits}`);
   });

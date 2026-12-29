@@ -198,16 +198,17 @@ export class Cube {
     return this;
   }
 
-  // 3x3 only: puts the pieces where a list of home faces says they are. The list has, for each of
-  // the 54 facelets, the home face of the sticker standing there (what facelets('face') gives).
+  // 2x2 and 3x3 only: puts the pieces where a list of home faces says they are. The list has, for
+  // each of the 24 or 54 facelets, the home face of the sticker standing there (what facelets('face') gives).
   // The middle pieces may stand turned as a whole. Throws when the list is not made of real pieces.
   setHomes(list) {
-    if (this.n !== 3 || list.length !== 54) throw new Error('Expected 54 home faces');
+    const n = this.n, k = n - 1;
+    if ((n !== 2 && n !== 3) || list.length !== 6 * n * n) throw new Error('Expected 24 or 54 home faces');
     const at = new Map();
     let i = 0;
     for (const f of FACES)
-      for (let r = 0; r < 3; r++)
-        for (let c = 0; c < 3; c++) at.set(faceCell(f, r, c, 3).join(',') + f, list[i++]);
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++) at.set(faceCell(f, r, c, n).join(',') + f, list[i++]);
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     // The turn that takes each home normal to the normal it faces now.
     const turn = (pairs) => {
@@ -221,10 +222,10 @@ export class Cube {
       if (det !== 1 || !whole) throw new Error('Not a piece');
       return m;
     };
-    const core = turn(['R', 'U', 'F'].map((f) => [NORMALS[f], NORMALS[at.get(NORMALS[f].map((v) => v * 2).join(',') + f)]]));
+    const core = n === 3 && turn(['R', 'U', 'F'].map((f) => [NORMALS[f], NORMALS[at.get(NORMALS[f].map((v) => v * 2).join(',') + f)]]));
     const placed = new Map();
     for (const slot of this.cubies.map((c) => c.home)) {
-      const faces = FACES.filter((f) => slot[0] * NORMALS[f][0] + slot[1] * NORMALS[f][1] + slot[2] * NORMALS[f][2] === 2);
+      const faces = FACES.filter((f) => slot[0] * NORMALS[f][0] + slot[1] * NORMALS[f][1] + slot[2] * NORMALS[f][2] === k);
       let m = core;
       if (faces.length > 1) {
         const pairs = faces.map((f) => [NORMALS[f], NORMALS[at.get(slot.join(',') + f)]]);
