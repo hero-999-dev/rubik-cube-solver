@@ -22,6 +22,12 @@ Object.keys(LOOKS).forEach((look, n) => {
     assert.equal(new Clock().setState(r.state).solve().ok, true);
   });
 });
+test('dark dials whose places the strong edges get wrong are read by the faint ones', () => {
+  const hours = [8, 10, 7, 7, 11, 6, 0, 9, 6];
+  const r = findDials(shootClock(hours, { look: 'navy', size: 436, fill: 0.8151956412523985, noise: 0, light: 0.2, at: [-0.004809049977920949, 0.000806860588490963] }));
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.hours, hours);
+});
 test('sides that do not belong together, too few of them and a picture of no clock are refused', () => {
   const random = seeded(9), a = mixed(random), b = [...a];
   b[9] = (b[9] + 1) % 12;

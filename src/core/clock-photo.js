@@ -9,6 +9,7 @@ const WAY = 180; // directions a hand is looked for in
 const RIM = 0.3; // the least part of a rim to be seen, of the worst dial
 const OFF = 9; // degrees a hand may stand off its hour
 const EDGE = [60, 160], FAINT = [24, 64]; // edges looked for first, and when those show no dials (glare, dark dials on a dark clock)
+const CLEARER = 0.15; // how much clearer the faint edges must show the rims to be believed over the strong ones
 const STRAY = 0.025; // steps of the grid a dial's middle may be off its place
 const HAND = 24; // the least a hand differs from its dial (of 255)
 
@@ -170,9 +171,11 @@ function layBy(found, left) {
 // rim, hand: how clear the least clear rim and hand are }, or { ok: false, error: 'dials' | 'hands' }.
 export function findDials(image) {
   const small = shrink(image), clear = dialsBy(image, small, EDGE, [1, -1]);
-  if (clear.ok || clear.error === 'hands') return clear; // hands in doubt stay in doubt
+  if (clear.ok) return clear;
   const faint = dialsBy(image, small, FAINT, [0]);
-  return faint.ok ? faint : clear;
+  // Hands in doubt stay in doubt, unless the dials they were read on were badly found themselves:
+  // dark dials on a dark clock can come out a little off their places, and every hand then off its hour.
+  return faint.ok && (clear.error === 'dials' || faint.rim > clear.rim + CLEARER) ? faint : clear;
 }
 function dialsBy(image, small, strength, ways) {
   const { w, h, k } = small, grid = findGrid(edges(small, strength), w, h, ways);
