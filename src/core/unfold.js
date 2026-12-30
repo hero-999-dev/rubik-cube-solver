@@ -50,9 +50,22 @@ export function solidOf(cube) {
   }
   // A Gear Cube or a Mixup Cube: a cube whose pieces do not always lie flat on its faces (see bentNet).
   if (cube.gear || cube.mixup) return { planes: BOX, faces: (cubie) => cubie.faces, tilting: true };
-  if (cube.alone) return null; // a Clock
+  if (cube.alone) return null; // a Clock (see clockNet)
   if (cube.twisty) return { planes: cube.def.planes, faces: (cubie) => cubie.faces, metal: !!cube.def.metal, spot: cube.def.metal ? spotOf(cube.def.cuts) : null };
   return null;
+}
+
+// A Rubik's Clock laid flat: its two sides next to each other, the one now in front on the left and the one
+// behind on the right, each as seen from straight in front of it. { width, height, radius (of a side), dial (of
+// a clock face), sides: [{ side, x, y, dials: [{ x, y, hour, index }] }] }, in units of the drawing.
+export function clockNet(cube) {
+  const radius = 2.35 * UNIT, dial = 0.5 * UNIT, step = 1.3 * UNIT, pad = 6, top = 14;
+  const sides = [cube.flip, 1 - cube.flip].map((side, k) => {
+    const x = pad + radius + k * (2 * radius + 2 * pad), y = top + radius;
+    return { side, x, y, dials: Array.from({ length: 9 }, (_, i) => (
+      { x: x + ((i % 3) - 1) * step, y: y + (Math.floor(i / 3) - 1) * step, hour: cube.dial(side, i).r, index: side * 9 + i })) };
+  });
+  return { width: 4 * radius + 4 * pad, height: top + 2 * radius + pad, radius, dial, sides };
 }
 
 // Whether the puzzle is drawn by this file (the cubes with six square faces are drawn by net.js).

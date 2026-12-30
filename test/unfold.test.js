@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { netOf, unfold, unfolds, solidOf, repaint, showing, colorsOf, paintable, netStickerOf } from '../src/core/unfold.js';
+import { netOf, clockNet, unfold, unfolds, solidOf, repaint, showing, colorsOf, paintable, netStickerOf } from '../src/core/unfold.js';
 import { reachable, reachWith } from '../src/core/reach.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
 import { SHAPES } from '../src/core/shapes.js';
@@ -249,5 +249,17 @@ test('a Gear Cube and a Mixup Cube unfold as a cube does, whichever way their pi
   // A quarter turn of the top carries the front's top row to the left.
   const cube = new Mixup().apply('U'), faces = unfold(solidOf(cube).planes).faces, left = faces.findIndex((f) => f.normal[0] < -0.9);
   assert.equal(byFace(netOf(cube))[left].filter((c) => c === 'G').length, 3);
-  assert.equal(unfolds(new Clock()), false);
+});
+
+test('a Clock is laid flat with the side in front on the left, each hand at its hour', () => {
+  const clock = new Clock().apply('UR3+ y2 ALL2-'), hours = (net) => net.sides.map((s) => [s.side, ...s.dials.map((d) => d.hour)]);
+  const net = clockNet(clock);
+  assert.deepEqual(hours(net), [1, 0].map((side) => [side, ...Array.from({ length: 9 }, (_, i) => clock.dial(side, i).r)]));
+  assert.deepEqual(hours(clockNet(clock.apply('y2'))), hours(net).reverse(), 'turned over, the sides change places');
+  assert.deepEqual(net.sides.flatMap((s) => s.dials.map((d) => d.index)).sort((a, b) => a - b), [...Array(18).keys()]);
+  for (const s of net.sides) for (const d of s.dials) {
+    assert.ok(Math.hypot(d.x - s.x, d.y - s.y) + net.dial < net.radius, 'a dial past the rim');
+    assert.ok(s.x - net.radius >= 0 && s.x + net.radius <= net.width && s.y + net.radius <= net.height);
+  }
+  assert.equal(unfolds(clock), false, 'no sticker of it can be painted');
 });

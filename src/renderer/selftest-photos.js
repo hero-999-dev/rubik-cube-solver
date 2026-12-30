@@ -10,6 +10,7 @@ import { photoModel } from '../core/layout.js';
 import { inset } from '../core/shapes.js';
 import { Clock } from '../core/clock.js';
 import { clockFromPhotos } from './photos-clock.js';
+import { solidFromPhotos } from './photos-solid.js';
 import { Twisty } from '../core/twisty.js';
 import { stickersNow } from '../core/picture.js';
 import { t } from './i18n.js';
@@ -234,6 +235,38 @@ export async function clockSelfTest() {
   const found = built && await solve();
   if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
   return { built, same, solved: !!found && cube.isSolved() };
+}
+
+// A mixed Gear Cube and Mixup Cube pictured from all six sides as the app draws them, read back and solved.
+export async function solidSelfTest() {
+  const out = {};
+  for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"]]) {
+    setPuzzle(kind);
+    cube.reset().apply(mix);
+    view.setCube(cube);
+    const photos = [], { renderer, camera, scene } = view, far = camera.position.length();
+    for (const [n, up] of [[[0, 0, 1], [0, 1, 0]], [[1, 0, 0], [0, 0, 1]], [[0, 1, 0], [0, 0, -1]], [[-1, 0, 0], [0, 1, 0]], [[0, 0, -1], [1, 0, 0]], [[0, -1, 0], [0, 0, 1]]]) {
+      camera.position.set(...n.map((v) => v * far));
+      camera.up.set(...up);
+      camera.lookAt(0, 0, 0);
+      renderer.render(scene, camera);
+      const from = renderer.domElement, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+      canvas.width = from.width;
+      canvas.height = from.height;
+      ctx.fillStyle = 'rgb(200, 186, 160)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(from, 0, 0);
+      photos.push({ blob: await new Promise((resolve) => canvas.toBlob(resolve, 'image/png')), face: '' });
+    }
+    camera.up.set(0, 1, 0);
+    view.resetCamera();
+    setPuzzle('3x3');
+    out[kind] = await solidFromPhotos(photos, kind);
+    const found = out[kind] && await solve();
+    if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
+    out[kind + 'Solved'] = !!found && cube.isSolved();
+  }
+  return out;
 }
 
 export async function mirrorSkewbSelfTest() {

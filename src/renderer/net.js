@@ -3,7 +3,7 @@
 import { FACES, NORMALS, faceCell, rot } from '../core/cube.js';
 import { hexOf } from './view3d.js';
 import { t, getLang } from './i18n.js';
-import { unfolds, netOf } from '../core/unfold.js';
+import { unfolds, netOf, clockNet } from '../core/unfold.js';
 import { stickersNow } from '../core/picture.js';
 import { marksNow } from '../core/marks.js';
 import { signOf, inkOn } from './guess3d.js';
@@ -15,7 +15,7 @@ const GOLD = [217, 178, 74], SILVER = [201, 206, 214];
 
 // Cubes with six square faces are drawn here; every other puzzle is unfolded by core/unfold.js.
 const SQUARE = ['nxn', 'void', 'super', 'mirror'];
-export const hasNet = (cube) => (!cube.twisty && SQUARE.includes(cube.kind)) || unfolds(cube);
+export const hasNet = (cube) => (!cube.twisty && SQUARE.includes(cube.kind)) || !!cube.clock || unfolds(cube);
 
 // A picture cube's pictures cut into their 54 tiles, each an address an <image> can show; made once
 // for a set of pictures, with a number that tells one set from another.
@@ -120,7 +120,23 @@ export class NetView {
     };
     const label = (f, x, y, size) => el('text', { x, y, 'font-size': size, class: 'face-name' }, t(NAME[f]));
     let width, height;
-    if (!SQUARE.includes(cube.kind) || cube.twisty) {
+    if (cube.clock) {
+      const flat = clockNet(cube);
+      ({ width, height } = flat);
+      const spin = (deg, o) => `rotate(${deg} ${o.x} ${o.y})`;
+      flat.sides.forEach((s, k) => {
+        const look = 'clock-' + (s.side ? 'back' : 'front');
+        label(k ? 'B' : 'F', s.x - flat.radius, 9, 8.5);
+        el('circle', { cx: s.x, cy: s.y, r: flat.radius, class: look });
+        for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) el('circle', { cx: s.x + px * 13, cy: s.y + py * 13, r: 2, class: 'clock-pin' });
+        for (const d of s.dials) {
+          el('circle', { cx: d.x, cy: d.y, r: flat.dial, class: look + '-dial' });
+          for (let h = 0; h < 12; h++) el('rect', { x: d.x - (h ? 0.35 : 0.6), y: d.y - flat.dial + 0.5, width: h ? 0.7 : 1.2, height: h ? 1.6 : 2.4, class: h ? 'clock-hour' : 'clock-twelve', transform: spin(h * 30, d) });
+          el('path', { d: `M${d.x - 1.4} ${d.y + 1.6}h2.8L${d.x + 0.7} ${d.y - 6.6}L${d.x} ${d.y - 8.4}L${d.x - 0.7} ${d.y - 6.6}Z`, class: look + '-hand', transform: spin(d.hour * 30, d) });
+          el('circle', { cx: d.x, cy: d.y, r: 1.5, class: look + '-hand' });
+        }
+      });
+    } else if (!SQUARE.includes(cube.kind) || cube.twisty) {
       const flat = netOf(cube);
       this.flat = flat; // for the app: the sticker under data-i, painted with repaint()
       ({ width, height } = flat);

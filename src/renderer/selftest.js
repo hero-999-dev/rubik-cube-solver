@@ -13,7 +13,7 @@ import { send } from './chat.js';
 import { openMark } from './mark.js';
 import { pictureFromPhotos } from './photos-puzzle.js';
 import { settings, fillModels, fillSettings, relabel, ready } from './settings.js';
-import { netSelfTest, mirrorSelfTest, mirror2SelfTest, mirrorSkewbSelfTest, clockSelfTest, colorSelfTest, sudokuSelfTest, droppedTest } from './selftest-photos.js';
+import { netSelfTest, mirrorSelfTest, mirror2SelfTest, mirrorSkewbSelfTest, clockSelfTest, solidSelfTest, colorSelfTest, sudokuSelfTest, droppedTest } from './selftest-photos.js';
 import { fewSelfTest } from './selftest-few.js';
 import { boxSelfTest } from './selftest-box.js';
 import { timerSelfTest, learnSelfTest } from './selftest-tools.js';
@@ -269,6 +269,7 @@ window.selftest = async (options = {}) => {
   report.mirror2Photos = await mirror2SelfTest();
   report.mirrorSkewbPhotos = await mirrorSkewbSelfTest();
   report.clockPhotos = await clockSelfTest();
+  report.solidPhotos = await solidSelfTest();
   report.colorPhotos = await colorSelfTest();
   report.fewPhotos = await fewSelfTest();
   report.boxPhotos = await boxSelfTest();
@@ -282,7 +283,7 @@ window.selftest = async (options = {}) => {
     && Object.values(report.ways).every((w) => w.found && w.good)
     && report.picture.built && report.picture.off === 0
     && report.sudoku.built && report.sudoku.off === 0
-    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && Object.values(report.stepped).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.mirror2Photos).every(Boolean) && Object.values(report.mirrorSkewbPhotos).every(Boolean) && Object.values(report.clockPhotos).every(Boolean) && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.fewPhotos).every(Boolean) && Object.values(report.boxPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && Object.values(report.shared).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
+    && report.animated && report.overTheTop && Object.values(report.net).every(Boolean) && Object.values(report.dragged).every(Boolean) && Object.values(report.stepped).every(Boolean) && report.repair && report.mirrorPhotos.same && report.mirrorPhotos.solved && Object.values(report.mirror2Photos).every(Boolean) && Object.values(report.mirrorSkewbPhotos).every(Boolean) && Object.values(report.clockPhotos).every(Boolean) && Object.values(report.solidPhotos).every(Boolean) && Object.values(report.colorPhotos).every(Boolean) && Object.values(report.fewPhotos).every(Boolean) && Object.values(report.boxPhotos).every(Boolean) && Object.values(report.timer).every(Boolean) && Object.values(report.learn).every(Boolean) && Object.values(report.shared).every(Boolean) && (!report.chat || report.chat.puzzle === '5x5');
   // Every puzzle's buttons and lists once in each of the other languages; main asks afterwards for
   // the texts that were found without their words.
   for (const lang of Object.keys(LANGS).filter((code) => code !== 'tr')) {

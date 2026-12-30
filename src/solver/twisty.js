@@ -111,6 +111,10 @@ export function solveTwisty(name, state) {
 // table, made once by a search backwards from the cycles, gives the set-up turns that take two
 // pieces exactly where they belong at once.
 
+// The order the kinds are put right in: on a deep puzzle as they stand (inner pieces first), else those
+// of most colours first.
+const inOrder = (moving, def) => (def.deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours || (def.fewFirst ? a.pieces.length - b.pieces.length : 0)));
+
 const SUFFIX = { 1: '', '-1': "'", 2: '2', '-2': "2'" };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const carry = (m, v) => [dot(m.slice(0, 3), v), dot(m.slice(3, 6), v), dot(m.slice(6, 9), v)];
@@ -218,7 +222,6 @@ function prepare(name) {
   let firsts = null;
   if (def.deep) {
     moving.sort((a, b) => a.colours - b.colours);
-    kinds.forEach((kind) => { kind.turn = moving.indexOf(kind); });
     const axis = def.cuts[turns[def.solve[0]].cut].n;
     const round = group.filter((m) => near(carry(m, axis), axis));
     const along = (key) => Math.abs(Math.abs(dot(def.cuts[turns[key].cut].n, axis)) - 1) < 1e-6;
@@ -226,6 +229,9 @@ function prepare(name) {
       && round.some((m) => near(carry(m, def.cuts[turns[a].cut].n), def.cuts[turns[b].cut].n));
     firsts = new Set(def.solve.filter((key, i) => !along(key) && !def.solve.slice(0, i).some((other) => same(other, key))));
   }
+  // The kinds in the order they are put right (solveStanding).
+  const inTurn = () => { const order = inOrder(moving, def); kinds.forEach((kind) => { kind.turn = order.indexOf(kind); }); };
+  inTurn();
   const known = STORED[name];
   if (known) readCycles(kinds, moves, known);
   else findCycles(kinds, moving, moves, perms, N, def.deep, firsts, def.deep || def.sets);
@@ -235,7 +241,7 @@ function prepare(name) {
   const frames = moving.filter((kind) => !kind.cycles.length);
   if (frames.length) {
     moving = moving.filter((kind) => !frames.includes(kind));
-    if (def.deep) kinds.forEach((kind) => { kind.turn = moving.indexOf(kind); });
+    inTurn();
     if (!known) findCycles(kinds, moving, moves, perms, N, def.deep, firsts, def.deep || def.sets);
   }
   for (const kind of moving) {
@@ -250,10 +256,10 @@ function prepare(name) {
 }
 
 // Commutators A B A' B' with B a quarter of the first face (the set-up turns carry a cycle anywhere,
-// so one face is enough) and A as short as finds a cycle for every kind. On a deep puzzle B is each
-// of the turns named (the face alone, the face with the layer under it), a cycle of a kind may
-// disturb the kinds put right after it (kind.turn), and A does not begin with a turn that only
-// gives the same cycles turned round the first face.
+// so one face is enough) and A as short as finds a cycle for every kind. A cycle of a kind may disturb
+// the kinds put right after it (kind.turn). On a deep puzzle B is each of the turns named (the face
+// alone, the face with the layer under it), and A does not begin with a turn that only gives the same
+// cycles turned round the first face.
 function findCycles(kinds, moving, moves, perms, N, deep, firsts, heads = deep) {
   for (const kind of kinds) kind.cycles = [];
   const ones = heads ? heads.map((text) => moves.find((m) => m.text === text)) : [moves[0]];
@@ -292,7 +298,7 @@ function findCycles(kinds, moving, moves, perms, N, deep, firsts, heads = deep) 
       seen.fill(0);
       let power = 1;
       for (const other of kinds) {
-        if (deep && other.turn > kind.turn) continue;
+        if (other.turn > kind.turn) continue;
         for (let x = other.offset, end = x + other.slots.length; x < end && power <= 6; x++) {
           if (seen[x] || inCycle.has(x)) continue;
           let len = 0;
@@ -364,6 +370,7 @@ function makeTable(kind, moves) {
   const N = kind.slots.length, K = kind.k;
   const index = (a, b, c, d) => ((a * N + b) * K + kind.rank[c]) * N + d;
   const via = new Int16Array(N * N * K * N); // 0: not reached; m + 1: turn m first; −(e + 1): cycle e
+  const long = new Uint8Array(via.length); // how many turns the way takes
   const queue = new Int32Array(via.length);
   let tail = 0;
   const entries = kind.cycles.flatMap((c) => {
@@ -379,6 +386,7 @@ function makeTable(kind, moves) {
         const at = index(u, b, v, e.perm[v]);
         if (via[at]) continue;
         via[at] = -(n + 1);
+        long[at] = e.moves.length;
         queue[tail++] = at;
       }
     }
@@ -390,6 +398,7 @@ function makeTable(kind, moves) {
   const tried = backs.flatMap((p, m) => { const k = p.join(); return seen.has(k) ? [] : (seen.add(k), [m]); });
   for (let head = 0; head < tail; head++) {
     let at = queue[head];
+    const more = long[at] + 2;
     const d = at % N; at = (at - d) / N;
     const ci = at % K; at = (at - ci) / K;
     const b = at % N, a = (at - b) / N;
@@ -399,11 +408,13 @@ function makeTable(kind, moves) {
       const from = index(p[a], p[b], p[c], p[d]);
       if (via[from]) continue;
       via[from] = m + 1;
+      long[from] = more;
       queue[tail++] = from;
     }
   }
   kind.entries = entries;
   kind.via = via;
+  kind.long = long;
   kind.index = index;
 }
 
@@ -463,6 +474,50 @@ function twins(kind, pieces, solved, cur, goal) {
   for (let j = 0; j < n; j++) goal[j] = own[mine[j]];
 }
 
+// Puts most pieces of a kind right, each time with the cycle that takes the fewest turns for every
+// piece it puts right; pieces that look alike may stand in each other's places. Stops where no cycle
+// brings it nearer (the last pieces, turned where they stand), which is left to the way that follows.
+const TRY = 24; // the cycles whose turns are counted together with those before them
+function shortest(kind, moves, turns, pieces, solved, cur, goal, run, done) {
+  const { slotPos, at, via, long, index, perms } = kind, n = cur.length;
+  const key = alike(kind, pieces, solved, goal);
+  const fits = new Map(goal.map((s, j) => [s, key[j]])); // the slot that is right, and for which look
+  const homes = key.map((k) => goal.filter((_, t) => key[t] === k));
+  const right = (j, s) => fits.get(s) === key[j];
+  for (let guard = 0; guard < 4 * n; guard++) {
+    const at0 = new Map(cur.map((s, j) => [slotPos[s], j]));
+    const wrong = cur.map((_, j) => j).filter((j) => !right(j, cur[j]));
+    if (!wrong.length) return;
+    const open = [...new Set(wrong.map((j) => slotPos[cur[j]]))];
+    const found = [];
+    for (const i of wrong) for (const y1 of homes[i]) {
+      const P = slotPos[cur[i]], Q = slotPos[y1], j = at0.get(Q);
+      if (P === Q || j === undefined || right(j, cur[j])) continue;
+      const look = (y2, gain) => {
+        const R = slotPos[y2];
+        if (R === P || R === Q) return;
+        const way = index(cur[i], y1, cur[j], y2);
+        if (via[way]) found.push({ i, y1, j, y2, cost: long[way] / gain });
+      };
+      for (const y2 of homes[j]) look(y2, 2);
+      for (const R of open) for (const y2 of at[R]) if (!right(j, y2)) look(y2, 1);
+    }
+    found.sort((a, b) => a.cost - b.cost);
+    const tail = done.slice(-40), before = tidyTurns(tail.map((m) => moves[m]), turns).length;
+    let best = null;
+    for (const f of found.slice(0, TRY)) {
+      const list = cycleFor(kind, moves, cur[f.i], f.y1, cur[f.j], f.y2);
+      if (!list) continue;
+      const after = cur.map((s) => list.reduce((x, m) => perms[m][x], s));
+      const gain = wrong.length - after.filter((s, j) => !right(j, s)).length;
+      const cost = (tidyTurns([...tail, ...list].map((m) => moves[m]), turns).length - before) / gain;
+      if (gain > 0 && (!best || cost < best.cost)) best = { cost, list };
+    }
+    if (!best) return;
+    run(best.list);
+  }
+}
+
 // Whether the pieces of a kind (those of one orbit, if one is named) are an odd number of swaps away
 // from their places.
 function isOdd(kind, cur, goal, orbit) {
@@ -510,8 +565,7 @@ function solveStanding({ model, kinds, moving, moves, frames, free }, state, g0)
   model.setState(state);
   const { pieces, turns, mul } = model.built;
   const out = [], stages = [];
-  const deep = !!model.def.deep;
-  const order = deep ? moving : moving.slice().sort((a, b) => b.colours - a.colours || (model.def.fewFirst ? a.pieces.length - b.pieces.length : 0));
+  const order = inOrder(moving, model.def);
   let now = state; // the puzzle as the turns so far have left it
   const put = (list, label) => {
     if (!list.length) return;
@@ -590,12 +644,13 @@ function solveStanding({ model, kinds, moving, moves, frames, free }, state, g0)
   for (const kind of order) {
     const cur = slots(kind);
     const goal = slots(kind, g0);
-    twins(kind, pieces, solved, cur, goal);
     const done = [];
     const run = (list) => {
       for (const m of list) for (let j = 0; j < cur.length; j++) cur[j] = kind.perms[m][cur[j]];
       done.push(...list);
     };
+    shortest(kind, moves, turns, pieces, solved, cur, goal, run, done);
+    twins(kind, pieces, solved, cur, goal);
     const whoAt = (pos) => cur.findIndex((s) => kind.slotPos[s] === pos);
     for (let guard = 0; ; guard++) {
       if (guard > kind.pieces.length * 4) return { ok: false, error: 'search' };

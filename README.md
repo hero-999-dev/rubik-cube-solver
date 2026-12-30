@@ -27,7 +27,8 @@ or the copy on GitHub Pages, built from this repository:
   2x3x3, 3x3x4, 3x4x4 and 3x5x5 are read the same way, one photo of each face, the top up on the side
   faces; when the photos fit more than one real puzzle, the app says so and shows them in turn. So are
   Void, Super 3x3, Pyraminx, Skewb, Skewb Diamond, Dino (6 colours), FTO, Megaminx, Gigaminx, Kilominx
-  and Square-1.
+  and Square-1. The Gear Cube, Mixup Cube, Square-2 and Petaminx are read too, once named in the box; a
+  Petaminx needs large, close photos.
 - **32 more puzzles from photos, once picked in the box:** Tetraminx, Mini, Master, Professor and
   6x6 Pyraminx, Pyraminx Duo, Jing Pyraminx, Master Skewb, Skewb Ultimate, Helicopter, Curvy Copter,
   Redi, Ivy, Rex, Fadi, the fused and the big-block cube, 1x2x3, 2x2x4, 2x3x4, 4x4x5, Pyraminx Crystal, Redi
@@ -54,7 +55,7 @@ or the copy on GitHub Pages, built from this repository:
   lesson for that puzzle.
   Each step is played on the 3D cube, or you can follow it on the flat net.
 - **Nets and colour fixes:** every puzzle can be shown unfolded (Pyraminx as a triangle, Megaminx as
-  two flowers, Square-1 as its two layers and a side strip). Pick a colour and click a sticker on the
+  two flowers, Square-1 as its two layers and a side strip, the Clock as its two sides). Pick a colour and click a sticker on the
   net or on the 3D puzzle to fix a misread colour: the piece carrying that colour moves there, so the
   puzzle stays solvable. If the stickers can be in no state that turns can reach, a warning above the
   net says so (on a plain cube with the colours that do not add up).

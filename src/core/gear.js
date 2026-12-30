@@ -135,7 +135,8 @@ function nextOf(i, r, key) {
   if (!table) next.set(key + i, table = []);
   return (table[r] ??= stepped(PIECES[i], r, TURNS[key]));
 }
-const turned = (state, key, count = 1) => {
+// A state after so many clockwise steps of a face.
+export const turned = (state, key, count = 1) => {
   let out = state;
   for (let k = 0; k < count; k++) out = out.map((r, i) => nextOf(i, r, key));
   return out;

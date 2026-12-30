@@ -35,13 +35,14 @@ const NET_NOTE = {
   twisty: 'Bulmacanın yüzleri düz serilmiş hali; bulmacayı çevirdikçe değişir.',
   shape: 'Çözülmüş şeklin yüzleri düz serilmiş hali. Bulmaca şekil değiştirdiğinde her yerde, oraya gelen parçanın o yöne bakan rengi gösterilir; gri = parçanın kapatmadığı yer.',
   tilting: 'Küpün altı yüzü, her birine tam karşıdan bakıldığı gibi; küpü çevirdikçe değişir. Eğik duran parça daralmış görünür, bazen iki yüzde birden.',
+  clock: 'Saatin iki yüzü yan yana: solda öndeki, sağda arkadaki, her biri kendi tarafından bakıldığı gibi. Kırmızı çizgi = saat on iki.',
   metal: 'Bulmacanın yüzleri düz serilmiş hali; açık renk = yüksek parça.',
   square1: 'Üstte: üst katman yukarıdan, alt katman aşağıdan bakılarak. Altta: yanlar bir şerit hâlinde, arkadan başlayıp soldan, önden ve sağdan dolaşarak.',
 };
 const VIEW_TITLE = { net: 'Yalnızca küpün düz serilmiş hali', both: '3D küp ile açılımı yan yana' };
 
 // The stage shows what was chosen; a puzzle that does not unfold into six squares is shown in 3D.
-const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.gear || c.mixup ? 'tilting' : c.def.square1 || c.def.layers ? 'square1' : c.def.metal ? 'metal' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
+const noteOf = (c) => (c.pasted ? 'pasted' : c.pictures ? (c.digits ? 'sudoku' : 'picture') : c.twisty ? (c.clock ? 'clock' : c.gear || c.mixup ? 'tilting' : c.def.square1 || c.def.layers ? 'square1' : c.def.metal ? 'metal' : 'twisty') : SHAPES[c.kind] ? (SHAPES[c.kind].metal ? 'metal' : 'shape') : c.kind);
 // A puzzle no turns can reach (read wrong from photos, or painted so) says so above its net, and on
 // a plain cube which colours do not add up when that is the reason.
 let reachMemo = { key: null, text: '' };

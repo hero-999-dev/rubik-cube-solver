@@ -234,6 +234,15 @@ progress { accent-color: var(--accent); }
 #net-svg .cell.doubt { stroke: var(--accent); stroke-width: 1; }
 #net-svg .sign { font-family: var(--sans); pointer-events: none; }
 #net-svg .cell.ring { stroke: var(--accent); stroke-width: 1.6; }
+#net-svg .clock-front { fill: #6f9fd2; stroke: #394050; stroke-width: 2; }
+#net-svg .clock-back { fill: #23304a; stroke: #394050; stroke-width: 2; }
+#net-svg .clock-front-dial { fill: #f4f6fa; }
+#net-svg .clock-back-dial { fill: #0d1424; }
+#net-svg .clock-front-hand { fill: #1a1d24; }
+#net-svg .clock-back-hand { fill: #f2f4f8; }
+#net-svg .clock-hour { fill: #8a93a3; }
+#net-svg .clock-twelve { fill: #d8342c; }
+#net-svg .clock-pin { fill: #e0b23a; }
 #net-svg .face-box { fill: rgba(255, 255, 255, .03); stroke: var(--line); stroke-width: .4; }
 #net-svg .face-name { fill: var(--muted); font-family: var(--sans); }
 #views {
@@ -274,7 +283,7 @@ progress { accent-color: var(--accent); }
 #turns.many button { font-size: 12px; }
 #turns.long button { font-size: 11px; letter-spacing: -.4px; }
 #turns.rows { grid-auto-flow: row; grid-template-columns: repeat(10, minmax(var(--turn-min, 0px), 1fr)); }
-#turns.rows button { font-size: 11px; line-height: 1.1; letter-spacing: -.4px; }
+#turns.rows button { font-size: 11px; line-height: 1.1; letter-spacing: -.4px; text-wrap: balance; }
 #turns button.on { border-color: var(--accent); background: var(--accent-2); }
 #side { display: flex; flex-direction: column; gap: 8px; margin-left: auto; align-items: flex-end; }
 #paint-row { display: flex; gap: 14px; align-items: center; min-height: 26px; }
@@ -627,10 +636,20 @@ code.mv.long { white-space: normal; }
     background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, .35);
   }
 }
+@media (max-width: 1180px) {
+  /* Twelve turns with names of three letters (Megaminx). */
+  #turns.tight button { font-size: 11px; letter-spacing: -.4px; }
+}
 @media (max-height: 720px) {
   #bar, #controls, #solution { padding-top: 6px; padding-bottom: 6px; }
   #chips { max-height: 58px; margin: 4px 0; }
   #turns > div { grid-auto-rows: minmax(24px, 1fr); }
+  /* The solution stays low, so the cube keeps its room: one row of moves, one row of buttons. */
+  #solution #chips { max-height: 30px; }
+  #player { flex-wrap: nowrap; }
+  #player button { padding-left: 9px; padding-right: 9px; white-space: nowrap; }
+  #player .inline { min-width: 0; margin-left: 4px; }
+  #player #speed { min-width: 40px; }
   #side { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; }
   #layer-help { flex-basis: 100%; margin-top: 0; order: 1; }
 }

@@ -381,8 +381,9 @@ window.selftestLayout = () => {
       // A badge laid over another control on purpose (a photo's × ) is not two controls colliding.
       // So is the list of puzzles, opened over the cube on purpose.
       if (s.position !== 'absolute' && !el.closest('#puzzles')) controls.push({ el, r });
-      // A phone's tab shows its icon over its name on purpose.
-      if (el.tagName === 'BUTTON' && !el.closest('#tabs') && el.textContent.trim().length > 2 && lines(el) > 1) {
+      // A phone's tab shows its icon over its name on purpose, and a turn named by three faces (BR-DBR-B')
+      // breaks after a dash.
+      if (el.tagName === 'BUTTON' && !el.closest('#tabs') && !(el.closest('#turns.rows') && lines(el) === 2) && el.textContent.trim().length > 2 && lines(el) > 1) {
         found.push({ kind: 'wraps', el: name(el), width: Math.round(r.width), height: Math.round(r.height) });
       }
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' && el.type !== 'range' && el.clientHeight < parseFloat(s.fontSize)) {

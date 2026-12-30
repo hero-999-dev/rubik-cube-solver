@@ -22,6 +22,7 @@ import { readsOwn, suggestPuzzle, puzzleFromPhotos, facesOfMany } from './photos
 import { hasAi, showChoice } from './settings.js';
 import { fromPhotos } from './picker.js';
 import { clockFromPhotos, CLOCK_SHOTS } from './photos-clock.js';
+import { solidFromPhotos, SOLID, SOLID_SHOTS } from './photos-solid.js';
 
 // ---------- chat ----------
 
@@ -223,11 +224,14 @@ export async function send() {
     else await others({ waiting: true });
     return;
   }
-  // The clock is read by the app from two photos, one of each side; they come back to the tray when they could not be.
-  if (puzzle === 'clock' && sent.length) {
-    if (sent.length !== CLOCK_SHOTS) {
-      note(t('Saati kurmak için iki yüzünün birer fotoğrafı gerekiyor (tam karşıdan, 12 üstte). Şu an {n} fotoğraf var.', { n: sent.length })
-        + '\n' + t(sent.length > CLOCK_SHOTS ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
+  // The clock is read by the app from two photos, one of each side, the Gear and the Mixup Cube from six;
+  // they come back to the tray when they could not be.
+  if ((puzzle === 'clock' || SOLID[puzzle]) && sent.length) {
+    const clock = puzzle === 'clock', need = clock ? CLOCK_SHOTS : SOLID_SHOTS;
+    if (sent.length !== need) {
+      note((clock ? t('Saati kurmak için iki yüzünün birer fotoğrafı gerekiyor (tam karşıdan, 12 üstte). Şu an {n} fotoğraf var.', { n: sent.length })
+        : t('Bu bulmacayı kurmak için her yüzden bir fotoğraf, toplam {need} fotoğraf gerekiyor. Şu an {n} fotoğraf var.', { n: sent.length, need }))
+        + '\n' + t(sent.length > need ? 'Fotoğraflar aşağıda bekliyor: fazla olanları × ile çıkar.' : 'Fotoğraflar aşağıda bekliyor: eksik yüzleri ekle.'));
       return;
     }
     pending.splice(0, sent.length);
@@ -236,7 +240,7 @@ export async function send() {
     growInput();
     addMessage('user', text, sent.map((p) => p.url));
     lastSent = { photos: sent, faces: sent.map((p) => p.face) };
-    if (!await clockFromPhotos(sent)) {
+    if (!await (clock ? clockFromPhotos : solidFromPhotos)(sent)) {
       sent.forEach((p) => { p.shown = true; }); // its picture stands in a message
       pending.unshift(...sent);
       renderTray();

@@ -905,7 +905,7 @@ export const TWISTY = {
     solve: [...DODECA.map((f) => f[0]), ...DODECA.map((f) => f[0] + 'w'), ...DODECA.map((f) => '3' + f[0] + 'w')], loose: [],
   },
   petaminx: {
-    label: 'Petaminx', size: 2.7, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw', '4Uw'], noPhotos: true,
+    label: 'Petaminx', size: 2.7, look: 'o yüze bakarak', big: true, deep: ['U', 'Uw', '3Uw', '4Uw'], photos: 'chosen',
     planes: facesOf(DODECA, PETA_R),
     cuts: [0.55, 0.45, 0.35, 0.25].flatMap((t) => facesOf(DODECA, petaCut(t))).map(({ n, d }) => ({ n, d })),
     turns: { ...faceTurns(DODECA, 5, [1, -1, 2, -2]), ...under(DODECA, 12, '', true), ...under(DODECA, 24, '3', 2), ...under(DODECA, 36, '4', 3) },
@@ -942,9 +942,9 @@ export const TWISTY = {
     blocked: ['/'], solve: [], loose: [],
   },
   // Written and turned as a Square-1; «/» can always be made. Every order of its 24 pieces can be
-  // reached, and it is solved three pieces at a time (solver/square2.js). Its photos are not read.
+  // reached, and it is solved three pieces at a time (solver/square2.js). Its photos are read when it is the puzzle chosen.
   square2: {
-    label: 'Square-2', size: 2.1, look: '', square1: true, square2: true, noPhotos: true,
+    label: 'Square-2', size: 2.1, look: '', square1: true, square2: true, photos: 'chosen',
     planes: box(1, 1, 1), pieces: square2Pieces,
     cuts: [{ n: [0, 1, 0], d: SQ_H }, { n: [0, 1, 0], d: -SQ_H }, { n: across(SQ_SLASH), d: 0 }],
     turns: {

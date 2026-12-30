@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { photoModel, canRead, sq1Canon, BOXES } from '../src/core/layout.js';
-import { readShot, fromReads, readBoth, readPhotos, photoKinds, reachOf } from '../src/core/shots.js';
+import { readShot, fromReads, readBoth, readPhotos, photoKinds, reachOf, lookOf } from '../src/core/shots.js';
 import { Twisty, TWISTY } from '../src/core/twisty.js';
 import { Cube, scramble } from '../src/core/cube.js';
 import { solveAny } from '../src/solver/index.js';
@@ -11,15 +11,7 @@ import { shoot, seeded } from './shots-kit.js';
 const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const round = (v) => v.map((x) => Math.round(x * 100) + 0).join(',');
 
-// How a puzzle looks with its pieces turned by rs, the whole of it turned by h: every sticker's place
-// and colour (and a super cube centre's arrow), in one sorted list.
-function look(model, rs, h) {
-  return model.parts.flatMap((p, j) => p.faces.map((f) => {
-    const g = model.group[model.mul[h][rs[j]]];
-    return round(carry(g, f.mid)) + f.color + (p.centre && model.kind === 'super' ? round(carry(g, [0.3, 0.7, 0.1])) : '');
-  })).sort().join('|');
-}
-const sameLook = (model, a, b) => model.group.some((_, h) => look(model, a, h) === look(model, b, 0));
+const sameLook = (model, a, b) => lookOf(model, a) === lookOf(model, b);
 
 // A scrambled state of the kind, its photos taken upright in a shuffled order, and the reading.
 function roundTrip(kind, seed) {
@@ -78,14 +70,26 @@ test('the ring of stickers on a megaminx is not taken for the face of a 3x3, see
 const CHOSEN = Object.keys(TWISTY).filter((k) => TWISTY[k].photos === 'chosen');
 // (Not read here: a Mirror Skewb is by core/mirrorskewb.js, from the sizes of its stickers, and a Clock by core/clock-photo.js.)
 test('the puzzles read only when chosen can be read, and those with no way to be read here cannot', () => {
-  assert.equal(CHOSEN.length, 32);
+  assert.equal(CHOSEN.length, 34);
   for (const kind of CHOSEN) assert.equal(canRead(kind), true, kind);
-  for (const kind of ['mirrorskewb', 'mirrorpyra', 'petaminx', 'square2', 'supersquare1', 'clock']) assert.equal(canRead(kind), false, kind);
+  for (const kind of ['mirrorskewb', 'mirrorpyra', 'supersquare1', 'clock']) assert.equal(canRead(kind), false, kind);
 });
+// Its sides are much alike, and alike upside down: photos turned any way, uneven light, a slant and a near camera.
+for (const [seed, way] of [[4, {}], [27, { any: true, light: 1 }], [16, { tilt: 0.18, away: 6 }], [18, { tilt: 0.18, away: 6 }]])
+  test(`a square2 is read or refused, never read wrong: ${seed} ${JSON.stringify(way)}`, () => {
+    const { model, rs, images } = photosOf('square2', seed, '', way), r = readPhotos('square2', images, { upright: !way.any });
+    if (seed === 18 && !r.ok) return assert.equal(r.error, 'faces'); // too slanted for this one
+    assert.ok(r.ok && r.fits, r.error);
+    assert.ok(sameLook(model, r.state, rs));
+    const p = new Twisty('square2');
+    model.load(p, r.state);
+    assert.ok(solveAny({ twisty: 'square2', state: p.state }).ok);
+  });
+const CLOSE = { teraminx: { size: 1500, fill: 0.9 }, petaminx: { size: 1500, fill: 1.6, margin: 0.04 } };
 for (const kind of CHOSEN) {
   test(`a chosen ${kind} is read back from a photo of each face`, () => {
-    // A Teraminx's stickers are small: its photos are taken large and close.
-    const { model, rs, images } = photosOf(kind, 20, '', kind === 'teraminx' ? { size: 1500, fill: 0.9 } : {});
+    // A Teraminx's and a Petaminx's stickers are small: their photos are taken large and close.
+    const { model, rs, images } = photosOf(kind, 20, '', CLOSE[kind] || {});
     const r = readPhotos(kind, images, { upright: true });
     assert.equal(r.ok, true, r.error);
     assert.ok([r.state, ...r.others].some((s) => sameLook(model, s, rs)), `wrong ${r.wrong.length} fits ${r.fits}`);

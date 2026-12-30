@@ -303,3 +303,42 @@ export function square1State(top, bottom) {
   }
   return pool[2].length || pool[1].length ? null : state;
 }
+
+// ---------- the shapes of a Square-2 ----------
+//
+// Each layer is twelve wedges of 30° in any order: an edge (e), or half a corner, its point on the side
+// that comes first (a) or last (b) going clockwise as seen from the layer's own outside. A layer is written as its
+// twelve letters going that way; there are eight of each in all, and a wedge keeps its letter wherever it is.
+let wedges = null;
+function wedgesOf() {
+  if (wedges) return wedges;
+  const { group, pieces } = new Twisty('square2').built;
+  wedges = { size: pieces.length, e: [], a: [], b: [] }; // per letter: [{ piece, at: 'layer,step' -> the rotation that brings it there }]
+  pieces.forEach((p, j) => {
+    if (Math.abs(p.home[1]) < 0.1) return; // the middle
+    const cap = p.faces.find((f) => f.color && Math.abs(f.normal[1]) > 0.9), at = new Map();
+    let letter;
+    group.forEach((g, r) => {
+      const up = Math.sign(carry(g, p.home)[1]), step = (q) => up * Math.atan2(q[2], q[0]) * 6 / Math.PI;
+      const pts = cap.points.map((q) => carry(g, q)).filter((q) => Math.hypot(q[0], q[2]) > 0.5).sort((x, y) => Math.hypot(y[0], y[2]) - Math.hypot(x[0], x[2]));
+      const ends = pts.map(step), far = ends[0], near = far + (((ends[1] - far) % 12) + 18) % 12 - 6, mid = (far + near) / 2;
+      letter = Math.hypot(pts[0][0], pts[0][2]) < 1.2 ? 'e' : far > near ? 'b' : 'a';
+      at.set(up + ',' + ((Math.round(mid) % 12) + 12) % 12, r);
+    });
+    wedges[letter].push({ piece: j, at });
+  });
+  return wedges;
+}
+// A state of these two layers, the middle as at home; null when there are not eight of each letter.
+export function square2State(top, bottom) {
+  const all = wedgesOf(), used = { e: 0, a: 0, b: 0 }, state = new Array(all.size).fill(0);
+  for (const [layer, up] of [[top, 1], [bottom, -1]])
+    for (let k = 0; k < 12; k++) {
+      const one = all[layer[k]][used[layer[k]]++];
+      if (!one) return null;
+      state[one.piece] = one.at.get(up + ',' + k);
+    }
+  return state;
+}
+// A layer that goes with this one, in any order.
+export const square2Other = (layer) => [...'eab'].map((c) => c.repeat(8 - layer.split(c).length + 1)).join('');

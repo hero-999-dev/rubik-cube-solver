@@ -178,7 +178,7 @@ const deepest = () => (cube.twisty && !cube.alone ? Math.max(...Object.values(cu
 export let wideTurns = 0; // how deep the keys of a puzzle with wide turns go: 0 the outside alone
 export const setWideTurns = (v) => { wideTurns = v; };
 export function buildTurnButtons() {
-  $('turns').classList.remove('many', 'long', 'rows');
+  $('turns').classList.remove('many', 'long', 'rows', 'tight');
   $('turns').style.gridTemplateColumns = '';
   const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
   const button = (text, act) => {
@@ -210,6 +210,7 @@ export function buildTurnButtons() {
     const shown = Object.entries(cube.def.turns).filter(([, def]) => levelOf(def) === wide);
     // The twenty corners of a Redi Dodecahedron stand in two rows.
     $('turns').classList.toggle('rows', shown.length > 12);
+    $('turns').classList.toggle('tight', shown.length > 8 && shown.some(([key]) => key.length > 2));
     $('turns').classList.toggle('many', many);
     $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
     $('turns').replaceChildren(...shown.map(([key]) => column(
