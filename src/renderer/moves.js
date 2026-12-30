@@ -181,6 +181,12 @@ export function buildTurnButtons() {
   $('turns').classList.remove('many', 'long', 'rows', 'tight');
   $('turns').style.gridTemplateColumns = '';
   const column = (buttons) => { const box = document.createElement('div'); box.append(...buttons); return box; };
+  // The keys of a row share one size, small enough for the longest name (style.css).
+  const fill = (columns) => {
+    const names = columns.flatMap((c) => [...c.children].map((b) => b.textContent.length));
+    $('turns').style.setProperty('--chars', Math.max(1, ...names));
+    $('turns').replaceChildren(...columns);
+  };
   const button = (text, act) => {
     const b = document.createElement('button');
     b.textContent = text;
@@ -190,8 +196,8 @@ export function buildTurnButtons() {
   };
   if (cube.clock) {
     // Rubik's Clock: a column for each set of pins up (an hour and three, either way), then y2.
-    $('turns').replaceChildren(...CLOCK_ORDER.map((key) => column([1, -1, 3, -3].map((step) => cube.moveText(key, step))
-      .map((text) => button(text, () => pressTurn(text))))), column([button('y2', () => pressTurn('y2'))]));
+    fill([...CLOCK_ORDER.map((key) => column([1, -1, 3, -3].map((step) => cube.moveText(key, step))
+      .map((text) => button(text, () => pressTurn(text))))), column([button('y2', () => pressTurn('y2'))])]);
     $('turns').classList.add('long');
     return;
   }
@@ -199,7 +205,7 @@ export function buildTurnButtons() {
     // Square-1: each layer that turns (30° and 90° either way) and «/»; two layers, or four (Super Square-1).
     const layers = (cube.def.rounds || ['U', 'D']).length;
     const steps = (i) => [1, -1, 3, -3].map((n) => `(${Array.from({ length: layers }, (_, j) => (j === i ? n : 0)).join(',')})`);
-    $('turns').replaceChildren(...[...Array.from({ length: layers }, (_, i) => steps(i)), ['/']]
+    fill([...Array.from({ length: layers }, (_, i) => steps(i)), ['/']]
       .map((texts) => column(texts.map((text) => button(text, () => pressTurn(text))))));
     return;
   }
@@ -213,7 +219,7 @@ export function buildTurnButtons() {
     $('turns').classList.toggle('tight', shown.length > 8 && shown.some(([key]) => key.length > 2));
     $('turns').classList.toggle('many', many);
     $('turns').classList.toggle('long', wide > 0 && shown.length > 8);
-    $('turns').replaceChildren(...shown.map(([key]) => column(
+    fill(shown.map(([key]) => column(
       [[1, ''], [-1, "'"], [2, '2'], [-2, "2'"]].filter(([step]) => cube.hand[key].steps.includes(step))
         .map(([, suffix]) => button(key + suffix, () => pressTurn(key + suffix))))));
     if (many) {
@@ -221,12 +227,14 @@ export function buildTurnButtons() {
       key.title = t('Dış yüzden seçilen katmana kadar hepsi birlikte döner');
       key.setAttribute('aria-pressed', String(wide > 0));
       key.classList.toggle('on', wide > 0);
-      $('turns').append(column([key]));
+      const last = column([key]);
+      last.style.setProperty('--chars', key.textContent.length); // a narrow column with a short name
+      $('turns').append(last);
       $('turns').style.gridTemplateColumns = `repeat(${$('turns').children.length - 1}, minmax(var(--turn-min, 0px), 1fr)) 34px`;
     }
     return;
   }
   const faces = [...FACES];
   if (cube.n % 2 === 1) faces.push('M', 'E', 'S');
-  $('turns').replaceChildren(...faces.map((f) => column(['', "'", '2'].map((s) => button(f + s, () => userTurn(f, s))))));
+  fill(faces.map((f) => column(['', "'", '2'].map((s) => button(f + s, () => userTurn(f, s))))));
 }

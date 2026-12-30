@@ -278,10 +278,16 @@ progress { accent-color: var(--accent); }
 #controls { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px 14px; }
 /* One column per turn; the columns fill the row up to the controls on the right, and each fills its height. */
 #turns { flex: 1 1 260px; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
-#turns > div { display: grid; grid-auto-rows: minmax(26px, 1fr); gap: 4px; }
-#turns button { min-width: 0; padding: 4px 0; font-family: var(--mono); }
-#turns.many button { font-size: 12px; }
-#turns.long button { font-size: 11px; letter-spacing: -.4px; }
+#turns > div { display: grid; grid-auto-rows: minmax(26px, 1fr); gap: 4px; container-type: inline-size; }
+/* A name stays on its key whatever the font: --chars is the longest name's letters (moves.js), a letter of
+   the widest --mono takes .605 of the size, and 3px are the key's borders and a hair. */
+#turns button {
+  min-width: 0; padding: 4px 0; font-family: var(--mono);
+  font-size: min(var(--key, var(--fs-body)), calc((100cqw - 3px + var(--chars, 1) * var(--closer, 0) * 1px) / (var(--chars, 1) * .605)));
+  letter-spacing: calc(var(--closer, 0) * -1px);
+}
+#turns.many { --key: 12px; }
+#turns.long { --key: 11px; --closer: .4; }
 #turns.rows { grid-auto-flow: row; grid-template-columns: repeat(10, minmax(var(--turn-min, 0px), 1fr)); }
 #turns.rows button { font-size: 11px; line-height: 1.1; letter-spacing: -.4px; text-wrap: balance; }
 #turns button.on { border-color: var(--accent); background: var(--accent-2); }
@@ -638,7 +644,7 @@ code.mv.long { white-space: normal; }
 }
 @media (max-width: 1180px) {
   /* Twelve turns with names of three letters (Megaminx). */
-  #turns.tight button { font-size: 11px; letter-spacing: -.4px; }
+  #turns.tight { --key: 11px; --closer: .4; }
 }
 @media (max-height: 720px) {
   #bar, #controls, #solution { padding-top: 6px; padding-bottom: 6px; }
