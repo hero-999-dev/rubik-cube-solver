@@ -1,4 +1,5 @@
 // The puzzle box at the top left: the list of puzzles under their headings, opened as a grid.
+import { readsShape } from '../core/shape-photo.js';
 import { t, maybe } from './i18n.js';
 import { $, PUZZLE_GROUPS, PUZZLE_LABEL, puzzle } from './state.js';
 import { canRead } from '../core/layout.js';
@@ -44,7 +45,7 @@ export function namePick() {
 // The box in the chat that says which puzzle the photos show. It names the puzzle on screen, and one
 // picked there comes on screen: photos are read as that puzzle and no other. It lists the puzzles
 // that can be built from photos, with the one on screen before them when that one cannot.
-export const fromPhotos = (name) => /^(\d+)x\1$/.test(name) || ['mirror', 'mirror2', 'mirrorskewb', 'clock', 'gear', 'mixup', 'picture', 'sudoku'].includes(name) || canRead(name);
+export const fromPhotos = (name) => /^(\d+)x\1$/.test(name) || ['mirror', 'mirror2', 'mirrorskewb', 'clock', 'gear', 'mixup', 'picture', 'sudoku'].includes(name) || canRead(name) || readsShape(name);
 function fillPhotoKind() {
   const box = $('photo-kind'), option = (name) => new Option(maybe(PUZZLE_LABEL[name] || name), name);
   box.replaceChildren(...PUZZLE_GROUPS.map(([title, list]) => {

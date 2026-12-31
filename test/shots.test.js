@@ -52,7 +52,7 @@ function photosOf(kind, seed, look = '', { any = false, h = 0, moves, ...way } =
   return { model, rs, images, order };
 }
 
-test('every twisty puzzle and the void and super cubes can be read; the shape puzzles cannot', () => {
+test('every twisty puzzle and the void and super cubes can be read here; the shape puzzles cannot (core/shape-photo.js reads those)', () => {
   for (const kind of ['pyraminx', 'skewb', 'diamond', 'dino', 'tower', 'floppy', 'domino', 'cuboid334', 'cuboid344', 'cuboid355', 'fto', 'megaminx', 'kilominx', 'square1', 'void', 'super']) {
     assert.equal(canRead(kind), true, kind);
   }

@@ -8,6 +8,7 @@ import { TOGETHER } from '../core/shots.js';
 import { MEASURED } from './photos-mirror.js';
 import { CLOCK_SHOTS } from './photos-clock.js';
 import { SOLID } from './photos-solid.js';
+import { readsShape } from '../core/shape-photo.js';
 import { readsOwn, facesWanted } from './photos-puzzle.js';
 
 // Phone photos are far bigger than the model needs; 1568 px on the long side is plenty.
@@ -114,6 +115,7 @@ export function renderTray() {
   const mixedCount = pictured ? pending.filter((p) => !p.solved).length : pending.length;
   $('off-note').textContent = !pending.length ? ''
     : puzzle === 'clock' ? t('{n}/{need} fotoğraf · iki yüzden birer tane, tam karşıdan, 12 üstte', { n: pending.length, need: CLOCK_SHOTS })
+    : readsShape(puzzle) ? t('{n}/6 fotoğraf · dönen altı katmanın her birine tam karşıdan bir tane', { n: pending.length })
     : !SOLID[puzzle] && mixedCount > (other || 6) && !MEASURED.includes(puzzle) && !TOGETHER.includes(puzzle) ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
     : digits || SOLID[puzzle] ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })

@@ -1,5 +1,6 @@
 // The built-in check, the parts that work the net and the photos: drawn pictures go the way dropped
 // photos go.
+import { shapeFromPhotos } from './photos-shape.js';
 import { Cube, FACES, scramble, faceCell } from '../core/cube.js';
 import { rotateFace, isValid } from '../core/validate.js';
 import { COLOR_HEX, colorsShown, cssOf } from './view3d.js';
@@ -237,10 +238,10 @@ export async function clockSelfTest() {
   return { built, same, solved: !!found && cube.isSolved() };
 }
 
-// A mixed Gear Cube and Mixup Cube pictured from all six sides as the app draws them, read back and solved.
+// A mixed Gear Cube, Mixup Cube and Fisher Cube pictured from all six sides as the app draws them, read back and solved.
 export async function solidSelfTest() {
   const out = {};
-  for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"]]) {
+  for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"], ['fisher', "R U F2 L' B D2 R'"]]) {
     setPuzzle(kind);
     cube.reset().apply(mix);
     view.setCube(cube);
@@ -261,7 +262,7 @@ export async function solidSelfTest() {
     camera.up.set(0, 1, 0);
     view.resetCamera();
     setPuzzle('3x3');
-    out[kind] = await solidFromPhotos(photos, kind);
+    out[kind] = await (kind === 'fisher' ? shapeFromPhotos : solidFromPhotos)(photos, kind);
     const found = out[kind] && await solve();
     if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
     out[kind + 'Solved'] = !!found && cube.isSolved();

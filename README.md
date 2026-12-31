@@ -34,7 +34,11 @@ or the copy on GitHub Pages, built from this repository:
   Redi, Ivy, Rex, Fadi, the fused and the big-block cube, 1x2x3, 2x2x4, 2x3x4, 4x4x5, Pyraminx Crystal, Redi
   Dodecahedron, Dino (4 colours), Bicube, Alcatraz, Square-0, Master Kilominx, Teraminx (large, close
   photos), Pentultimate and Starminx I and II: one photo of each face, the top up on the side faces. The app never offers these for
-  another puzzle. The rest are set by hand, on the net or on the 3D puzzle.
+  another puzzle.
+- **11 shape cubes from photos:** Fisher 3x3 and 4x4, Windmill, Axis, Morphix 3x3, 4x4 and 5x5, Octahedron, Barrel,
+  Pyramorphix and Dodecahedron. Take six photos, one straight on to each side that turns (not to a corner), in any
+  order; reading takes 10 to 60 seconds. Pieces of the Morphix 5x5 look so much alike that its result is marked as a guess.
+  The rest (Ghost, Mirror 4x4 to 7x7, Mirror Pyraminx, Super Square-1) are set by hand, on the net or on the 3D puzzle.
 - **4x4, 5x5 and Skewb from two photos:** one photo of each of two opposite corners shows every
   sticker, so nothing is guessed; both photos are needed.
 - **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six
