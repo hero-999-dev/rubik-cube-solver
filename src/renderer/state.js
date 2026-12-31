@@ -31,25 +31,26 @@ setTheme(localStorage.getItem('theme'));
 translatePage(document);
 // The puzzles in the order of the list at the top left, those that are alike under one heading.
 export const PUZZLE_GROUPS = [
-  // The WCA's events first (as the shops list them), then the families.
+  // The WCA's events first (as the shops list them), then the families. An event that gives a family
+  // its name stands at the head of that family too.
   ['WCA', ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7', 'megaminx', 'pyraminx', 'skewb', 'square1', 'clock']],
   ['NxN küpler', ['8x8', '9x9', '10x10', '11x11', '12x12', '13x13', '14x14', '15x15', '16x16', '17x17', '18x18', '19x19', '20x20', '21x21']],
   ['3x3 türleri', ['void', 'super', 'picture', 'sudoku', 'bicube', 'fused', 'bigblock', 'alcatraz', 'gear', 'mixup']],
   ['Ayna küpler', ['mirror2', 'mirror', 'mirror4', 'mirror5', 'mirror6', 'mirror7', 'mirrorskewb', 'mirrorpyra']],
   ['Şekil modları', ['fisher', 'fisher4', 'windmill', 'ghost', 'axis', 'morphix', 'morphix4', 'morphix5', 'pyramorphix', 'octa', 'barrel', 'dodeca2']],
   ['Küboidler', ['cuboid123', 'floppy', 'tower', 'cuboid224', 'domino', 'cuboid234', 'cuboid334', 'cuboid344', 'cuboid355', 'cuboid445']],
-  ['Pyraminx ailesi', ['minipyraminx', 'tetraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx', 'pyraminx6', 'jing']],
-  ['Skewb ailesi', ['masterskewb', 'diamond', 'ultimate']],
+  ['Pyraminx ailesi', ['pyraminx', 'minipyraminx', 'tetraminx', 'pyraminxduo', 'masterpyraminx', 'professorpyraminx', 'pyraminx6', 'jing']],
+  ['Skewb ailesi', ['skewb', 'masterskewb', 'diamond', 'ultimate']],
   ['Köşeden dönenler', ['dino', 'dino4', 'redi', 'rex', 'ivy', 'fadi', 'fto', 'helicopter', 'curvycopter']],
-  ['Megaminx ailesi', ['kilominx', 'gigaminx', 'teraminx', 'petaminx', 'masterkilominx', 'redidodeca', 'crystal', 'pentultimate', 'starminx1', 'starminx2']],
-  ['Square-1 ailesi', ['square0', 'square2', 'supersquare1']],
+  ['Megaminx ailesi', ['megaminx', 'kilominx', 'gigaminx', 'teraminx', 'petaminx', 'masterkilominx', 'redidodeca', 'crystal', 'pentultimate', 'starminx1', 'starminx2']],
+  ['Square-1 ailesi', ['square1', 'square0', 'square2', 'supersquare1']],
 ];
 // A puzzle no heading names yet goes under the last one, so that none is ever missing from the list.
 {
   const named = new Set(PUZZLE_GROUPS.flatMap(([, list]) => list));
   PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
 }
-export const PUZZLES = PUZZLE_GROUPS.flatMap(([, list]) => list);
+export const PUZZLES = [...new Set(PUZZLE_GROUPS.flatMap(([, list]) => list))]; // each one once, where it comes first
 export const PUZZLE_LABEL = { mirror: 'Mirror 3x3', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label, gear: GEAR.label, mixup: MIXUP.label };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.

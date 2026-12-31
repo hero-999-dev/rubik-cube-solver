@@ -59,6 +59,7 @@ function fillPhotoKind() {
   $('photo-kind-help').hidden = fromPhotos(puzzle);
 }
 $('photo-kind').addEventListener('change', () => {
+  if ($('photo-kind').value === puzzle) return; // the same puzzle under its other heading
   setPuzzle($('photo-kind').value);
   offerLast();
 });

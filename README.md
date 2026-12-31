@@ -17,7 +17,7 @@ or the copy on GitHub Pages, built from this repository:
   3x3x4, 3x4x4, 3x5x5, 4x4x5, FTO, Megaminx, Pyraminx
   Crystal, Gigaminx, Teraminx, Petaminx, Kilominx, Master Kilominx, Redi Dodecahedron,
   Pentultimate, Starminx I, Starminx II, Square-0, Square-1, Square-2, Super Square-1 and Rubik's Clock (both
-  sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles.
+  sides, pins and wheels; solved in at most 15 moves). The list opens with the WCA puzzles; Pyraminx, Skewb, Megaminx and Square-1 stand in their families too.
 - **Cube from photos:** take one photo of each of the six faces. The app reads the stickers
   itself, as the puzzle named in the box in the chat (the one on screen until you pick another);
   if they look like a different puzzle, it offers that one. Plain cubes are read by colour, the mirror cube (3x3 and 2x2) and the Mirror Skewb by the size of their pieces.
