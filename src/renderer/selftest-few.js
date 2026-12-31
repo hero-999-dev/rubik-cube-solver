@@ -132,7 +132,8 @@ export async function fewSelfTest() {
   wrong[27] = truth.find((c) => c !== truth[27] && c !== truth[31] && c !== truth[35]);
   await corner(wrong, 3, -1);
   await go();
-  out.misread = countMarks(cube).guess > 0 || said().querySelectorAll('button').length > 0;
+  // The reader may also see which square was wrong and give the cube itself.
+  out.misread = countMarks(cube).guess > 0 || said().querySelectorAll('button').length > 0 || same(truth, cube.facelets(), 3);
   await corner(truth, 3, -1);
   await go();
   out.retaken = !countMarks(cube).guess && same(truth, cube.facelets(), 3);

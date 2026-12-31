@@ -250,7 +250,7 @@ export function layPattern(blobs, slots, close = false) {
 
 // The colour of a slot under `map`: the middle value of red, green and blue over the inner part
 // of the sticker. Null when most of it lies outside the picture.
-export function colourAt(seen, slot, map, share = SAMPLE) {
+export function colourAt(seen, slot, map, share = SAMPLE, dull = false) {
   const { rgb, w, h } = seen;
   const poly = slot.poly.map(([x, y]) => [slot.xy[0] + (x - slot.xy[0]) * share, slot.xy[1] + (y - slot.xy[1]) * share]);
   const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
@@ -279,8 +279,18 @@ export function colourAt(seen, slot, map, share = SAMPLE) {
     }
   if (!tried || R.length < tried * 0.6) return null;
   const mid = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+  if (dull) {
+    // The quarter of the points a shine reached least, and how unlike the brightest quarter they are.
+    const at = R.map((_v, i) => i).sort((a, b) => R[a] + G[a] + B[a] - R[b] - G[b] - B[b]), q = Math.max(3, at.length >> 2);
+    const of = (list) => [R, G, B].map((c) => mid(list.map((i) => c[i])));
+    const low = of(at.slice(0, q)), high = of(at.slice(-q));
+    // A shine adds as much to red, green and blue; the edge of a shadow takes a share of each.
+    const more = Math.min(...low.map((v, k) => high[k] - v));
+    return { rgb: more > SHINE ? low : [mid(R), mid(G), mid(B)], shine: more > SHINE ? more : 0 };
+  }
   return [mid(R), mid(G), mid(B)];
 }
+const SHINE = 25; // a sticker this much brighter at one end than at the other (0-255) has a shine or a shadow's edge on it
 
 // One photo: which kind of face it shows (a class of the model) and the colour of each slot.
 // Returns { ok, cls, count, colors: per slot of the class's ref plane (null where unseen) }.
@@ -397,19 +407,54 @@ export function shareOut(cost, room) {
   }
   return at;
 }
+// The light on each sticker when a shadow may lie on part of a photo: in each photo the straight edge is
+// sought with a light of its own on either side that brings its stickers nearest to the colours; no edge when
+// that is nearly as good.
+const LIGHTS = Array.from({ length: 19 }, (_x, i) => 0.7 * 1.075 ** i); // up to 2.6 times as bright
+function lightOn(seen, centres, photo, spot, trust, gain, pick = null) {
+  const out = new Array(seen.length).fill(1);
+  for (const ph of new Set(photo)) {
+    const mine = photo.map((_p, i) => i).filter((i) => photo[i] === ph);
+    const miss = mine.map((i) => LIGHTS.map((k) => {
+      const p = lab(seen[i].map((v) => Math.min(255, v * gain * k)));
+      return Math.min(900, ...(pick ? [centres[pick[i]]] : centres).map((c) => apart(p, c) ** 2)) * (trust ? trust[i] : 1);
+    }));
+    const best = (side) => {
+      let least = { sum: 0, k: 1 };
+      if (side.length) least = { sum: Infinity, k: 1 };
+      if (side.length) LIGHTS.forEach((k, j) => { const sum = side.reduce((t, m) => t + miss[m][j], 0) + EVEN * Math.log(k) ** 2; if (sum < least.sum) least = { sum, k }; });
+      return least;
+    };
+    const all = mine.map((_i, m) => m), whole = best(all);
+    let got = { sum: whole.sum - EDGE, sides: [[all, whole.k]] };
+    for (let a = 0; a < 12; a++) {
+      const [c, s] = [Math.cos((a * Math.PI) / 12), Math.sin((a * Math.PI) / 12)], at = mine.map((i) => c * spot[i][0] + s * spot[i][1]);
+      const order = all.slice().sort((x, y) => at[x] - at[y]);
+      for (let cut = 1; cut < order.length; cut++) {
+        if (at[order[cut]] - at[order[cut - 1]] < 1e-6) continue;
+        const [one, two] = [order.slice(0, cut), order.slice(cut)], [p, q] = [best(one), best(two)];
+        if (p.sum + q.sum < got.sum) got = { sum: p.sum + q.sum, sides: [[one, p.k], [two, q.k]] };
+      }
+    }
+    for (const [side, k] of got.sides) for (const m of side) out[mine[m]] = k;
+  }
+  return out;
+}
+const EVEN = 60, EDGE = 150; // what a light far from even, and an edge, must be worth
 // More stickers than this are shared out by shareOut.
 const MANY = 700;
 
 // Shares the colours seen out among the puzzle's colours, each taking `counts` of them.
 // Returns per seen colour { letter, cost: letter → how far worse that letter fits }. photo: per
 // seen colour the photo it came from, so that each photo's light is matched on its own.
-export function shareColours(seen, counts, photo = null) {
+export function shareColours(seen, counts, photo = null, { spot = null, trust = null, want = null } = {}) {
   const letters = Object.keys(counts);
   // The light of the photos: the bright stickers are taken as about as bright as the paint.
   const tops = seen.map((c) => Math.max(...c)).sort((a, b) => a - b);
   const gain = Math.min(2.5, Math.max(0.7, 235 / Math.max(1, tops[Math.floor(tops.length * 0.9)])));
   const light = new Map();
-  const shine = (i) => gain * (photo ? light.get(photo[i]) ?? 1 : 1);
+  const local = spot && new Float64Array(seen.length).fill(1); // the light on each sticker, where a shadow lies on part of a photo
+  const shine = (i) => gain * (photo ? light.get(photo[i]) ?? 1 : 1) * (local ? local[i] : 1);
   let pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * shine(i)))));
   let centres = letters.map((l) => lab(PAINT[l] || [128, 128, 128]));
   // Capacities scaled when not every sticker was seen.
@@ -418,12 +463,26 @@ export function shareColours(seen, counts, photo = null) {
   letters.forEach((l, li) => { for (let k = 0; k < Math.ceil((counts[l] * seen.length) / total) + 1; k++) columns.push(li); });
   const room = letters.map((_, li) => columns.filter((c) => c === li).length);
   let pick = null;
+  const meet = () => letters.map((_l, li) => {
+    const mine = pts.filter((_, i) => pick[i] === li && (!trust || trust[i] === 1));
+    return mine.length ? [0, 1, 2].map((k) => mine.reduce((s, p) => s + p[k], 0) / mine.length) : centres[li];
+  });
+  if (want) {
+    // The colours the pieces placed before ask for: the light and the colours are measured with them first.
+    pick = want.map((l) => letters.indexOf(l));
+    for (let turn = 0; turn < 3; turn++) {
+      centres = meet();
+      if (local) lightOn(seen, centres, photo, spot, trust, gain, pick).forEach((v, i) => { local[i] = v; });
+      pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * gain * (local ? local[i] : 1)))));
+    }
+    centres = meet();
+  }
   for (let round = 0; round < 8; round++) {
-    const cost = (list) => pts.map((p) => list.map((li) => apart(p, centres[li]) ** 2));
+    const cost = (list) => pts.map((p, i) => list.map((li) => apart(p, centres[li]) ** 2 * (trust ? trust[i] : 1)));
     const got = pts.length > MANY ? shareOut(cost(letters.map((_, li) => li)), room) : assign(cost(columns)).map((j) => columns[j]);
     const settled = pick && got.every((v, i) => v === pick[i]);
     pick = got;
-    if (photo && round < 4) {
+    if (photo && !local && round < 4) {
       // Each photo's light: how much brighter its stickers are than the colours they were given.
       const ratios = new Map();
       seen.forEach((c, i) => {
@@ -439,17 +498,18 @@ export function shareColours(seen, counts, photo = null) {
       }
       if (moved) pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * shine(i)))));
     }
+    if (local && round < 6) {
+      lightOn(seen, centres, photo, spot, trust, gain).forEach((v, i) => { local[i] = v; });
+      pts = seen.map((c, i) => lab(c.map((v) => Math.min(255, v * gain * local[i]))));
+    }
     if (settled && round >= 4) break;
-    centres = letters.map((l, li) => {
-      const mine = pts.filter((_, i) => pick[i] === li);
-      return mine.length ? [0, 1, 2].map((k) => mine.reduce((s, p) => s + p[k], 0) / mine.length) : centres[li];
-    });
+    centres = meet();
   }
   const spread = Math.max(6, pts.map((p, i) => apart(p, centres[pick[i]])).sort((a, b) => a - b)[Math.floor(pts.length / 2)]);
   return pts.map((p, i) => {
     const own = apart(p, centres[pick[i]]);
     const cost = {};
-    letters.forEach((l, li) => { cost[l] = li === pick[i] ? 0 : Math.min(3, Math.max(0.4, (apart(p, centres[li]) - own) / spread + 0.4)); });
+    letters.forEach((l, li) => { cost[l] = li === pick[i] ? 0 : Math.min(3, Math.max(0.4, (apart(p, centres[li]) - own) / spread + 0.4)) * (trust ? trust[i] : 1); });
     return { letter: letters[pick[i]], cost };
   });
 }
@@ -462,7 +522,7 @@ const TAU = 2 * Math.PI;
 // How far off upright (radians) a photo taken top up may lie: every way its face can stand within it is
 // tried, as on a puzzle of many faces the photo may lie nearer to another face's way than its own.
 const LEAN = 0.3;
-function layPhotos(model, shots) {
+function layPhotos(model, shots, beside = false) {
   const { planes, places, classes } = model;
   const base = [];
   let total = 0;
@@ -522,7 +582,7 @@ function layPhotos(model, shots) {
   };
   const width = wide(model) ? BOX_BEAM : BEAM;
   const ways = shots.map((_, i) => spotsOf(i));
-  if (chosen(model) && !BOX_SHOTS.includes(model.kind) && shots.length === planes.length) {
+  if ((beside || chosen(model)) && !BOX_SHOTS.includes(model.kind) && shots.length === planes.length) {
     // Face by face, each the one that shares most pieces with those laid before it, and every photo
     // left tried on it: the colours then tell from the second photo on. Photo by photo, the first
     // few of a puzzle of twelve faces lie apart, in more ways than are kept, all as good.
@@ -584,7 +644,7 @@ export function placePieces(model, seenAt, placeSlots, extra) {
     if (g) { g.places.push(pi); for (const j of pieces) g.pieces.add(j); } else groups.push({ places: [pi], pieces });
   });
   let cost = 0;
-  const wrong = [];
+  const wrong = [], asked = [];
   for (const g of groups) {
     const pieces = [...g.pieces];
     const best = g.places.map((pi) => {
@@ -604,10 +664,10 @@ export function placePieces(model, seenAt, placeSlots, extra) {
       const { c, fit } = best[k].get(pieces[pick[k]]);
       cost += c;
       rs[fit.piece] = fit.r;
-      placeSlots[pi].forEach((at, s) => { const o = seenAt[at]; if (o && o.letter !== fit.colors[s]) wrong.push(at); });
+      placeSlots[pi].forEach((at, s) => { const o = seenAt[at]; asked[at] = fit.colors[s]; if (o && o.letter !== fit.colors[s]) wrong.push(at); });
     });
   }
-  return { rs, cost, wrong };
+  return { rs, cost, wrong, asked };
 }
 
 // ---------- 4. the whole puzzle turned ----------
@@ -816,7 +876,7 @@ function twins(model) {
 // places, of one look or of two (the photos cannot tell them apart, the turns can). Null when neither is.
 function madeBy(model, can, rs) {
   if (can(rs)) return rs;
-  if (!chosen(model) || TWISTY[model.kind].deep) return null;
+  if (TWISTY[model.kind]?.deep) return null;
   const list = twins(model), { mul } = model;
   const swap = (from, [a, b, g, back]) => { const to = Array.from(from); to[a] = mul[from[b]][g]; to[b] = mul[from[a]][back]; return to; };
   for (const one of list) { const to = swap(rs, one); if (can(to)) return to; }
@@ -911,7 +971,7 @@ function readShaped(kind, images, upright) {
     tries++;
     const reads = seen.map((sn, i) => readSeen(sn, model, [kinds[i]]));
     if (reads.some((r) => !r.ok)) continue;
-    const r = fromReads(model, reads, { upright });
+    const r = readOnce(model, reads, { upright });
     if (r.ok && (!out || (r.fits && !out.fits) || (r.fits === out.fits && r.cost < out.cost))) out = r;
   }
   return out || { ok: false, error: 'faces', photos: seen.map((_, i) => i) };
@@ -1007,19 +1067,52 @@ export function sizeOff(model, { cls, map, hits, seen }) {
 }
 
 // The same from what readShot gave for each photo.
+const UNMADE = 4;
 export function fromReads(model, reads, { upright = false } = {}) {
+  const first = readOnce(model, reads, { upright });
+  if ((first.ok ? first.fits && !first.wrong.length : first.error !== 'pieces') || reads.some((r) => !r.seen)) return first;
+  // The pieces do not agree with the colours: they are shared out again with an eye to a shadow on part
+  // of a photo and to stickers with a shine, and then with the colours the pieces themselves ask for.
+  // Believed only when the pieces agree with it better.
+  let best = first;
+  const good = () => best.ok && best.fits && !best.wrong.length;
+  // Colours that turns cannot make weigh as much as a few stickers read wrong, not as much as many.
+  const off = (r) => (r.ok ? r.wrong.length + (r.fits ? 0 : UNMADE) : Infinity);
+  for (const how of ['', 'shine', 'shadow', 'both']) {
+    let r = readOnce(model, reads, { upright, how, beside: true });
+    for (let turn = 0; r.ok && turn < 4; turn++) {
+      if (off(r) < off(best)) best = r;
+      if (good()) return best;
+      const next = readOnce(model, reads, { upright, how: 'both', beside: true, asked: r.asked });
+      if (!next.ok || next.wrong.length >= r.wrong.length) break;
+      r = next;
+    }
+  }
+  return best;
+}
+function readOnce(model, reads, { upright = false, how = '', beside = false, asked = null } = {}) {
   reads = shareClasses(model, reads);
   if (!reads) return { ok: false, error: 'kinds' };
   const flat = [];
   reads.forEach((r, i) => r.colors.forEach((c, k) => { if (c) flat.push({ i, k, c }); }));
-  const named = shareColours(flat.map((f) => f.c), model.counts, flat.map((f) => f.i));
+  const slotOf = (f) => model.planes[model.classes[reads[f.i].cls].ref].slots[f.k];
+  let trust = null;
+  if (how === 'both' || how === 'shine') {
+    trust = flat.map((f) => {
+      const c = colourAt(reads[f.i].seen, slotOf(f), reads[f.i].map, 0.8, true);
+      if (!c || !c.shine) return 1;
+      f.c = c.rgb;
+      return Math.max(0.15, 1 - c.shine / 90);
+    });
+  }
+  const named = shareColours(flat.map((f) => f.c), model.counts, flat.map((f) => f.i), { trust, want: asked && flat.map((f) => asked[f.i][f.k]), spot: how === 'both' || how === 'shadow' ? flat.map((f) => slotOf(f).xy) : null });
   const shots = reads.map((r) => ({ cls: r.cls, colors: r.colors.map(() => null), turn: upright ? Math.atan2(r.map[2], r.map[0]) : null }));
   flat.forEach((f, n) => { shots[f.i].colors[f.k] = named[n]; });
   // Each kind of face must have as many photos as the puzzle has faces of it.
   const need = model.classes.map((c) => c.planes.length);
   const have = model.classes.map((_, ci) => shots.filter((s) => s.cls === ci).length);
   if (need.some((n, ci) => n !== have[ci])) return { ok: false, error: 'kinds', need, have };
-  const { beam, placeSlots, base } = layPhotos(model, shots);
+  const { beam, placeSlots, base } = layPhotos(model, shots, beside);
   const super_ = model.kind === 'super';
   const tried = [];
   beam.sort((a, b) => a.cost - b.cost);
@@ -1080,7 +1173,7 @@ export function fromReads(model, reads, { upright = false } = {}) {
   best.way.spots.forEach((spot, i) => spot.perm.forEach((sk, k) => { where[base[spot.plane] + sk] = { photo: i, slot: k }; }));
   // A model with a base (a Square-1 out of cube shape) reads rotations from there.
   const whole = (st) => (model.base ? st.map((r, j) => model.mul[r][model.base[j]]) : st);
-  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), faces: best.way.spots.map((s) => s.plane), cost: best.cost, fits: best.settled.off === 0 && !!best.can };
+  return { ok: true, state: whole(rs), others: others.map(whole), wrong: best.wrong.map((at) => where[at]), asked: best.way.spots.map((spot) => spot.perm.map((sk) => best.asked[base[spot.plane] + sk])), faces: best.way.spots.map((s) => s.plane), cost: best.cost, fits: best.settled.off === 0 && !!best.can };
 }
 
 // ---------- 6. a Square-1 in any shape ----------
@@ -1185,7 +1278,7 @@ function readLaid(tried, seen, sidePlanes, orders, [tops, bottoms], upright) {
       reads[i] = readAt(seen[i], t.m, pi, map);
     });
     if (reads.some((r) => !r)) continue;
-    const r = fromReads(t.m, reads, { upright });
+    const r = readOnce(t.m, reads, { upright });
     if (r.ok && (!out || r.cost < out.cost - 1e-9 || (!out.fits && r.fits && r.cost < out.cost + 1e-9))) out = r;
     if (out?.cost < 0.5 && out.fits) break;
   }
@@ -1382,7 +1475,7 @@ function readSquare1(images, { upright = false, kind = 'square1' } = {}) {
     const m = photoModel(kind, st);
     const reads = seen.map((sn, i) => readSeen(sn, m, only[i], turns[i]));
     if (reads.some((r) => !r.ok)) continue;
-    const r = fromReads(m, reads, { upright });
+    const r = readOnce(m, reads, { upright });
     if (r.ok && (!out || r.cost < out.cost)) out = r;
   }
   if (out) return out;

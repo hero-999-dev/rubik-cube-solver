@@ -323,3 +323,28 @@ test('too few photos of a Megaminx still look like it, and photos of another puz
   // Without part, a puzzle with more faces than there are photos is not weighed.
   assert.equal(photoKinds(mega.slice(0, 6), ['megaminx']).kinds[0].fit, -Infinity);
 });
+
+// A shadow's edge across the puzzle, a warm lamp, or a lamp mirrored in the stickers: the first sharing out
+// of the colours goes wrong, the pieces then set it right.
+function spoil(image, way, rnd) {
+  const { width: w, height: h, data } = image, out = new Uint8ClampedArray(data);
+  const a = rnd() * 2 * Math.PI, off = (rnd() - 0.5) * 0.2, x = 0.3 + rnd() * 0.4, y = 0.3 + rnd() * 0.4;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const u = i / w, v = j / h, side = (u - 0.5) * Math.cos(a) + (v - 0.5) * Math.sin(a) - off;
+    const dim = way === 'shadow' ? 0.52 + 0.48 * Math.max(0, Math.min(1, (side + 0.015) / 0.03)) : 1;
+    const glow = way === 'glare' ? 230 * Math.exp(-((u - x) ** 2 + (v - y) ** 2) / 0.008) : 0;
+    for (let k = 0; k < 3; k++) out[(j * w + i) * 4 + k] = data[(j * w + i) * 4 + k] * dim + glow;
+  }
+  return { data: out, width: w, height: h };
+}
+for (const [kind, way, seed] of [['megaminx', 'shadow', 11], ['kilominx', 'shadow', 11], ['fto', 'shadow', 11], ['skewb', 'glare', 11]])
+  test(`${kind}: photos with a ${way} on them are read`, () => {
+    const model = photoModel(kind), rnd = seeded(seed), was = Math.random, puzzle = new Twisty(kind);
+    Math.random = rnd;
+    try { puzzle.apply(puzzle.scramble().join(' ')); } finally { Math.random = was; }
+    const images = model.planes.map((pl) => spoil(shoot(model, puzzle.state, pl.n, { turn: (rnd() - 0.5) * 0.3, tilt: 0.08, random: rnd }), way, rnd));
+    const r = readPhotos(kind, images, { upright: true });
+    assert.ok(r.ok, r.error);
+    assert.ok(r.fits, 'the turns can make it');
+    assert.ok([r.state, ...r.others].some((s) => lookOf(model, s) === lookOf(model, puzzle.state)), 'the puzzle photographed');
+  });
