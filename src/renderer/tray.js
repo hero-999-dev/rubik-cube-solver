@@ -1,7 +1,7 @@
 // The photos waiting to be sent: the tray above the text box, turning a photo, and the big view of one.
 import { t } from './i18n.js';
 import { $, CORNER_SHOTS, guideWay, puzzle } from './state.js';
-import { pending, FACE_TR, note } from './chat.js';
+import { pending, FACE_TR, note, unread } from './chat.js';
 import { showPhotoKind } from './picker.js';
 import { drawSmall, hasFace, openMark, pasteFaces, readWhenAll, turnFaceOf } from './mark.js';
 import { TOGETHER } from '../core/shots.js';
@@ -26,6 +26,12 @@ async function shrink(file) {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode'))), 'image/jpeg', 0.9));
 }
 
+// Nothing measured on a photo holds once it is turned. That it is the puzzle chosen was the user's word, and stays.
+function forgetRead(p) {
+  const { sure } = p;
+  Object.assign(unread(p), { sure, others: null, more: null, guess: null, twin: false, fault: null });
+}
+
 // A photo waiting in the tray turned by quarters: always from the photo as it came, so turning it
 // round and back loses nothing. Turns are made one after the other; send waits for them.
 function turnPhoto(p, quarters) {
@@ -33,8 +39,7 @@ function turnPhoto(p, quarters) {
   p.turned = (((p.turned || 0) + quarters) % 4 + 4) % 4;
   // Corners set by hand turn with the photo: a quarter to the right takes the bottom left one to the top left.
   for (let n = ((quarters % 4) + 4) % 4; p.corners && n > 0; n--) p.corners = [p.corners[3], p.corners[0], p.corners[1], p.corners[2]].map(([u, v]) => [1 - v, u]);
-  p.grid = p.others = p.more = p.guess = null;
-  p.sought = p.twin = false;
+  forgetRead(p);
   const want = p.turned;
   p.ready = (p.ready || Promise.resolve()).then(async () => {
     if (p.turned !== want) return; // a later turn will draw it
@@ -51,6 +56,7 @@ function turnPhoto(p, quarters) {
     if (!blob || p.turned !== want) return;
     const old = p.url;
     p.blob = blob;
+    forgetRead(p); // what was read of the picture before this one while it was drawn
     p.url = URL.createObjectURL(blob);
     if (pending.includes(p)) renderTray();
     if (preview && preview.list[preview.at] === p) drawPreview();

@@ -12,7 +12,7 @@ globalThis.Option = class {};
 const A = 'const app = globalThis.trayApp;\n';
 const STUBS = {
   'state.js': A + 'export const $ = app.$; export let puzzle = ""; app.open = (kind) => { puzzle = kind; }; export const CORNER_SHOTS = app.corners, guideWay = app.way;',
-  'chat.js': A + 'export const pending = app.pending, FACE_TR = {}, note = 0;',
+  'chat.js': A + 'export const pending = app.pending, FACE_TR = {}, note = 0, unread = (p) => p;',
   'picker.js': 'export const showPhotoKind = () => {};',
   'mark.js': 'export const drawSmall = () => {}, hasFace = () => false, openMark = hasFace, pasteFaces = async () => {}, readWhenAll = pasteFaces, turnFaceOf = hasFace;',
   'photos-mirror.js': 'export const MEASURED = [];',

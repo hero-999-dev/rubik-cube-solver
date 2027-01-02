@@ -111,6 +111,19 @@ export function toFaceLetters(colors, n) {
   return out.includes(undefined) ? null : out;
 }
 
+// { colour: its home face } of a real cube of any size, null when they cannot be told. With given (such a
+// map) it is returned if the cube's pieces are made that way, however the cube is held; null if not.
+export function colourFaces(colors, n, given = null) {
+  const s = n % 2 ? 3 : 2, small = n > 3 ? skeleton(colors, n) : colors, letters = toFaceLetters(small, s);
+  if (!letters) return null;
+  const own = Object.fromEntries(small.map((c, i) => [c, letters[i]]));
+  if (!given) return own;
+  // The same six colours, and round every corner in the same order.
+  if (Object.keys(own).some((c) => !given[c])) return null;
+  const real = (piece) => CORNERS.some((name) => (name + name).includes(piece));
+  return tables(s).corners.every((idx) => real(idx.map((i) => given[small[i]]).join(''))) ? given : null;
+}
+
 // True when the face-letter list is a state turning can reach.
 export function reachable(f, n) {
   if (n === 2) return cornerPerm(f, 2) !== null;

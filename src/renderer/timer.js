@@ -6,8 +6,8 @@
 // Optional WCA inspection: 15 s to look first, +2 after 15 s, DNF after 17 s.
 // The times stay on this device (localStorage), per puzzle; the sums are in core/timer.js.
 import {
-  format, label, stats, inspectionPenalty, solvesOf, addSolve, setPenalty, removeSolve, placeOf,
-  clearPuzzle, clearAll, timeBook, READY_MS, INSPECTION_MS, INSPECTION_DNF_MS, STORE_KEY,
+  format, label, stats, inspectionPenalty, solvesOf, addSolve, setPenalty, removeSolve, removeSolves, placeOf,
+  clearPuzzle, timeBook, READY_MS, INSPECTION_MS, INSPECTION_DNF_MS, STORE_KEY,
 } from '../core/timer.js';
 import { t } from './i18n.js';
 
@@ -33,6 +33,7 @@ export function createTimer(host) {
   let startAt = 0, inspectAt = 0, penalty = '', last = null; // last: the result shown on the big display
   let readyTimer = 0, frame = 0, inspectTimer = 0;
   let pending = null; // a stopped time waiting for the answer to «Çözüldü mü?»
+  let timed = ''; // the puzzle whose scramble is on the stage: a time is kept for it, whatever is chosen meanwhile
   let afterRelease = null; // what to do once the key or finger that stopped the timer is let go
 
   const isPhone = () => (timer.phone ?? phoneWide.matches);
@@ -130,10 +131,14 @@ export function createTimer(host) {
     $('t-empty').hidden = list.length > 0;
     $('t-clear').disabled = !list.length;
     $('t-clear-all').disabled = !Object.keys(store.puzzles).length;
+    // The big display follows the list: a penalty changed, a time deleted here or in another window.
+    last = list.at(-1) || null;
+    if (['idle', 'hold', 'ready'].includes(timer.state)) showLast();
   }
 
   function newScramble() {
     const { moves, cube } = host.scramble();
+    timed = host.puzzle();
     scrambleText = moves.join(' ');
     $('t-scramble').textContent = scrambleText;
     shownCube = cube;
@@ -236,11 +241,9 @@ export function createTimer(host) {
     if (was === 'run' || was.startsWith('inspect')) say(t('Süre iptal edildi, kaydedilmedi'));
   }
   function keep(solve) {
-    const puzzle = host.puzzle();
+    const puzzle = timed;
     change((kept) => addSolve(kept, puzzle, solve));
-    last = solve;
     setState('idle');
-    showLast();
     renderList();
     sayKept(t('Kaydedildi: {time}', { time: label(solve) }));
     newScramble();
@@ -272,6 +275,7 @@ export function createTimer(host) {
     } else {
       setState('idle');
       showLast();
+      if (timed !== host.puzzle()) newScramble(); // another puzzle was chosen while it was asked
       say(t('Süre iptal edildi, kaydedilmedi'));
     }
   });
@@ -371,21 +375,18 @@ export function createTimer(host) {
     if (go && answer === 'yes') go();
   });
   $('t-clear').addEventListener('click', () => {
-    const n = solves().length, puzzle = host.puzzleName(), name = host.puzzle();
+    // Only the times there are now are asked about, and only they are deleted.
+    const n = solves().length, puzzle = host.puzzleName(), asked = structuredClone({ [host.puzzle()]: solves() });
     confirmDelete(t('Süreler silinsin mi?'), t('{puzzle} için kayıtlı {n} süre silinecek. Bu geri alınamaz.', { puzzle, n }), () => {
-      change((kept) => clearPuzzle(kept, name));
-      last = null;
-      showLast();
+      change((kept) => removeSolves(kept, asked));
       renderList();
       sayKept(t('{puzzle} süreleri silindi', { puzzle }));
     });
   });
   $('t-clear-all').addEventListener('click', () => {
-    const n = Object.values(store.puzzles).reduce((sum, list) => sum + list.length, 0);
+    const asked = structuredClone(store.puzzles), n = Object.values(asked).reduce((sum, list) => sum + list.length, 0);
     confirmDelete(t('Bütün süreler silinsin mi?'), t('Bütün bulmacalarda kayıtlı {n} süre silinecek. Bu geri alınamaz.', { n }), () => {
-      change(clearAll);
-      last = null;
-      showLast();
+      change((kept) => removeSolves(kept, asked));
       renderList();
       sayKept(t('Bütün süreler silindi'));
     });
@@ -400,7 +401,6 @@ export function createTimer(host) {
     store = book.now();
     if (!timer.on) return;
     renderList();
-    if (timer.state === 'idle' && !solves().length) { last = null; showLast(); }
     // The list was made anew: the focus goes back to the time it stood on.
     if (row) ($('t-list').querySelector(`li[data-at="${placeOf(solves(), focused)}"] ${control}`) || $('t-new')).focus();
   });
@@ -410,13 +410,11 @@ export function createTimer(host) {
     if (timer.on) return;
     timer.on = true;
     store = book.now();
-    last = solves().at(-1) || null;
     document.documentElement.dataset.mode = 'timer';
     $('timer').hidden = false;
     $('timer-pick').setAttribute('aria-pressed', 'true');
     setState('idle');
     renderHead();
-    showLast();
     renderList();
     newScramble();
     host.changed(true);
@@ -443,12 +441,10 @@ export function createTimer(host) {
   timer.puzzleChanged = () => {
     if (!timer.on) return;
     cancel();
-    last = solves().at(-1) || null;
-    setState('idle');
     renderHead();
-    showLast();
     renderList();
-    newScramble();
+    // A time still asked about keeps its question and its puzzle; its answer brings the new scramble.
+    if (timer.state !== 'ask') newScramble();
   };
   // The language changed.
   timer.relabel = () => {
@@ -468,7 +464,7 @@ export function createTimer(host) {
       clearPuzzle(kept, puzzle);
       for (const x of list) addSolve(kept, puzzle, x);
     });
-    if (timer.on) { last = solves().at(-1) || null; showLast(); renderList(); }
+    if (timer.on) renderList();
   };
   timer.reload = () => { store = book.now(); if (timer.on) renderList(); };
   timer.pose = (state, ms) => {

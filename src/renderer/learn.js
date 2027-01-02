@@ -12,6 +12,7 @@
 // get a piece ready, a turn of the whole cube) named and played move by move. «Durum örnekleri» shows
 // the lesson's typical cases as before.
 import { LESSONS, GOALS, FOCUS, SHOWS_ONLY, expand, demoOf, inverse, parseOn, textKeys, canGuide, guided, puzzleOf, play as playOn } from '../core/lessons/index.js';
+import { stateOf, putState, puzzleIn, loaded } from '../core/lessons/loaded.js';
 import { lessonText } from '../core/lessons/words.js';
 import { scramble } from '../core/cube.js';
 import { SHAPES } from '../core/shapes.js';
@@ -23,13 +24,6 @@ const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'lesson-steps';
 const MODE_KEY = 'lesson-mode';
 
-// A puzzle's state as its cubies' turns, and a puzzle of the kind named put in one.
-const stateOf = (p) => p.cubies.map((q) => q.m.slice());
-const puzzleIn = (name, state) => {
-  const p = puzzleOf(name);
-  p.cubies.forEach((q, i) => { q.m = state[i].slice(); });
-  return p;
-};
 // The guided solve in a worker (a big cube takes seconds); in the page itself where a worker cannot start.
 let worker = null, workerBroken = false, asked = 0;
 const asks = new Map();
@@ -158,7 +152,7 @@ export function createLearn(host) {
       shown = start;
       host.show(shown);
     } else if (shown.twisty) shown.setState(start.cubies.map((p) => p.r));
-    else shown.cubies.forEach((p, i) => { p.m = start.cubies[i].m.slice(); });
+    else putState(shown, stateOf(start)); // the colours too: the last one may have been painted
     host.view.focus = (cubie) => focus(cubie, shown.n);
     host.view.sync();
   }
@@ -233,20 +227,22 @@ export function createLearn(host) {
   async function newGuided(from) {
     const id = ++job;
     stop();
-    let mixed, mix = [];
-    if (from === 'mine') mixed = puzzleIn(name, stateOf(host.cube()));
+    let mixed, mix = [], own = null;
+    // (A cube whose colours make no real one is shown as it is, and said to have no solution.)
+    if (from === 'mine') { own = loaded(name, host.cube()); mixed = own ? own.show : puzzleIn(name, stateOf(host.cube())); }
     else { mix = scrambleFor(); mixed = playOn(puzzleOf(name), mix); }
-    const solved = mixed.isSolved();
+    const lost = from === 'mine' && !own, solved = !lost && mixed.isSolved();
     g = {
-      name, from, wait: !solved, failed: false, solved,
+      name, from, wait: !solved && !lost, failed: lost, lost, solved,
+      odd: !!own && (own.odd || !!host.cube().labels), // its colours are not the ones the steps name
       marks: from === 'mine' ? countMarks(host.cube()) : null, // how much of the cube is a guess: it may not be the one in hand
       pages: [{ start: from === 'mine' ? stateOf(mixed) : stateOf(puzzleOf(name)), moves: mix.map((move) => ({ move, group: 'mix' })), parts: [] }],
     };
     gAt = 0;
     render();
     setUp();
-    if (solved) return;
-    const result = await solveGuided(name, stateOf(mixed));
+    if (solved || lost) return;
+    const result = await solveGuided(name, stateOf(own ? own.solve : mixed));
     if (id !== job || !g || g.name !== name) return;
     g.wait = false;
     if (!result || !result.ok) g.failed = true;
@@ -277,8 +273,9 @@ export function createLearn(host) {
     const intro = g && g.from === 'mine'
       ? t('Çözücüdeki küpü birlikte, adım adım çözeceğiz: her adımda ne yapıldığını ve neden yapıldığını göreceksin.')
       : t('Bir küp al: onu birlikte, adım adım çözeceğiz. Her adımda ne yapıldığını ve neden yapıldığını göreceksin.');
+    const odd = g && g.odd ? '\n\n' + t('Bu küpün renkleri alışılmış dizilişte değil: adımlarda geçen renk adları seninkine uymayabilir, ekrandaki hamleleri izle.') : '';
     const words = !page ? '' : gAt ? say(page.step + '.text')
-      : intro + '\n\n' + (warning || t('Hamleleri sen de elindeki küpte yap: ekrandaki küp hep seninkiyle aynı kalır. Bir hamleyi kaçırırsan «↶ Önceki hamle» onu geri alır; «Yeni karıştırma» baştan başlatır.'));
+      : intro + '\n\n' + (warning || t('Hamleleri sen de elindeki küpte yap: ekrandaki küp hep seninkiyle aynı kalır. Bir hamleyi kaçırırsan «↶ Önceki hamle» onu geri alır; «Yeni karıştırma» baştan başlatır.')) + odd;
     $('l-text').replaceChildren(...rich(words));
     $('l-text').scrollTop = 0;
     $('l-body').scrollTop = 0;
@@ -327,6 +324,7 @@ export function createLearn(host) {
     if (!g) text = '';
     else if (gAt === 0) {
       if (g.solved && g.from === 'mine') text = t('Çözücüdeki küp zaten çözülmüş: önce onu karıştır ya da «Yeni karıştırma» ile başla.');
+      else if (g.lost) text = t('Çözücüdeki küpün renkleri gerçek bir küp etmiyor: önce yanlış kareleri düzelt ya da «Yeni karıştırma» ile başla.');
       else if (g.from === 'mine') text = g.wait ? t('Çözüm hazırlanıyor…') : g.failed ? t('Bu bulmaca için adım adım çözüm bulunamadı.') : oneColour() ? t('Eldeki küp, parçaları ekrandaki gibi duracak şekilde tutulur. Hazır olunca İleri.') : t('Elindeki küpü aynı renkler ekrandaki gibi duracak şekilde tut. Hazır olunca İleri.');
       else if (done === 0) text = shapeOf() ? t('Çözülmüş küp ekrandaki gibi tutulur ve karıştırma hamleleri yapılır: ▶ Oynat ya da «Sonraki hamle».') : t('Küpünü çözülmüş hâlde, ekrandaki gibi tut (beyaz üstte, yeşil önde) ve karıştırma hamlelerini yap: ▶ Oynat ya da «Sonraki hamle».');
       else if (done < moves.length) text = t('Karıştırma {n} / {total}: {move}', { n: done, total: moves.length, move: at.move });

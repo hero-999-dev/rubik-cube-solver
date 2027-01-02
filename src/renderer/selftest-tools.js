@@ -1,6 +1,6 @@
 // The built-in check, the rest: the timer and the lessons worked as a user would, the pictures for
 // the guide, and the look of the page on another system's fonts.
-import { FACES, parseMoves } from '../core/cube.js';
+import { Cube, FACES, parseMoves } from '../core/cube.js';
 import { SHAPES } from '../core/shapes.js';
 import { TWISTY } from '../core/twisty.js';
 import { LANGS, getLang, setLang, missingIn } from './i18n.js';
@@ -245,7 +245,16 @@ export async function learnSelfTest() {
   $('l-mine').click();
   out.guidedMine = await until(() => learn.state().from === 'mine' && learn.state().pages > 1 && !learn.state().wait, 500)
     && learn.state().moves === 0 && !learn.state().shown.isSolved();
-  cube.apply("F' U' R'");
+  // The same put together from its colours, as photos or a link do it: the lesson has its squares, and solves it.
+  const looked = cube.facelets();
+  cube.setFacelets(looked);
+  $('l-mine').click();
+  out.guidedPainted = await until(() => learn.state().from === 'mine' && learn.state().pages > 1 && !learn.state().wait, 500)
+    && !learn.state().shown.isSolved() && learn.state().shown.facelets().join() === looked.join();
+  await learn.poseGuided(learn.state().pages - 1);
+  await learn.finishPage();
+  out.guidedPainted &&= learn.state().shown.isSolved();
+  cube.setFacelets(new Cube(3).facelets());
   // A big cube (in the worker, or in the page where none starts).
   setPuzzle('4x4');
   out.guidedBig = await until(() => learn.state().guided && learn.state().puzzle === '4x4' && !learn.state().wait && learn.state().pages > 5, 1500) && !learn.state().failed;

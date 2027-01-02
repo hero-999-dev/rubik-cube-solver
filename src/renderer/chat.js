@@ -129,8 +129,13 @@ export const nameOf = (kind) => maybe(PUZZLE_LABEL[kind] || kind);
 let lastSent = null; // the photos last read, the faces they were marked as and whether as solved: { photos, faces, solved }
 let offered = null; // the message that offers to read them again
 
-// A new chat: nothing of the photos of the one before is kept.
+// A new chat: nothing of the photos of the one before is kept, their pictures freed too. Called while the
+// messages still stand; a picture the tray shows stays.
 export function forgetSent() {
+  const kept = new Set(pending.map((p) => p.url)), gone = [...lastPhotos, ...(lastSent ? lastSent.photos : [])].filter((p) => !pending.includes(p));
+  const urls = [...$('messages').querySelectorAll('img')].map((img) => img.src).concat(gone.map((p) => p.url));
+  for (const url of new Set(urls)) if (url && url.startsWith('blob:') && !kept.has(url)) URL.revokeObjectURL(url);
+  for (const p of gone) p.url = '';
   lastSent = null;
   offered = null;
   lastPhotos = [];
@@ -142,7 +147,10 @@ export function forgetSent() {
 
 // What was read of a photo as one puzzle's face is of no use to another. Corners set by hand and
 // the marks stay.
-export const unread = (p) => Object.assign(p, { few: null, grid: null, colors: null, side: 0, found: null, shot: null, sought: false, none: null, sure: false, greys: false });
+export const unread = (p) => Object.assign(p, {
+  few: null, grid: null, colors: null, side: 0, mended: false, found: null, shot: null, shotOf: null, box: null, boxOf: null,
+  sought: false, none: null, sure: false, greys: false,
+});
 
 // A button under a message that reads photos as the puzzle kind. waiting: they are still in the
 // tray, and what the tray holds when the button is pressed is read. sure: they are

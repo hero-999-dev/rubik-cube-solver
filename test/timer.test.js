@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   format, value, label, inspectionPenalty, average, mean, stats,
-  parseStore, writeStore, solvesOf, addSolve, setPenalty, removeSolve, clearPuzzle, clearAll, placeOf, timeBook, KEEP_MOST,
+  parseStore, writeStore, solvesOf, addSolve, setPenalty, removeSolve, removeSolves, clearPuzzle, clearAll, placeOf, timeBook, KEEP_MOST,
 } from '../src/core/timer.js';
 
 const ok = (t) => ({ t, p: '' });
@@ -205,4 +205,20 @@ test('times kept by an older version are read, and told apart without a date', (
   assert.deepEqual(list.map((x) => placeOf(list, { ...x })), [0, 1, 2]);
   a.change((s) => removeSolve(s, '3x3', list[1]));
   assert.deepEqual(disk.times(), ['1000', '2000']);
+});
+
+test('deleting the times asked about leaves one another window added meanwhile, also when it is written later', () => {
+  const disk = device(), a = disk.window(), b = disk.window();
+  a.change((s) => addSolve(s, '3x3', at(1000)));
+  a.change((s) => addSolve(s, '2x2', at(2000)));
+  const asked = structuredClone(a.now().puzzles);
+  b.change((s) => addSolve(s, '3x3', at(3000)));
+  b.change((s) => setPenalty(s, '3x3', at(1000), '+2')); // still the same time
+  disk.full = true;
+  a.change((s) => removeSolves(s, asked));
+  disk.full = false;
+  b.change((s) => addSolve(s, '2x2', at(4000)));
+  a.change((s) => s);
+  assert.deepEqual(disk.times('3x3'), ['3000']);
+  assert.deepEqual(disk.times('2x2'), ['4000']);
 });

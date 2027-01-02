@@ -118,6 +118,12 @@ export function removeSolve(store, puzzle, solve) {
   return store;
 }
 
+// Deletes the times listed ({ puzzle: [solve, …] }) and no other: one added since stays.
+export function removeSolves(store, lists) {
+  for (const [puzzle, list] of Object.entries(lists)) for (const solve of list) removeSolve(store, puzzle, solve);
+  return store;
+}
+
 export function clearPuzzle(store, puzzle) {
   delete store.puzzles[puzzle];
   return store;

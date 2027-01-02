@@ -377,3 +377,52 @@ test('guided solve: a centre whose turn does not show asks for no more turns', (
     assert.equal(parts(), before, name);
   }
 });
+
+import { loaded, puzzleIn, stateOf } from '../src/core/lessons/loaded.js';
+import { DEFAULT_COLORS } from '../src/core/cube.js';
+
+// The cube of the solver as photos, a link or painting leave it: every piece at home, its squares painted.
+const painted = (n, moves, colorOn = DEFAULT_COLORS) => {
+  const mixed = new Cube(n).apply(moves);
+  return new Cube(n).setFacelets(mixed.facelets('face').map((f) => colorOn[f]));
+};
+const solveAll = (name, own) => {
+  const r = guided(name, puzzleIn(name, stateOf(own.solve)));
+  assert.ok(r.ok, name + ' guided');
+  for (const st of r.steps) for (const part of st.parts) play(own.show, part.moves);
+  return r;
+};
+
+test('guided solve: a cube known by its colours alone is shown as it is and solved from there', () => {
+  // The usual colours; the same with two opposite ones changed about (no way of holding makes it usual).
+  const odd = { ...DEFAULT_COLORS, R: DEFAULT_COLORS.L, L: DEFAULT_COLORS.R };
+  for (const n of [2, 3, 4, 5, 7]) for (const colorOn of [DEFAULT_COLORS, odd]) for (const hold of ['', ' x', ' z2 y']) {
+    const name = n + 'x' + n, cube = painted(n, scramble(n).join(' ') + hold, colorOn), what = [name, colorOn === odd, hold].join();
+    const own = loaded(name, cube);
+    assert.ok(own, what);
+    assert.equal(own.odd, colorOn === odd, what);
+    assert.deepEqual(own.show.facelets(), cube.facelets(), what);
+    assert.ok(!own.show.isSolved(), what);
+    assert.ok(solveAll(name, own).steps.length > 0, what);
+    assert.ok(own.show.isSolved(), what + ' solved');
+    for (let i = 0; i < 6; i++) assert.equal(new Set(own.show.facelets().slice(i * n * n, (i + 1) * n * n)).size, 1, what + ' face');
+  }
+});
+
+test('guided solve: painted and then turned, solved, and colours that make no cube', () => {
+  for (const n of [2, 3, 4]) {
+    const name = n + 'x' + n, cube = painted(n, "R U F' L2");
+    cube.apply('U R2 B');
+    const own = loaded(name, cube);
+    assert.deepEqual(own.show.facelets(), cube.facelets(), name);
+    solveAll(name, own);
+    assert.ok(own.show.isSolved(), name);
+    assert.ok(loaded(name, painted(n, 'x y')).show.isSolved(), name + ' solved');
+    const wrong = painted(n, "R U F' L2"), s = wrong.cubies[0].stickers;
+    [s[0].color, s[1].color] = [s[1].color, s[0].color];
+    assert.equal(loaded(name, wrong), null, name + ' wrong');
+    const blank = painted(n, 'R U');
+    blank.cubies[0].stickers[0].color = null;
+    assert.equal(loaded(name, blank), null, name + ' blank');
+  }
+});
