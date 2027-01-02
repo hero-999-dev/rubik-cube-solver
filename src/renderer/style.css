@@ -719,7 +719,9 @@ code.mv.long { white-space: normal; }
 /* Low and narrow: under the keys, in as few rows as it takes. */
 @media (max-height: 720px) and (max-width: 1180px) {
   #side { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; min-width: 0; padding-left: 0; border-left: 0; }
-  #layer-help { flex-basis: 100%; margin-top: 0; order: 1; }
+  #layer-help { flex-basis: 100%; max-width: none; margin-top: 0; order: 1; text-align: right; }
+  /* With a solution open the cube needs the height more than this line does. */
+  #solution:not([hidden]) ~ #controls #layer-help { display: none; }
 }
 
 /* A phone held upright gets a layout of its own, like an app: the puzzle chosen in a box at the top, the
