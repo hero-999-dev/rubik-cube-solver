@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { Cube, scramble, invertMove, parseMove, FACES } from '../src/core/cube.js';
 import { isValid, repair } from '../src/core/validate.js';
 import { solve } from '../src/solver/solve.js';
+import { solveAny } from '../src/solver/index.js';
 
 const require = createRequire(import.meta.url);
 const Kociemba = require('cubejs');
@@ -157,4 +158,15 @@ test('repair reports wrong colour counts', () => {
   assert.equal(r.ok, false);
   assert.equal(r.problem, 'counts');
   assert.equal(r.counts.R, 10);
+});
+
+test('colours that are missing, too few or too many are no cube', () => {
+  for (const n of [2, 3, 4, 5]) {
+    const c = new Cube(n).apply('R U').facelets();
+    assert.equal(isValid(c, n), true);
+    for (const wrong of [undefined, null, {}, [], c.join(''), c.slice(0, -1), [...c, 'W'], [...c, ...c], c.map((x, i) => (i ? x : undefined))]) {
+      assert.equal(isValid(wrong, n), false, n + ' ' + JSON.stringify(wrong)?.slice(0, 20));
+      assert.deepEqual(solveAny({ n, colors: wrong }), { ok: false, error: 'unreachable' });
+    }
+  }
 });

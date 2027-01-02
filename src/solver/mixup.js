@@ -3,6 +3,7 @@
 // by itself or between a face turn and its undoing, and three-cycles of any three places (all 26,112 of
 // them, each with the shortest way found) or turn two pieces in their places. Every step settles one piece
 // more at least, so there is always an end; of the ways to each number settled the shortest go on.
+// Before all that a cube few moves away is looked for from both ends, and solved in the fewest (shortest).
 import { CENTRE, CORNERS, KEYS, STANDS, canBe, heldMove, moveText, settled, standsOf, turned } from '../core/mixup.js';
 
 // A move in a word is one number: the turn times eight plus its step (a face's 1 to 3, a middle's 1 to 7).
@@ -238,9 +239,87 @@ function solveRest(start, first, width) {
   return shortest.map((n) => joined(n.was.word, n.tool.word)).sort((a, b) => a.length - b.length)[0];
 }
 
+// ---------- few moves away ----------
+// Every position up to three of the 39 moves from solved, by how many, however the cube is held; and from
+// the puzzle as it stands up to three moves on, then a fourth that is only looked at. So any way of up to
+// seven moves is found, and it is a shortest one: a longer way is looked for only when no shorter one is there.
+const NEAR = 3, ON = 4, SIZE = 26, VALUES = 72;
+let few = null;
+function fewOf() {
+  if (few) return few;
+  const all = (r, way) => Array.from({ length: SIZE }, (_, i) => (i === CORNERS[0] && way !== undefined ? way : CORNERS.includes(i) ? r % 24 : r));
+  const table = (rows) => { const out = new Uint8Array(SIZE * VALUES); rows.forEach((row, r) => row.forEach((v, i) => { out[i * VALUES + r] = v; })); return out; };
+  const each = Array.from({ length: VALUES }, (_, r) => r);
+  // next[m][i * 72 + r]: how piece i stands after the move.
+  const moves = KEYS.flatMap((key, k) => Array.from({ length: ORDER[k] - 1 }, (_, s) => ({ key, step: s + 1, next: table(each.map((r) => turned(all(r), key, s + 1))) })));
+  // The same for a cube held any other way: the corner CORNERS[0] tells how it is held, and each piece
+  // gives a random number by how it stands for that corner. A centre's own turning is left out.
+  // (Multiplied as well as shifted: numbers made by shifts alone give two halves that say the same.)
+  let x = 0x2545f491;
+  const random = () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), x | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return t ^ (t >>> 14); };
+  const a = new Int32Array(24 * SIZE * VALUES), b = new Int32Array(24 * SIZE * VALUES);
+  const za = Int32Array.from({ length: SIZE * VALUES }, random), zb = Int32Array.from({ length: SIZE * VALUES }, random);
+  const others = all(0).map((_, i) => i).filter((i) => !CORNERS.includes(i));
+  for (let way = 0; way < 24; way++) for (const r of each) settled(all(r, way)).state.forEach((v, i) => {
+    const seen = i * VALUES + (CENTRE[others.indexOf(i)] ? v & ~3 : v), at = (way * SIZE + i) * VALUES + r;
+    a[at] = za[seen]; b[at] = zb[seen];
+  });
+  // The key of a state once a move is made, and of the state itself (no move).
+  const key = (s, next) => {
+    const at0 = CORNERS[0], way = next ? next[at0 * VALUES + s[at0]] : s[at0];
+    let h = 0, g = 0;
+    for (let i = 0, o = 0, z = way * SIZE * VALUES; i < SIZE; i++, o += VALUES, z += VALUES) {
+      const v = z + (next ? next[o + s[i]] : s[i]);
+      h ^= a[v]; g ^= b[v];
+    }
+    return (h >>> 0) * 2097152 + (g >>> 11);
+  };
+  few = { moves, key, near: null };
+  few.near = new Map([[key(all(0)), 0]]);
+  grow([{ s: Uint8Array.from(all(0)) }], few.near, NEAR);
+  return few;
+}
+// From a level of positions the next ones, each met for the first time, so many levels on.
+function grow(level, seen, levels, meet) {
+  const { moves, key } = few;
+  for (let depth = 1; depth <= levels; depth++) {
+    const next = [];
+    for (const at of level) for (let m = 0; m < moves.length; m++) {
+      if (at.m !== undefined && moves[at.m].key === moves[m].key) continue;
+      const k = key(at.s, moves[m].next);
+      if (meet && meet(k)) return { up: at, m };
+      if (depth === ON || seen.has(k)) continue;
+      seen.set(k, depth);
+      next.push({ s: at.s.map((r, i) => moves[m].next[i * VALUES + r]), up: at, m });
+    }
+    level = next;
+  }
+  return null;
+}
+// The fewest moves that solve a state, when that is up to seven; else null.
+export function shortest(list) {
+  const { moves, key, near } = fewOf();
+  const start = Uint8Array.from(list), here = key(start);
+  const met = near.has(here) ? { s: start } : grow([{ s: start }], new Map([[here, 0]]), ON, (k) => near.has(k));
+  if (!met) return null;
+  const word = [];
+  for (let at = met; at.up; at = at.up) word.unshift(at.m);
+  let s = word.reduce((was, m) => was.map((r, i) => moves[m].next[i * VALUES + r]), start);
+  // From there each move that comes one nearer.
+  for (let left = near.get(key(s)); left > 0; left--) {
+    const m = moves.findIndex(({ next }) => near.get(key(s, next)) === left - 1);
+    if (m < 0) return null;
+    word.push(m);
+    s = s.map((r, i) => moves[m].next[i * VALUES + r]);
+  }
+  return word.map((m) => moveText(moves[m].key, moves[m].step));
+}
+
 // { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
 export function solveMixup(list, width = 30) {
   if (!canBe(list)) return { ok: false, error: 'unreachable' };
+  const fewest = shortest(list);
+  if (fewest) return { ok: true, moves: fewest, stages: fewest.length ? [{ label: 'En kısa yol', count: fewest.length }] : [] };
   const { held, state } = settled(list);
   const corners = solveCorners(state);
   if (!corners) return { ok: false, error: 'unreachable' };

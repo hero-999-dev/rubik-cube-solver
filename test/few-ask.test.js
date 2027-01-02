@@ -14,7 +14,8 @@ const FACES = ['U', 'R', 'F', 'D', 'L', 'B'], turns = [...Array(24).keys()];
 const whole = (faces) => FACES.flatMap((f) => faces[f]);
 const split = (list, n) => Object.fromEntries(FACES.map((f, i) => [f, list.slice(i * n * n, (i + 1) * n * n)]));
 const sameCube = (a, b, n) => turns.some((k) => rehold(a, n, k).join() === b.join());
-const read = (image, n) => fewFrom({ step: 'read', image, n });
+// No time limit: how fast the machine is plays no part in these tests.
+const read = (image, n) => fewFrom({ step: 'read', image, n, ms: Infinity });
 const complete = (rest) => fewFrom({ step: 'complete', ...rest });
 
 // The cube held so that the corner opposite to the one in view is in view.

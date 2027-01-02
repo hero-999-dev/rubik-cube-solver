@@ -75,13 +75,14 @@ const LONGER = 30000; // the second look for a corner, when the first ran out of
 // face of an angled photo is often found as if it were taken straight on, hardly ever the reverse. Returns
 // { ok, kind: 'corner', faces: { U, R, F: [{ name, doubt, next, rgb, hidden }] }, touch, scheme, forced, sure } or
 // { ok, kind: 'face', rgb, burnt, raw } (its colours are named together with the other photos', see
-// nameFlat; raw: as the photo shows them, the grey of the cube's body not taken off) or { ok: false, reason, size: the size it showed when that is another }.
+// nameFlat; raw: as the photo shows them, the grey of the cube's body not taken off) or
+// { ok: false, reason (findCorner's; time: it may be read when tried again), size: the size it showed when that is another }.
 // ms: how long a corner is looked for at first (findCorner's own limit when not given).
 export function readPhoto({ image, n, ms }) {
   let found = findCorner(image, { size: n, ms });
   // Time ran out before a cube was found: a slow phone or a busy computer, not a photo without one. A
   // corner left there would be taken for a face, or for nothing, so it is looked for once more, longer.
-  if (!found.ok && found.late) found = findCorner(image, { size: n, ms: LONGER });
+  if (!found.ok && found.late && !(ms > LONGER)) { ms = LONGER; found = findCorner(image, { size: n, ms }); }
   const named = found.ok && found.n === n ? nameCorner(found) : { ok: false };
   if (named.ok) {
     const faces = {};
@@ -90,7 +91,7 @@ export function readPhoto({ image, n, ms }) {
   }
   // A part of a larger cube seen at an angle often looks like a face of the size chosen, so the cube is
   // looked for once more with no size said before a face is believed.
-  const free = found.reason === 'size' ? findCorner(image) : { ok: false };
+  const free = found.reason === 'size' ? findCorner(image, { ms }) : { ok: false };
   if (free.ok && free.n !== n) return { ok: false, reason: 'size', size: free.n };
   // A face is believed when it has the size chosen.
   const grid = findFace(image), side = grid.ok ? Math.max(grid.rows, grid.cols) : 0;

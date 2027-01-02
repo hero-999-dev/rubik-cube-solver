@@ -11,7 +11,7 @@ import { photoModel } from '../core/layout.js';
 import { inset } from '../core/shapes.js';
 import { Clock } from '../core/clock.js';
 import { clockFromPhotos } from './photos-clock.js';
-import { solidFromPhotos } from './photos-solid.js';
+import { SOLID, solidFromPhotos } from './photos-solid.js';
 import { Twisty } from '../core/twisty.js';
 import { stickersNow } from '../core/picture.js';
 import { t } from './i18n.js';
@@ -238,10 +238,11 @@ export async function clockSelfTest() {
   return { built, same, solved: !!found && cube.isSolved() };
 }
 
-// A mixed Gear Cube, Mixup Cube and Fisher Cube pictured from all six sides as the app draws them, read back and solved.
+// A mixed Gear Cube, Mixup Cube, Fisher Cube, Ghost Cube and Super Square-1 pictured from all six sides as the app draws them, read back and solved.
 export async function solidSelfTest() {
   const out = {};
-  for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"], ['fisher', "R U F2 L' B D2 R'"]]) {
+  for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"], ['fisher', "R U F2 L' B D2 R'"],
+    ['ghost', "R U F2 L' B D2 R'"], ['supersquare1', '(-3,2,1,4) / (-4,0,-3,0) / (-3,4,6,3) / (6,5,-4,6) / (3,1,0,6) /']]) {
     setPuzzle(kind);
     cube.reset().apply(mix);
     view.setCube(cube);
@@ -262,7 +263,7 @@ export async function solidSelfTest() {
     camera.up.set(0, 1, 0);
     view.resetCamera();
     setPuzzle('3x3');
-    out[kind] = await (kind === 'fisher' ? shapeFromPhotos : solidFromPhotos)(photos, kind);
+    out[kind] = await (SOLID[kind] ? solidFromPhotos : shapeFromPhotos)(photos, kind);
     const found = out[kind] && await solve();
     if (found) { while (solution.at < solution.moves.length) stepForward(0); await queue; }
     out[kind + 'Solved'] = !!found && cube.isSolved();
@@ -370,11 +371,12 @@ export async function colorSelfTest() {
   renderTray();
   out.counted = !$('off-build').disabled && $('off-note').textContent.includes('6/6');
   shotPhotos = pending.map((p) => p.blob);
-  // The box names the puzzle on screen. The photos of a 3x3 are read as the 2x2 chosen and the 3x3
-  // is only offered; picked in the box afterwards, it is read from the same photos.
+  // The box names the puzzle on screen. The photos plainly show a 3x3: it is only offered, and the 2x2
+  // on screen stays as it is; taken, it is read from the same photos.
   out.box = !$('photo-kind-row').hidden && $('photo-kind').value === '2x2';
+  const kept = stateKey();
   await send();
-  out.strict = puzzle === '2x2';
+  out.strict = puzzle === '2x2' && stateKey() === kept;
   out.offered = await readAs('3x3');
   out.offeredBuilt = puzzle === '3x3' && $('photo-kind').value === '3x3' && cube.facelets().join('') === truth.join('');
   // Four faces are wanted and six photos wait: pressed twice, the button does not double them.
@@ -475,15 +477,19 @@ export async function colorSelfTest() {
   out.twoOther = !!other && first !== twin.join('') && isValid(first.split(''), 2) && cube.facelets().join('') === twin.join('');
   // The choice made in Settings: saved as no tool and read back so, the tools found still listed,
   // then the tool chosen before is saved again.
-  if (real.cli) {
+  const tool = real.cli || (real.clis[0] && real.clis[0].id);
+  if (tool) {
+    if (!real.cli) showChoice(await rcs.setSettings({ cli: tool, model: '', effort: '' }));
+    const had = settings;
+    showChoice({ ...had, cli: '' });
     fillSettings();
     const offered = $('set-offline').checked && $('set-cli').options.length === real.clis.length && $('set-model').disabled
       && $('model-label').hidden && $('cli-label').hidden;
     const off = await rcs.setSettings({ cli: 'none', model: '', effort: '' });
     const kept = await rcs.getSettings();
-    const back = await rcs.setSettings({ cli: real.cli, model: real.model, effort: real.effort });
+    const back = await rcs.setSettings({ cli: tool, model: had.model, effort: had.effort });
     out.switched = offered && off.cli === '' && kept.cli === '' && kept.clis.length === real.clis.length
-      && back.cli === real.cli && back.model === real.model && back.effort === real.effort;
+      && back.cli === tool && back.model === had.model && back.effort === had.effort;
   }
   showChoice(real);
   return out;

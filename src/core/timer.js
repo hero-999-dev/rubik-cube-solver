@@ -96,16 +96,24 @@ export function addSolve(store, puzzle, solve) {
   return store;
 }
 
-// at: the solve's place in the puzzle's list (0 = the oldest).
-export function setPenalty(store, puzzle, at, p) {
-  const solve = solvesOf(store, puzzle)[at];
-  if (solve && PENALTIES.includes(p)) solve.p = p;
+// Where a solve stands in a list (0 = the oldest), -1 when it is not there. It is known by its date, time
+// and scramble, as its place changes when another window adds or deletes times; its penalty counts only
+// to choose between two that are otherwise the same.
+export function placeOf(list, solve) {
+  const like = (x) => x.d === solve.d && x.t === solve.t && x.s === solve.s;
+  const at = list.findIndex((x) => like(x) && x.p === solve.p);
+  return at >= 0 ? at : list.findIndex(like);
+}
+
+export function setPenalty(store, puzzle, solve, p) {
+  const list = solvesOf(store, puzzle), at = placeOf(list, solve);
+  if (at >= 0 && PENALTIES.includes(p)) list[at].p = p;
   return store;
 }
 
-export function removeSolve(store, puzzle, at) {
-  const list = solvesOf(store, puzzle);
-  if (at >= 0 && at < list.length) list.splice(at, 1);
+export function removeSolve(store, puzzle, solve) {
+  const list = solvesOf(store, puzzle), at = placeOf(list, solve);
+  if (at >= 0) list.splice(at, 1);
   if (!list.length) delete store.puzzles[puzzle];
   return store;
 }
@@ -118,4 +126,30 @@ export function clearPuzzle(store, puzzle) {
 export function clearAll(store) {
   store.puzzles = {};
   return store;
+}
+
+// The times as they are kept, shared with every other window of the app: each change is made on what
+// stands there at that moment, never on a copy read earlier. A change that cannot be written (the
+// storage is full or closed) waits here and is made again with the next one.
+// read() gives the text kept, write(text) keeps it; both may throw.
+export function timeBook(read, write) {
+  let waiting = [];
+  const now = () => {
+    let text = '';
+    try { text = read(); } catch { /* closed: only what waits is known */ }
+    const store = parseStore(text);
+    for (const change of waiting) change(store);
+    return store;
+  };
+  return {
+    now,
+    // change(store) alters the store it is given; the store after it is returned.
+    change(change) {
+      waiting.push(change);
+      const store = now();
+      try { write(writeStore(store)); waiting = []; } catch { /* it waits */ }
+      return store;
+    },
+    unsaved: () => waiting.length > 0,
+  };
 }

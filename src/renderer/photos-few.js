@@ -97,7 +97,7 @@ export function fewFromPhotos(photos, quiet) {
     const at = cube, stood = keepOf(cube).key;
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
-      if (p.few && p.few.n === n) continue;
+      if (p.few && p.few.n === n && p.few.reason !== 'time') continue;
       say(t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length }));
       const { data, width, height } = await pixels(p.blob);
       p.few = { ...await rcs.few({ step: 'read', n, image: { data, width, height } }), n };
@@ -156,8 +156,12 @@ async function build(good, n, { say, quiet = false, at, stood, numbers, missing 
   return true;
 }
 
+// Time that ran out says nothing about the photo: another try may read it.
+export const timeText = (who) => cap(t('{photos}: okumaya süre yetmedi. Aynı fotoğraf yeniden denenebilir; düz bir zeminde çekilen daha çabuk okunur.', { photos: who }));
+
 function unreadText(photos, lost) {
   const size = photos.map((p) => p.few.size).find(Boolean), who = photos.length > 1 ? wordsOf(lost) : t('Fotoğraf');
+  if (!size && lost.every((i) => photos[i].few.reason === 'time')) return timeText(who);
   return cap(t('{photos}: küp okunamadı.', { photos: who })) + ' '
     + (size ? t('Fotoğrafta {size}x{size} bir küp görünüyor olabilir; öyleyse bulmacayı «Fotoğraftaki bulmaca» kutusundan seç.', { size })
       : t('Küpü aydınlık bir yerde, düz bir zeminde yeniden çek: ya üç yüzü görünen bir köşesinden ya da bir yüzünün tam karşısından.'));

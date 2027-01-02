@@ -3,29 +3,33 @@ import { FACES } from '../core/cube.js';
 import { readMirror, withMiddles } from '../core/mirror.js';
 import { readMirror2 } from '../core/mirror2.js';
 import { findSkewbSide, readMirrorSkewb } from '../core/mirrorskewb.js';
-import { findFace, findFour, findStickers } from '../core/stickers.js';
-import { faceColors, colourKinds, greyish, manyColours, sideOf } from '../core/colors.js';
+import { findFour, findStickers } from '../core/stickers.js';
+import { colourKinds, greyish, manyColours, sideOf } from '../core/colors.js';
 import { t } from './i18n.js';
 import { $, view, cube, puzzle, set, queue } from './state.js';
 import { setPuzzle } from './stage.js';
 import { remember } from './moves.js';
 import { closeSolution } from './solve.js';
 import { bullets, FACE_TR, setBusy, addMessage, note } from './chat.js';
+import { readFaces } from './photos-faces.js';
 
 // ---------- mirror cube from photos ----------
 
 export const MEASURED = ['mirror', 'mirror2', 'mirrorskewb']; // the mirror puzzles read from the sizes of their stickers
 export let mirrorSet = null; // the six photos last measured, when each has its face: one taken again can take its place
+export let mirrorOf = ''; // the one of MEASURED they were measured as
 export const forgetMirror = () => { mirrorSet = null; };
 export const SPOT = [['sol üst', 'üst orta', 'sağ üst'], ['sol orta', 'orta', 'sağ orta'], ['sol alt', 'alt orta', 'sağ alt']];
 
-export async function pixels(blob) {
-  const bmp = await createImageBitmap(blob);
+// A photo's pixels; most: made smaller when a side is longer than that.
+export async function pixels(blob, most = Infinity) {
+  const bmp = await createImageBitmap(blob), by = Math.min(1, most / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement('canvas');
-  canvas.width = bmp.width;
-  canvas.height = bmp.height;
+  canvas.width = Math.round(bmp.width * by);
+  canvas.height = Math.round(bmp.height * by);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bmp, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
@@ -52,8 +56,9 @@ export const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const FIND = { mirror: findStickers, mirror2: findFour, mirrorskewb: findSkewbSide };
 
 // The mirror cube is measured by the app itself: sizes are nothing to ask a language model for.
-// photos: six { blob, face }. kind: which of the MEASURED. True when the cube was built.
-export async function mirrorFromPhotos(photos, kind = MEASURED.includes(puzzle) ? puzzle : 'mirror') {
+// photos: six { blob, face }. kind: which of the MEASURED. strict: the
+// photos may show a plain cube in greys, so only sizes that settle the cube count. True when the cube was built.
+export async function mirrorFromPhotos(photos, kind = MEASURED.includes(puzzle) ? puzzle : 'mirror', strict = false) {
   setBusy(true);
   $('send').disabled = true;
   const wait = addMessage('ai wait', '');
@@ -72,7 +77,7 @@ export async function mirrorFromPhotos(photos, kind = MEASURED.includes(puzzle) 
     }
     label.textContent = t('Parçalar yerleştiriliyor');
     await drawn();
-    return mirrorFromSizes(photos, kind);
+    return mirrorFromSizes(photos, kind, strict);
   } catch (err) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return false;
@@ -88,6 +93,11 @@ export async function mirrorFromPhotos(photos, kind = MEASURED.includes(puzzle) 
 // they are measured: a plain cube measures as a mirror cube whose pieces are all of one size.
 // greys: a cube in greys counts too.
 export async function plainPhotos(photos, greys = true) {
+  const look = await plainLook(photos);
+  return look && (greys || !look.grey) ? look.size : null;
+}
+// The same as { size, grey }; grey: only its greys speak for a plain cube, as a mirror cube's may on a dark table.
+export async function plainLook(photos) {
   if (photos.some((p) => p.found || p.sure)) return null; // measured as a mirror cube's before
   setBusy(true);
   const wait = addMessage('ai wait', '');
@@ -96,18 +106,14 @@ export async function plainPhotos(photos, greys = true) {
   label.textContent = t('Fotoğraflara bakıyor');
   wait.append(label);
   try {
-    const read = [];
-    for (const p of photos) {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      const image = await pixels(p.blob);
-      const grid = findFace(image);
-      read.push({ grid, colors: faceColors(image, grid, grid.ok ? Math.max(grid.rows, grid.cols) : 0) });
-    }
+    const read = await readFaces(photos);
     // a plain cube: five faces read at least, in four colours or more, or in greys from black to white
     const colors = read.map((r) => r.colors);
-    if (read.filter((r) => r.colors.ok).length < 5 || (colourKinds(colors) < 4 && !manyColours(colors) && !(greys && greyish(colors)))) return null;
+    if (read.filter((r) => r.colors.ok).length < 5) return null;
+    const grey = colourKinds(colors) < 4 && !manyColours(colors);
+    if (grey && !greyish(colors)) return null;
     const side = sideOf(read.map((r) => r.grid), 3) || 3;
-    return side + 'x' + side;
+    return { size: side + 'x' + side, grey };
   } catch {
     return null;
   } finally {
@@ -117,22 +123,23 @@ export async function plainPhotos(photos, greys = true) {
 }
 
 // photos: six { face: the face it was marked as, or '', found: what FIND gave for it }.
-function mirrorFromSizes(photos, kind) {
+function mirrorFromSizes(photos, kind, strict) {
   const two = kind === 'mirror2';
   const found = photos.map((p) => p.found), marks = photos.map((p) => p.face || null);
   const marked = marks.every(Boolean) && new Set(marks).size === 6;
   mirrorSet = marked ? photos : null;
+  mirrorOf = kind;
   const { how, again, name } = photoWords(photos, marked);
   const lost = found.map((f, i) => (f.ok ? -1 : i)).filter((i) => i >= 0);
   if (lost.length) {
     note(cap(t('{photos}: küpün yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how + again(lost.length));
     return false;
   }
-  if (kind === 'mirrorskewb') return skewbFromSizes(photos, how, again);
+  if (kind === 'mirrorskewb') return skewbFromSizes(photos, how, again, strict);
   const r = (two ? readMirror2 : readMirror)(found, marks);
   // Per photo, the sides that do not suit the cube found.
   const off = r.ok ? r.left.map((sides) => sides.filter((e) => Math.abs(e) > 0.12).length) : [];
-  if (!r.ok || r.rms > (two ? 0.08 : 0.14) || r.capped > r.count * 0.2) {
+  if (!r.ok || r.rms > (two ? 0.08 : 0.14) || r.capped > r.count * 0.2 || (strict && r.margin < 6)) {
     const worst = off.map((n, i) => [n, i]).filter(([n]) => n >= 3).sort((x, y) => y[0] - x[0]).slice(0, 2).map(([, i]) => i).sort();
     note(t('Etiketler ölçüldü ama ölçüler tek bir küpte birleşmedi.')
       + (worst.length ? ' ' + t('En çok uymayan: {photos}.', { photos: worst.map(name).join(', ') }) : '') + how + again(worst.length));
@@ -202,9 +209,9 @@ function mirrorFromSizes(photos, kind) {
 }
 
 // The Mirror Skewb: its corners and centres from their sizes, all of them seen from the front.
-function skewbFromSizes(photos, how, again) {
+function skewbFromSizes(photos, how, again, strict) {
   const r = readMirrorSkewb(photos.map((p) => p.found));
-  if (!r.ok) {
+  if (!r.ok || (strict && !r.sure)) {
     note(t('Etiketler ölçüldü ama ölçüler tek bir küpte birleşmedi.') + how + again(0));
     return false;
   }

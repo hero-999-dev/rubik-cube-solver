@@ -632,3 +632,21 @@ test('six faces of a 2x2 that fit two cubes painted the usual way give both', ()
   assert.deepEqual(r.others[0].colors, colors);
   for (const way of [r, ...r.others]) assert.ok(isValid(way.colors, 2) && way.order.length === 6 && way.turns.length === 6);
 });
+
+test('a 2x2 face is found with a shadow over its stickers and a glare that makes half of one paler', () => {
+  const PAINT = { W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba }, size = 600, f = 5, lit = 0.83;
+  for (const letters of ['BBWB', 'BOBR', 'RBGB', 'GRYB', 'WOGR']) {
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const on = (v) => (v >= 96 && v < 288 ? 0 : v >= 306 && v < 498 ? 1 : -1), c = on(x), r = on(y);
+      const body = x >= 84 && x < 516 && y >= 84 && y < 516, hex = PAINT[letters[r * 2 + c]];
+      const paint = c >= 0 && r >= 0 ? [hex >> 16, (hex >> 8) & 255, hex & 255].map((v) => v * lit) : body ? [34, 30, 28] : [228, 206, 176];
+      const shade = y > 150 + 60 * f - 110 * (x / size) ? 0.58 : 1;
+      const glare = 0.4 * Math.max(0, 1 - Math.hypot(x - 180 - 50 * f, y - 420 + 40 * f) / 170);
+      paint.forEach((v, k) => { data[(y * size + x) * 4 + k] = v * shade * (1 - glare) + 255 * glare; });
+      data[(y * size + x) * 4 + 3] = 255;
+    }
+    const grid = findFace({ data, width: size, height: size });
+    assert.deepEqual([grid.ok, grid.rows, grid.cols], [true, 2, 2], letters);
+  }
+});

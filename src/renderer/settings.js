@@ -1,7 +1,7 @@
 // Settings: the AI tool, its model and thinking, the language and the theme; the chat's greeting; and
 // everything on the page written again when the language changes.
 import { LANGS, getLang, setLang, t, maybe, translatePage } from './i18n.js';
-import { rcs, $, THEMES, setTheme, PUZZLE_LABEL, solution, timer, learn } from './state.js';
+import { rcs, $, THEMES, setTheme, PUZZLE_LABEL, solution, timer, learn, testing } from './state.js';
 import { drawNet, layerHelp } from './stage.js';
 import { namePalette } from './paint.js';
 import { buildTurnButtons } from './moves.js';
@@ -22,6 +22,7 @@ const toolOf = (id) => settings.clis.find((c) => c.id === id);
 const effortsOf = (tool, modelId) => (tool.models.find((m) => m.id === modelId) || {}).efforts || tool.efforts || [];
 // Whether there is an AI tool to ask. Without one the chat still does what the app can do itself.
 export const hasAi = async () => { await ready; return !!toolOf(settings.cli); };
+export const aiName = () => (toolOf(settings.cli) || { name: '' }).name;
 // The tool, its model and its thinking, each in its own span so a narrow chat breaks the line between
 // them; the text reads the same as one line joined with " · ".
 function showCliName(parts) {
@@ -233,3 +234,9 @@ export function relabel() {
 
 $('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
 export const ready = rcs.getSettings().then(showChoice);
+// Tools were found and none was ever chosen: it is said once, and the choice is the user's.
+ready.then(() => {
+  if (!settings.unchosen || !settings.clis.length || testing || localStorage.getItem('tools-told')) return;
+  localStorage.setItem('tools-told', '1');
+  addMessage('app', t('Yapay zekâ aracı bulundu: {names}. Hiçbiri seçili değil; uygulama yapay zekâ olmadan çalışıyor. İstenirse Ayarlar’da çevrimdışı mod kapatılıp bir araç seçilebilir.', { names: settings.clis.map((c) => c.name).join(', ') }));
+});

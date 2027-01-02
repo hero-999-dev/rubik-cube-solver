@@ -373,9 +373,9 @@ export function findBox(image, n, sizes = []) {
   if (quads.list.length < 4) return { ok: false, reason: 'noStickers' };
   const box = fitBox(n, quads, pic.w, pic.h, performance.now() + BUDGET);
   const told = box ? { score: box.score, lines: box.lines, past: goesOn(box, quads.list) } : { score: 0, lines: [0, 0, 0], past: 0 };
-  if (told.past >= PAST && told.score >= ALMOST) return { ok: false, reason: 'size', ...told };
-  // Lines seen as clearly as this leave no room for another size.
-  if (told.score < PLAIN) {
+  const more = told.past >= PAST && told.score >= ALMOST;
+  // Lines seen as clearly as this leave no room for another size, unless the puzzle goes on past them.
+  if (more || told.score < PLAIN) {
     let best = null;
     const until = performance.now() + BUDGET;
     for (const m of sizes) {
@@ -383,8 +383,23 @@ export function findBox(image, n, sizes = []) {
       const o = fitBox(m, quads, pic.w, pic.h, until);
       if (o && o.score >= LINES && (!best || o.score > best.score) && goesOn(o, quads.list) < PAST) best = { score: o.score, m };
     }
-    if (best && best.score > told.score + 0.04) return { ok: false, reason: 'size', other: best.m, ...told };
+    if (best && (more || best.score > told.score + 0.04)) return { ok: false, reason: 'size', other: best.m, ...told };
   }
+  if (more) return { ok: false, reason: 'size', ...told };
   if (told.score < LINES || Math.min(...told.lines) < FACE_LINES) return { ok: false, reason: 'noBox', ...told };
   return { ok: true, ...told, faces: coloursOf(box, pic) };
+}
+
+// The one of these sizes ([odd one, even, even], a plain cube n, n, n) that lies best on a puzzle photographed
+// from a corner, or null when none lies on it well or two lie on it about as well.
+export function sizeSeen(image, sizes) {
+  const pic = resize(image, LONG), quads = findQuads(pic, performance.now() + PATCHES);
+  if (quads.list.length < 4) return null;
+  const fits = [];
+  for (const n of sizes) {
+    const box = fitBox(n, quads, pic.w, pic.h, performance.now() + BUDGET);
+    if (box && box.score >= LINES && Math.min(...box.lines) >= FACE_LINES && goesOn(box, quads.list) < PAST) fits.push({ n, score: box.score });
+  }
+  fits.sort((a, b) => b.score - a.score);
+  return fits.length && (fits.length < 2 || fits[0].score > fits[1].score + 0.04) ? fits[0].n : null;
 }

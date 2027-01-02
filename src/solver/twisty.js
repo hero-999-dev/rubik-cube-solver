@@ -4,7 +4,7 @@
 // right three pieces at a time instead; see the second half of this file.
 
 import { STORED } from './cycles.js';
-import { Twisty, TWISTY, stepOf } from '../core/twisty.js';
+import { Twisty, TWISTY, stepOf, triesAll } from '../core/twisty.js';
 import { solveSquare1 } from './square1.js';
 import { solveSquare2 } from './square2.js';
 import { solveSuperSquare1 } from './square4.js';
@@ -74,11 +74,7 @@ export function solveTwisty(name, state) {
   const out = [];
   for (let k = meet, node = sides[0].get(k); node[0] !== null; k = node[0], node = sides[0].get(k)) out.unshift(node[1].text);
   for (let k = meet, node = sides[1].get(k); node[0] !== null; k = node[0], node = sides[1].get(k)) out.push(node[1].text);
-  // The shortest there is only when every turn was tried: one left out (two corners of a Dino) could
-  // have made it shorter, unless it is a tried one with the whole puzzle turned (a Skewb's far corners).
-  const all = Object.keys(turns).every((k) => def.loose.includes(k) || def.solve.some((o) => o === k
-    || kept.every((i) => turns[k].hit[i].every((x, r) => !x !== !turns[o].hit[i][r]))));
-  const stages = out.length ? [{ label: all ? 'En kısa yol' : 'Kısa yol', count: out.length }] : [];
+  const stages = out.length ? [{ label: triesAll(name) ? 'En kısa yol' : 'Kısa yol', count: out.length }] : [];
 
   model.apply(out.join(' '));
   if (def.loose.length) {

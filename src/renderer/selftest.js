@@ -12,7 +12,7 @@ import { solve, stepForward, stepBack } from './solve.js';
 import { send } from './chat.js';
 import { openMark } from './mark.js';
 import { pictureFromPhotos } from './photos-puzzle.js';
-import { settings, fillModels, fillSettings, relabel, ready } from './settings.js';
+import { settings, showChoice, fillModels, fillSettings, relabel, ready } from './settings.js';
 import { netSelfTest, mirrorSelfTest, mirror2SelfTest, mirrorSkewbSelfTest, clockSelfTest, solidSelfTest, colorSelfTest, sudokuSelfTest, droppedTest } from './selftest-photos.js';
 import { fewSelfTest } from './selftest-few.js';
 import { boxSelfTest } from './selftest-box.js';
@@ -27,6 +27,8 @@ window.selftest = async (options = {}) => {
   setView('3d');
   const report = { sizes: {}, solved: {} };
   if (options.chat) {
+    await ready; // no tool is taken without being chosen: the first one found, for this message
+    if (!settings.cli && settings.clis.length) showChoice(await rcs.setSettings({ cli: settings.clis[0].id, model: '', effort: '' }));
     $('input').value = '5x5 küpü aç';
     await send();
     report.chat = { puzzle, said: $('messages').lastElementChild.textContent };
@@ -180,7 +182,17 @@ window.selftest = async (options = {}) => {
     setPuzzle(size);
     await new Promise((r) => setTimeout(r, 120));
     const el = $('stage').querySelector('canvas');
-    const a = view.toClient(new Vector3(...from));
+    // The camera is put in place as the view is drawn, which a busy computer does late: the pull starts
+    // when the point to press stands still, on the canvas.
+    const spot = () => view.toClient(new Vector3(...from)), on = el.getBoundingClientRect();
+    for (let still = 0, was = spot(), late = performance.now() + 5000; still < 3 && performance.now() < late;) {
+      await new Promise(requestAnimationFrame);
+      const now = spot();
+      const within = now.x > on.left && now.x < on.right && now.y > on.top && now.y < on.bottom;
+      still = within && Math.hypot(now.x - was.x, now.y - was.y) < 0.5 ? still + 1 : 0;
+      was = now;
+    }
+    const a = spot();
     const b = view.toClient(new Vector3(...from).add(new Vector3(...by)));
     const fire = (type, k, id = 7) => el.dispatchEvent(new PointerEvent(type, {
       clientX: a.x + (b.x - a.x) * k, clientY: a.y + (b.y - a.y) * k, pointerId: id, isPrimary: id === 7,

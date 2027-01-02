@@ -3,7 +3,9 @@ import { cssOf } from './view3d.js';
 import { stickerAt, slotOf, slotFacelets } from './net.js';
 import { repaint, showing, paintable, colorsOf, netStickerOf } from '../core/unfold.js';
 import { reachable, reachWith, settle } from '../core/reach.js';
-import { countMarks, markPainted } from '../core/marks.js';
+import { countMarks, markPainted, sideKey } from '../core/marks.js';
+import { isDoubted, settleDoubt, swapDoubts } from '../core/doubts.js';
+import { SHAPES } from '../core/shapes.js';
 import { t } from './i18n.js';
 import { $, COLOR_NAME, PAINT_NAME, view, net, cube, paint, set, queue, picked } from './state.js';
 import { nameOn } from './names.js';
@@ -89,7 +91,29 @@ const paintSquare = (sticker) => {
   view.sync();
   offerRest();
 };
+// A mirror cube of four layers and more read with doubt: of two marked sides clicked one after the other
+// the pieces change places; the same side clicked again is the right one, and its mark goes.
+const pickDoubted = (key) => {
+  if (!isDoubted(cube, key)) return;
+  const target = cube;
+  set.queue(queue.then(() => view.dragDone).then(() => {
+    if (cube !== target || !isDoubted(cube, key)) return;
+    const first = typeof picked === 'string' && isDoubted(cube, picked) ? picked : null, before = keepOf(cube);
+    set.picked(null);
+    if (first === key) { remember(); settleDoubt(cube, key); }
+    else if (first && swapDoubts(cube, first, key)) {
+      const after = keepOf(cube);
+      putBack(before);
+      remember();
+      putBack(after);
+      closeSolution();
+    } else set.picked(key); // the first one, or one of another kind, which becomes the chosen one
+    view.sync();
+  }));
+};
 net.onPick = (i) => {
+  const key = net.flat && net.flat.stickers[i] && net.flat.stickers[i].key;
+  if (key && SHAPES[cube.kind]) { pickDoubted(key); return; }
   if (piecePaint()) { paintSticker(net.flat && net.flat.stickers[i]); return; }
   if (cube.kind === 'nxn') {
     if (!paint) { nudgePalette(); return; }
@@ -155,6 +179,7 @@ export function namePalette() {
 namePalette();
 // A side of such a puzzle clicked in 3D is painted as the place of the net it stands for.
 view.onPieceClick = (ci, normal) => {
+  if (view.cube === cube && SHAPES[cube.kind] && SHAPES[cube.kind].metal) { pickDoubted(sideKey(ci, normal)); return; }
   if (!paint || view.cube !== cube || !piecePaint()) return;
   paintSticker(netStickerOf(cube, ci, normal));
 };

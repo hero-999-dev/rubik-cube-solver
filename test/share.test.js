@@ -12,7 +12,7 @@ import { countMarks, marksNow, putMarks, middles } from '../src/core/marks.js';
 import { inverse } from '../src/core/lessons/index.js';
 import { PATTERNS } from '../src/core/patterns.js';
 import { reachable } from '../src/core/reach.js';
-import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare, holdsMoves, hasLook } from '../src/core/share.js';
+import { STAGES, MOST_TEXT, MOST_MOVES, snapshot, encodeShare, decodeShare, endsSolved, holdsMoves, hasLook } from '../src/core/share.js';
 import { BOXES } from '../src/core/layout.js';
 import { solveAny } from '../src/solver/index.js';
 import { WORDS } from '../src/renderer/i18n.js';
@@ -34,6 +34,10 @@ const name = (s) => [s.length, ...Buffer.from(s, 'latin1')];
 const packed = async (bytes) => text64(new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()));
 
 test('the app has ninety-seven puzzles, and a link knows each', () => { assert.equal(NAMES.length, 97); });
+test('the package says how many puzzles there are', () => {
+  const { description } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(/(\d+) puzzles/.exec(description)[1], String(NAMES.length));
+});
 
 for (const puzzle of NAMES)
   test('a solution of ' + puzzle + ' goes in a link and back', async () => {
@@ -47,6 +51,7 @@ for (const puzzle of NAMES)
     const text = await encodeShare({ puzzle, ...snapshot(c), look, photo, moves, stages });
     assert.match(text, /^1[rz][\w-]+$/);
     assert.ok(text.length < MOST_TEXT);
+    assert.equal(endsSolved({ puzzle, ...snapshot(c) }, moves), true);
     const r = await decodeShare(text);
     assert.equal(r.puzzle, puzzle);
     assert.equal(how(r.cube), how(c));
@@ -72,6 +77,9 @@ test('every way a cube is solved, with its stages', async () => {
     assert.equal(r.ok, true, puzzle + ' ' + r.error);
     const back = await decodeShare(await encodeShare({ puzzle, ...snapshot(c), moves: r.moves, stages: r.stages }));
     assert.deepEqual(back.stages, r.stages, puzzle);
+    // The sender is told the same as the receiver: a part of the way and a pattern do not solve the cube.
+    assert.equal(back.solves, !more.pattern && !['cross', 'first', 'f2l'].includes(more.method), puzzle + ' ' + JSON.stringify(more));
+    assert.equal(endsSolved({ puzzle, ...snapshot(c) }, r.moves), back.solves);
     assert.equal(how(back.cube), how(c));
     assert.equal(how(back.cube.apply(back.moves.join(' '))), how(c.apply(r.moves.join(' '))));
   }
@@ -86,6 +94,7 @@ test('the answers of the other solvers', async () => {
     const back = await decodeShare(await encodeShare({ puzzle, ...snapshot(c), moves: r.moves, stages: r.stages }));
     assert.deepEqual(back.stages, r.stages, puzzle);
     assert.deepEqual(back.moves.length, r.moves.length);
+    assert.equal(endsSolved({ puzzle, ...snapshot(c) }, r.moves), true, puzzle);
     assert.equal(back.cube.apply(back.moves.join(' ')).isSolved(), true, puzzle);
   }
 });
@@ -96,6 +105,7 @@ test('a link of the biggest cube holds thousands of moves', async () => {
   const r = await decodeShare(text);
   assert.deepEqual(r.moves, moves.map((m) => m.replace(/^2(?=.w)/, '')));
   assert.equal(r.solves, null); // too many to play when the link is opened
+  assert.equal(endsSolved({ puzzle: '21x21', ...snapshot(c) }, moves), null);
   await assert.rejects(encodeShare({ puzzle: '21x21', ...snapshot(c), moves: scramble(21, MOST_MOVES + 1) }));
 });
 
@@ -427,4 +437,15 @@ test('the web build’s root page hands a link on', () => {
   const tool = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'tools', 'web.js'), 'utf8');
   assert.ok(tool.includes("location.replace('renderer/' + location.search + location.hash)"));
   assert.match(tool, /<noscript><meta http-equiv="refresh"/);
+});
+
+test('a link to a shape solved but for a centre whose turn does not show still opens', async () => {
+  const c = fresh('ghost').apply("R L U2 R' L' U R L U2 R' L' U");
+  assert.equal(c.isSolved(), true);
+  // The moves sent with it before, which turn that centre too.
+  const moves = solveAny({ n: 3, colors: c.facelets('face'), cubies: c.cubies.map((x) => x.m), twists: true }).moves;
+  assert.ok(moves.length);
+  const r = await decodeShare(await encodeShare({ puzzle: 'ghost', ...snapshot(c), moves }));
+  assert.equal(how(r.cube), how(c));
+  assert.ok(r.cube.apply(r.moves.join(' ')).isSolved());
 });

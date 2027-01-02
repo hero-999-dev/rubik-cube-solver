@@ -22,11 +22,12 @@ const TURNED = [0, 1, 2, 3].map((q) => SPOTS.map((_, i) => (i < 4 ? (i + q) % 4 
 
 const POINTS = SPOTS.map((at, i) => square(at, i < 4 ? 0.6 : 0.24));
 
+const WIDE = 1.45; // between a middle sticker's area against a corner's on a Mixup Cube and on a 3x3
 const FILL = (0.79 / (2 * MID)) ** 2; // a corner's sticker against the square between the four corners' middles
 // The four corners among the coloured patches of a photo: alike in size, in a square and as far apart as
 // their size asks. The other pieces may stand at a slant and tell nothing. Returns the map, as layPattern's.
 function placeCorners(blobs) {
-  let best = null, least = 0.35;
+  let best = null, least = 0.35, corner = 0;
   blobs.forEach((a, i) => blobs.forEach((c, k) => {
     if (k <= i) return;
     const mid = [(a.x + c.x) / 2, (a.y + c.y) / 2], half = [(c.x - a.x) / 2, (c.y - a.y) / 2], size = 2 * (half[0] ** 2 + half[1] ** 2);
@@ -45,10 +46,11 @@ function placeCorners(blobs) {
     const off = uneven / 2 + bent + slant / 2 + Math.abs(Math.log(mean / (4 * turn) / FILL));
     if (off >= least) return;
     least = off;
+    corner = mean;
     const [x, y] = at([1, 1, 1, 1]);
     best = [right[0] / MID, down[0] / MID, right[1] / MID, down[1] / MID, x, y];
   }));
-  return best && { map: best, off: least };
+  return best && { map: best, off: least, corner };
 }
 
 // One photo: { ok, colors: the colour at each spot }.
@@ -57,6 +59,19 @@ export function findMixupSide(image) {
   if (!laid) return { ok: false };
   const colors = POINTS.map((s) => colourAt(seen, s, laid.map, 0.8));
   return colors.some((c) => !c) ? { ok: false } : { ok: true, colors, map: laid.map, off: laid.off };
+}
+
+// True when the sticker in the middle of most of the photos is much larger than those at the corners, as on a
+// Mixup Cube, whose middle layers are the thicker ones. On a plain 3x3 they are of one size.
+export function wideMiddles(images) {
+  const sizes = images.flatMap((image) => {
+    const { blobs } = findBlobs(image), laid = placeCorners(blobs);
+    if (!laid) return [];
+    const [, , , , x, y] = laid.map, step = Math.hypot(laid.map[0], laid.map[2]);
+    const mid = blobs.filter((b) => Math.hypot(b.x - x, b.y - y) < 0.25 * step).sort((a, b) => b.area - a.area)[0];
+    return mid ? [mid.area / laid.corner] : [];
+  }).sort((a, b) => a - b);
+  return sizes.length > images.length / 2 && sizes[sizes.length >> 1] > WIDE;
 }
 
 let table = null;

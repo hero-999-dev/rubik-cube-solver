@@ -60,7 +60,7 @@ export function shapeModel(kind) {
     cube.cubies.forEach((c, i) => GROUP.forEach((g, r) => { if (rot(g, c.home).join() === slot.join()) ways.push({ i, r }); }));
     cells.push({ slot, ways, box: [edges[(x + k) / 2], edges[(x + k) / 2 + 1], edges[(y + k) / 2], edges[(y + k) / 2 + 1]] });
   }
-  const model = { kind, shape, n: shape.n, cube, faces, letters, cells, reach, level, tables: new Map() };
+  const model = { kind, shape, free: !!shape.metal && !shape.exact, n: shape.n, cube, faces, letters, cells, edges, reach, level, tables: new Map() };
   models.set(kind, model);
   return model;
 }
@@ -109,9 +109,9 @@ function tableOf(model, step, near, a = 0, b = 0) {
 // What a photo usually makes of the colours, to begin with; the photos' own take their place later.
 const PAINT = {
   W: [225, 226, 220], Y: [226, 205, 50], R: [185, 35, 42], O: [236, 115, 35], G: [35, 150, 80], B: [32, 78, 170],
-  P: [120, 64, 150], K: [236, 136, 180], C: [60, 180, 206], L: [140, 190, 60], E: [150, 154, 160], N: [222, 204, 160],
+  P: [120, 64, 150], K: [236, 136, 180], C: [60, 180, 206], L: [140, 190, 60], E: [150, 154, 160], N: [222, 204, 160], M: [214, 172, 72], S: [196, 201, 209],
 };
-export const plainPaints = (model) => [[22, 21, 21], ...model.letters.map((l) => PAINT[l])].map(lab);
+export const plainPaints = (model) => [[22, 21, 21], ...model.letters.map((l) => PAINT[l === 'M' && model.shape.silver ? 'S' : l])].map(lab);
 
 // The photo made small: { w, h, f, labs }.
 export function small(image, SIDE = 420) {
@@ -234,7 +234,7 @@ function roughly({ w, h, labs }) {
 
 // The colours as these photos show them: what lies nearest each usual one, its middle taken again and again.
 export function paintsOf(model, pics) {
-  const usual = [[22, 21, 21], ...model.letters.map((l) => PAINT[l])], seen = [];
+  const usual = [[22, 21, 21], ...model.letters.map((l) => PAINT[l === 'M' && model.shape.silver ? 'S' : l])], seen = [];
   for (const pic of pics) {
     const { bare } = roughly(pic);
     for (let y = 3; y < pic.h - 3; y += 3) for (let x = 3; x < pic.w - 3; x += 3) {
@@ -272,7 +272,7 @@ export function paintsOf(model, pics) {
   }
   return now;
 }
-const far = (a, b) => Math.hypot(0.6 * (a[0] - b[0]), a[1] - b[1], a[2] - b[2]);
+export const far = (a, b) => Math.hypot(0.6 * (a[0] - b[0]), a[1] - b[1], a[2] - b[2]);
 
 // Six photos read: what readShape says, or { ok: false, why: 'missing', photo } where no puzzle is seen.
 export function readShapePhotos(kind, images, step = () => {}) {
@@ -375,12 +375,14 @@ const alike = (a, b) => {
 
 // ---------- the six together ----------
 
+// Three different sizes, none of them nought, go round one way or the other: no turn makes one the other.
+const handOf = ([x, y, z], [a, b, c]) => (!x || !y || !z || a === b || b === c || a === c ? '' : (x * y * z > 0) === ((a < b) === (b < c) === (a < c)) ? '+' : '-');
 // Places of the cube by kind: corners, edges, centres and so on, each with the ways pieces can stand there.
-function orbitsOf(model) {
+export function orbitsOf(model) {
   if (model.orbits) return model.orbits;
   const kinds = new Map();
   model.cube.cubies.forEach((c, i) => {
-    const key = c.home.map(Math.abs).sort((a, b) => a - b).join();
+    const size = c.home.map(Math.abs), key = size.slice().sort((a, b) => a - b).join() + handOf(c.home, size);
     if (!kinds.has(key)) kinds.set(key, []);
     kinds.get(key).push(i);
   });
@@ -573,7 +575,7 @@ export function joinShape(model, sides, most = 3, keep = 6) {
     laid.splice(0, 6, ...f.laid);
     const rows = orbits.map((o, a) => o.slots.map((s, b) => rowOf({ ...s, a, b, id: a + ':' + b })));
     ends.push(...settleAll(model, rows).map((e) => ({ ...e, rows, laid: f.laid.map((l) => ({ ...l })) })));
-    ends = ends.sort((x, y) => x.sum - y.sum).slice(0, 40);
+    ends = ends.sort((x, y) => x.sum - y.sum).slice(0, Math.max(40, 3 * keep));
   }
   return ends;
 }
@@ -810,7 +812,7 @@ function plainness(model, end) {
   return least;
 }
 // Whether two readings are the same cube to the eye, whichever way it is held.
-function sameLook(model, a, b) {
+export function sameLook(model, a, b) {
   const all = (turns, g) => turns.map((r, i) => solidOf(model, i, TIMES[g][r])).filter(Boolean).sort().join('/');
   const want = all(a, 0);
   return GROUP.some((_, g) => all(b, g) === want);
@@ -898,7 +900,7 @@ function settleOn(model, orbits, parts, core) {
         return;
       }
       const odd = kind === 'wing' ? slice : kind === 'plus' ? face ^ slice : face;
-      const got = n === 2 ? parts[a].by.filter(Boolean).sort((x, y) => x.cost - y.cost)[0] : parts[a].by[odd];
+      const got = n === 2 || (model.free && kind !== 'corner' && kind !== 'edge') ? parts[a].by.filter(Boolean).sort((x, y) => x.cost - y.cost)[0] : parts[a].by[odd];
       if (!got) { ok = false; return; }
       sum += got.cost;
       for (const w of got.picks) turns[w.i] = w.r;

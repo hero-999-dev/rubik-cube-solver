@@ -367,3 +367,13 @@ test('guided solve: a scrambled puzzle, played part by part, ends solved; named 
     assert.ok(LESSON_WORDS[lang][id] && LESSON_WORDS[lang][id + '.text'], id + ' ' + lang);
   }
 });
+
+test('guided solve: a centre whose turn does not show asks for no more turns', () => {
+  const top = "R L U2 R' L' U R L U2 R' L' U";
+  for (const name of ['ghost', 'fisher', 'windmill']) {
+    const p = puzzleOf(name), parts = () => guided(name, p).steps.filter((st) => st.step === 'cube3.centres').flatMap((st) => st.parts).length;
+    const before = parts();
+    p.apply(top);
+    assert.equal(parts(), before, name);
+  }
+});

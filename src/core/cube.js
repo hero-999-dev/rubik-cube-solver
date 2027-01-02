@@ -4,7 +4,7 @@
 // A cube of size n has cubie coordinates 2i-(n-1) on each axis (integers, step 2).
 // Every cubie keeps its home position and an integer rotation matrix; its place now is m·home.
 
-import { SHAPES } from './shapes.js';
+import { SHAPES, blindCentres } from './shapes.js';
 
 export const FACES = ['U', 'R', 'F', 'D', 'L', 'B'];
 export const NORMALS = {
@@ -256,8 +256,10 @@ export class Cube {
     // cube (exact), where no two pieces are alike.
     const metal = !!SHAPES[this.kind] && !!SHAPES[this.kind].metal && !SHAPES[this.kind].exact;
     if (!metal && !['nxn', 'mirror', 'void'].includes(this.kind)) {
-      const first = this.cubies[0].m;
-      return this.cubies.every((c) => c.m.every((v, i) => v === first[i]));
+      const first = this.cubies[0].m, blind = blindCentres(this.kind);
+      // A centre whose turn in place does not show only has to be in its place.
+      return this.cubies.every((c) => c.m.every((v, i) => v === first[i])
+        || (blind.has(c.home.join()) && rot(c.m, c.home).every((v, i) => v === rot(first, c.home)[i])));
     }
     const f = this.facelets(this.kind === 'mirror' || metal ? 'face' : 'color');
     const a = this.n * this.n;

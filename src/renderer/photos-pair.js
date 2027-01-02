@@ -10,7 +10,7 @@ import { showColors } from './view3d.js';
 import { showPalette } from './paint.js';
 import { bullets, note } from './chat.js';
 import { goOn, pixels, cap } from './photos-mirror.js';
-import { whileWaiting, ask, wordsOf } from './photos-few.js';
+import { whileWaiting, ask, wordsOf, timeText } from './photos-few.js';
 
 // Whether the puzzle chosen is built from photos of two opposite corners.
 export const readsPair = () => puzzle === 'skewb' || (cube.kind === 'nxn' && PAIR_SIZES.includes(cube.n));
@@ -30,7 +30,7 @@ export function pairFromPhotos(photos, quiet) {
     }
     const lost = read.map((_r, i) => i).filter((i) => !read[i].ok);
     if (lost.length) {
-      if (!quiet) note(cap(t('{photos}: üç yüzü tam görünen bir köşe bulunamadı. Bulmacayı aydınlık bir yerde, düz bir zeminde köşesinden yeniden çek ya da her yüzden bir fotoğraf ekle.', { photos: wordsOf(lost) })));
+      if (!quiet) note(lost.every((i) => read[i].reason === 'time') ? timeText(wordsOf(lost)) : cap(t('{photos}: üç yüzü tam görünen bir köşe bulunamadı. Bulmacayı aydınlık bir yerde, düz bir zeminde köşesinden yeniden çek ya da her yüzden bir fotoğraf ekle.', { photos: wordsOf(lost) })));
       return 'unread';
     }
     say(t('Parçalar yerleştiriliyor'));

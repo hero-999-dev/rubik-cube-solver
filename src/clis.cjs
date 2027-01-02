@@ -468,6 +468,13 @@ function choose(tool, want = {}) {
   return { model: model ? model.id : '', effort };
 }
 
+// The tool the saved settings name, or null. None is taken for the user: what is written and sent goes
+// to its provider. An older copy knew Claude Code only and saved no more than its model.
+function pick(saved, list) {
+  const id = saved.cli || (saved.model ? 'claude' : '');
+  return list.find((c) => c.id === id) || null;
+}
+
 // Every tool found, in the order of CLIS.
 async function find(env = process.env) {
   if (env === process.env) await widen();
@@ -475,7 +482,7 @@ async function find(env = process.env) {
 }
 
 module.exports = {
-  CLIS, byId, find, findOne, choose, places, launchOf, newer, exec, managerDirs, loginPath, widerPath, widen,
+  CLIS, byId, find, findOne, choose, pick, places, launchOf, newer, exec, managerDirs, loginPath, widerPath, widen,
   readClaude, readCodex, readCopilot, readVibe, readGrok, readAgy,
   codexModels, copilotModels, vibeModels, grokModels, agyModels, cursorModels,
 };

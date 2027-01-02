@@ -7,7 +7,7 @@ import { SHAPES, pieceFaces, inset } from '../core/shapes.js';
 import { faceCell } from '../core/cube.js';
 import { buildClock, alignClock, animateClock } from './clock3d.js';
 import { animateGear, dragGear } from './gear3d.js';
-import { markedMaterial, signPlaces } from './guess3d.js';
+import { markedMaterial, plateMaterial, signPlaces } from './guess3d.js';
 import { markOn } from '../core/marks.js';
 import { poseWhole, easeWhole } from './whole3d.js';
 
@@ -244,15 +244,15 @@ export class CubeView {
           return points && { points: points.map((q) => q.map((v, i) => v + f.normal[i] * 0.004)), n: f.normal };
         }).filter(Boolean);
         const metal = shape.silver ? this.silver : this.mirror;
-        const plates = new THREE.Mesh(flat(outer), metal);
-        g.add(plates);
-        this.plates.push({ mesh: plates, cubie, metal });
+        const plates = outer.map((f) => new THREE.Mesh(signPlaces(flat([f]), f.points, f.n), metal));
+        plates.forEach((mesh, k) => {
+          mesh.userData = { piece: ci, normal: outer[k].n };
+          this.plates.push({ mesh, cubie, metal });
+        });
+        if (plates.length) g.add(...plates);
         const all = faces.flatMap((f) => f.points);
         const middle = all.reduce((sum, q) => sum.add(new THREE.Vector3(...q)), new THREE.Vector3()).divideScalar(all.length);
-        for (const m of [body, plates]) {
-          m.scale.setScalar(0.96);
-          m.position.copy(middle).multiplyScalar(0.04);
-        }
+        for (const m of [body, ...plates]) { m.scale.setScalar(0.96); m.position.copy(middle).multiplyScalar(0.04); }
         return;
       }
       for (const f of faces) {
@@ -481,7 +481,7 @@ export class CubeView {
       const mark = markOn(cubie, face);
       mesh.material = dim(cubie) ? this.dimmed : mark ? markedMaterial(color, mark) : this.material(color);
     }
-    for (const { mesh, cubie, metal } of this.plates) mesh.material = dim(cubie) ? this.dimmed : metal || this.mirror;
+    for (const plate of this.plates) plate.mesh.material = dim(plate.cubie) ? this.dimmed : plateMaterial(plate, this.mirror, this.chosen);
     if (this.instanced) {
       const inst = this.instanced;
       // Big cubes draw their stickers as instances: a piece that does not matter in a lesson step is grey.

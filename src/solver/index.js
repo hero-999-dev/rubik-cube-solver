@@ -2,6 +2,7 @@
 
 import { solveMixup } from './mixup.js';
 import { Cube, FACES, invertMove, mergeTurns } from '../core/cube.js';
+import { blindCentres } from '../core/shapes.js';
 import { toFaceLetters, reachable, isValid, piecesOf } from '../core/validate.js';
 import { patternMoves, PATTERNS } from '../core/patterns.js';
 import { reachable as turnsReach } from '../core/reach.js';
@@ -97,19 +98,30 @@ function twistPaths() {
   return twistTable;
 }
 
-// Moves that bring every centre round to match the rest. cube: solved apart from its centres.
-function fixCentres(cube) {
+// Moves that bring every centre round to match the rest. cube: solved apart from its centres; blind: the
+// homes of the centres whose turn does not show: they may end any way round, whichever takes the fewest moves.
+function fixCentres(cube, blind = new Set()) {
   const twists = centreTwists(cube);
   if (!twists) return null;
   const { from, key } = twistPaths();
-  let at = twists.map((v) => (4 - v) % 4);
-  if (!from.has(key(at))) return null;
-  const moves = [];
-  for (let link = from.get(key(at)); link; link = from.get(key(at))) {
-    moves.push(...link.step.moves);
-    at = link.back;
+  let ends = [twists.map((v) => (4 - v) % 4)];
+  for (const c of cube.cubies) {
+    if (!blind.has(c.home.join())) continue;
+    const at = cube.position(c), a = at.findIndex((v) => v !== 0), i = a * 2 + (at[a] > 0 ? 0 : 1);
+    ends = ends.flatMap((end) => [0, 1, 2, 3].map((v) => end.map((w, j) => (j === i ? v : w))));
   }
-  return mergeTurns(moves);
+  let best = null;
+  for (let at of ends) {
+    if (!from.has(key(at))) continue;
+    const moves = [];
+    for (let link = from.get(key(at)); link; link = from.get(key(at))) {
+      moves.push(...link.step.moves);
+      at = link.back;
+    }
+    const merged = mergeTurns(moves);
+    if (!best || merged.length < best.length) best = merged;
+  }
+  return best;
 }
 
 // Whether no turns bring a twisty puzzle to this state.
@@ -119,7 +131,7 @@ function beyondTurns(name, state) {
   return turnsReach(model) === false;
 }
 
-// { n, colors, cubies, method, pattern, twists } — or { twisty, state, check } for a puzzle of
+// { n, colors, cubies, method, pattern, twists, kind } — or { twisty, state, check } for a puzzle of
 // core/twisty.js (its name and one rotation index per piece), which is solved the short way only.
 //   check: whether turns can solve it is looked at first ('unreachable' when they cannot)
 //   colors: 6·n² facelets (sizes 2 and 3; sizes 4 and up when the cube was painted or read from
@@ -128,8 +140,9 @@ function beyondTurns(name, state) {
 //   method: 'short' (default), 'layers', or a part of it: 'cross', 'first', 'f2l' (3x3 only)
 //   pattern: '' or a key of PATTERNS, made after the cube is solved
 //   twists: the centres must end the right way round too (3x3), or each in its own place (4x4, 5x5)
+//   kind: the puzzle's name; on some shapes the turn of a centre does not show (core/shapes.js)
 // Returns { ok, moves, stages: [{ label, count }] } or { ok: false, error }.
-export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, twisty, state, check = false }) {
+export function solveAny({ n, colors, cubies, method = 'short', pattern = '', twists = false, kind = '', twisty, state, check = false }) {
   if (twisty) {
     if (method !== 'short' || pattern) return { ok: false, error: 'method' };
     if (twisty === 'mixup') return solveMixup(state);
@@ -142,7 +155,7 @@ export function solveAny({ n, colors, cubies, method = 'short', pattern = '', tw
   if (n >= 4) {
     if (!cubies && (!Array.isArray(colors) || colors.length !== 6 * n * n || !isValid(colors, n))) return { ok: false, error: 'unreachable' };
     if (twists && (n > 5 || !cubies)) return { ok: false, error: 'size' };
-    const r = solveBig(n, cubies || piecesOf(colors, n).ms, twists ? fixCentres : null);
+    const r = solveBig(n, cubies || piecesOf(colors, n).ms, twists ? (small) => fixCentres(small) : null);
     if (!r.ok) return r;
     ({ moves, stages } = r);
   } else {
@@ -163,14 +176,15 @@ export function solveAny({ n, colors, cubies, method = 'short', pattern = '', tw
     } else {
       moves = n === 2 ? solveTwo(text) : solveThree(text);
       if (!moves) return { ok: false, error: 'unreachable' };
-      stages = moves.length ? [{ label: 'En kısa yol', count: moves.length }] : [];
+      // The two-phase way of a 3x3 is short, but seldom the shortest there is.
+      stages = moves.length ? [{ label: n === 2 ? 'En kısa yol' : 'Kısa yol', count: moves.length }] : [];
     }
     if (twists && n === 3 && (method === 'short' || method === 'layers')) {
       const model = new Cube(3);
       if (!Array.isArray(cubies) || cubies.length !== model.cubies.length) return { ok: false, error: 'state' };
       model.cubies.forEach((c, i) => { c.m = cubies[i].slice(); });
       model.apply(moves.join(' '));
-      const fix = fixCentres(model);
+      const fix = fixCentres(model, blindCentres(kind));
       if (!fix) return { ok: false, error: 'check' };
       if (fix.length) {
         moves = [...moves, ...fix];

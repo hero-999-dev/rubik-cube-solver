@@ -1,6 +1,6 @@
 // A link for each solution: made, handed on, and opened. All of it is in the address after the #
 // (core/share.js), which a browser never sends anywhere, so the link needs no server.
-import { snapshot, encodeShare, decodeShare, holdsMoves, hasLook } from '../core/share.js';
+import { snapshot, encodeShare, decodeShare, endsSolved, holdsMoves, hasLook } from '../core/share.js';
 import { demoPictures } from '../core/picture.js';
 import { sudokuPictures } from '../core/sudoku.js';
 import { t } from './i18n.js';
@@ -39,13 +39,19 @@ export function linkOf(solution) {
 
 // ---------- the card ----------
 
+// Whether a solution made here ends with the puzzle solved: a part of the way and a pattern do not. Looked
+// at as the link's receiver does. Where that takes too long the cube is a big one, which is solved whole
+// but for a pattern.
+const solvesAll = ({ start, moves, stages }) => endsSolved(start, moves) ?? !stages.some((st) => st.label.startsWith('Desen: '));
+
 let carded = null; // the solution whose card is open: { solution, blob }
 // The card of a solution (share-card.js) in the style chosen, with the buttons that hand it on.
-// received: it came from a link; solves: its moves solve the puzzle; notes: what is to be told about it.
-export async function openCards(solution, received, { solves = !solution.stages.some((st) => st.label.startsWith('Desen: ')), notes = [] } = {}) {
+// received: it came from a link; solves: its moves solve the puzzle (false: they do not, null: not looked at); photo: a note on its photos.
+export async function openCards(solution, received, { solves = solvesAll(solution), photo = '' } = {}) {
   const own = carded = { solution, blob: null }, poster = $('cards-poster');
   $('cards-title').textContent = t(received ? 'Paylaşılan çözüm' : 'Çözümü paylaş');
-  $('cards-notes').replaceChildren(...[received && solution.hold, solution.guess, ...notes].filter(Boolean).map((text) => {
+  $('cards-notes').replaceChildren(...[received && solution.hold, solution.guess,
+    solves === false && t('Hamlelerin sonunda küp tümüyle çözülmüş olmaz.'), solves === null && t('Hamlelerin küpü çözüp çözmediği denenmedi.'), photo].filter(Boolean).map((text) => {
     const p = document.createElement('p');
     p.textContent = text;
     return p;
@@ -219,7 +225,6 @@ export async function openShared(code, first) {
     : made.solves === false ? 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Sonunda küp tümüyle çözülmüş olmaz.'
       : 'Paylaşılan {n} hamle. ▶ ile adım adım izle. Küpü çözüp çözmedikleri denenmedi.', { n: made.moves.length }), guessWarning(), labels,
     photo].filter(Boolean).join(' '));
-  openCards(way, true, { solves: !!made.solves, notes: [made.solves === false ? t('Hamlelerin sonunda küp tümüyle çözülmüş olmaz.')
-    : made.solves ? '' : t('Hamlelerin küpü çözüp çözmediği denenmedi.'), photo] });
+  openCards(way, true, { solves: made.solves, photo });
   return true;
 }

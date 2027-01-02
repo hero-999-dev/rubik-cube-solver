@@ -69,18 +69,18 @@ function search() {
 }
 const tools = async () => { await clis.widen(); return found || (found = loadFound()) || search(); };
 
-const { choose } = clis;
+const { choose, pick } = clis;
 function readSettings(list) {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { /* first run */ }
   const choices = { ...saved.choices };
   // An older copy knew Claude Code only and kept its model beside the path.
   if (saved.model && !choices.claude) choices.claude = { model: saved.model, effort: saved.effort };
-  // 'none': the user chose to work with no AI though tools were found.
-  const tool = saved.cli === 'none' ? null : list.find((c) => c.id === saved.cli) || list[0] || null;
+  // 'none': the user chose to work with no AI though tools were found. unchosen: nothing was chosen yet.
+  const tool = pick(saved, list);
   for (const c of list) choices[c.id] = choose(c, choices[c.id]);
   return {
-    cli: tool ? tool.id : '', ...(tool ? choices[tool.id] : { model: '', effort: '' }), choices,
+    cli: tool ? tool.id : '', ...(tool ? choices[tool.id] : { model: '', effort: '' }), choices, unchosen: !saved.cli && !saved.model,
     clis: list.map(({ launch, ...shown }) => shown),
   };
 }

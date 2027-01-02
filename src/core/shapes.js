@@ -127,6 +127,25 @@ function corner(p, q, r) {
   return scale(add(add(scale(qr, p.d), scale(cross(r.n, p.n), q.d)), scale(cross(p.n, q.n), r.d)), 1 / det);
 }
 
+// The homes ('0,2,0') of the centres of a 3x3 shape whose turn in place does not show: a quarter turn puts
+// every face of the piece on one just like it. The top and bottom of a Ghost, a Fisher and a Windmill cube
+// are such, and all six of a barrel. An arrow drawn on the centres (marks) shows any turn.
+const unseen = new Map();
+export function blindCentres(kind) {
+  if (unseen.has(kind)) return unseen.get(kind);
+  const shape = SHAPES[kind], blind = new Set();
+  if (shape && shape.n === 3 && !shape.marks) for (let a = 0; a < 3; a++) for (const side of [-2, 2]) {
+    const home = [0, 0, 0], b = (a + 1) % 3, c = (a + 2) % 3;
+    home[a] = side;
+    const faces = pieceFaces(shape, home), turned = (p) => { const q = p.slice(); q[b] = -p[c]; q[c] = p[b]; return q; };
+    const alike = (f) => faces.some((g) => g.color === f.color && g.points.length === f.points.length
+      && f.points.every((p) => g.points.some((q) => turned(p).every((v, i) => Math.abs(v - q[i]) < 1e-6))));
+    if (faces.length && faces.every(alike)) blind.add(home.join());
+  }
+  unseen.set(kind, blind);
+  return blind;
+}
+
 // Flat faces of the piece whose home is `home` (cubie coordinates as in Cube):
 // [{ normal, color, points }] — color is null on a cut between layers, points run anticlockwise seen
 // from outside. Empty when the solid leaves nothing of that piece.

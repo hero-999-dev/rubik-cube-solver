@@ -339,6 +339,8 @@ const centres = {
     { id: 'cube3.centres.side', alg: "x (R U R' U)x5 x'", look: { F: 2 } },
   ],
 };
+// On these the turn of the top and bottom centres does not show (core/shapes.js): no case for the top one alone.
+const sideCentres = { ...centres, cases: centres.cases.filter((c) => c.id !== 'cube3.centres.half') };
 // Void cube: with its middle layers turned an odd number of quarters the hidden centres stand wrong, and
 // the last layer has two pieces to swap that a cube with centres never has. This swaps two yellow edges
 // (front and left) and leaves everything else.
@@ -405,9 +407,9 @@ export const LESSONS = {
   mirror: { method: 'cube3.method', steps: [introStep('mirror.intro'), ...CUBE3] },
   void: { method: 'cube3.method', steps: [introStep('void.intro'), ...CUBE3, voidParity] },
   super: { method: 'cube3.method', steps: [introStep('super.intro'), ...CUBE3, centres] },
-  fisher: { method: 'cube3.method', steps: [introStep('fisher.intro'), ...CUBE3, centres] },
-  windmill: { method: 'cube3.method', steps: [introStep('windmill.intro'), ...CUBE3, centres] },
-  ghost: { method: 'cube3.method', steps: [introStep('ghost.intro'), ...CUBE3, centres] },
+  fisher: { method: 'cube3.method', steps: [introStep('fisher.intro'), ...CUBE3, sideCentres] },
+  windmill: { method: 'cube3.method', steps: [introStep('windmill.intro'), ...CUBE3, sideCentres] },
+  ghost: { method: 'cube3.method', steps: [introStep('ghost.intro'), ...CUBE3, sideCentres] },
   axis: { method: 'cube3.method', steps: [introStep('axis.intro'), ...CUBE3, centres] },
   morphix: { method: 'cube3.method', steps: [introStep('morphix.intro'), ...CUBE3, centres] },
   octa: { method: 'cube3.method', steps: [introStep('octa.intro'), ...CUBE3, centres] },

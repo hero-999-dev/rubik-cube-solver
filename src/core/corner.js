@@ -514,8 +514,8 @@ function buildCube({ list: quads, near }, size = 0, until = Infinity) {
     if (closed) ends.push(closed);
     if (closed && (!best || closed.score > best.score)) best = closed;
   }
-  const late = started > 4000 || performance.now() > until;
-  if (!best) return { ok: false, reason: started ? 'noCube' : 'noStickers', late };
+  const over = performance.now() > until, late = started > 4000 || over;
+  if (!best) return { ok: false, reason: over ? 'time' : started ? 'noCube' : 'noStickers', late };
   // Another cube in the picture, as good and somewhere else: which one is meant?
   const mids = (c) => [...c.cells.values()].map((v) => v.q);
   const own = new Set(mids(best));
@@ -639,19 +639,23 @@ function rimmed({ rgb, w, h }, P, f, i, j, top, got) {
 // partial: a third face seems to be there but could not be read.
 // sizeSure: false for a 2x2 nobody said is one: it may be a part of a 3x3 seen in part, so ask.
 // late: time ran out before the whole picture was looked through.
-// reasons: noStickers, noCube, size (rows do not agree), hidden (too little of a face is seen, or
+// reasons: time (it ran out before any cube was found: there may well be one), noStickers, noCube,
+// size (rows do not agree), hidden (too little of a face is seen, or
 // something lies over a sticker), bent (the stickers do not stand as on one cube: a turned layer),
 // two (two cubes, none of them plainly the one meant).
 export function findCorner(image, { quick = false, size = 0, ms = BUDGET } = {}) {
   const start = performance.now(), until = start + ms;
   let out = null;
+  // The picture was not looked through to the end: no cube seen in it says nothing then.
+  const cutShort = () => { out.late = true; if (out.reason === 'noCube' || out.reason === 'noStickers') out.reason = 'time'; };
   for (const long of quick ? PASSES.slice(0, 1) : PASSES) {
     if (out && long > 1.4 * Math.max(image.width, image.height)) break;
     // The second look takes longer than the first: with less time left than that took, it is of no use.
-    if (out && (performance.now() - start) * 2 > ms) { out.late = true; break; }
+    if (out && (performance.now() - start) * 2 > ms) { cutShort(); break; }
     const pic = resize(image, long);
     const got = readCorner(pic, findQuads(pic, until), { size, until });
     if (!out || got.ok && (!out.ok || got.faces.length > out.faces.length)) out = got;
+    else if (got.late) cutShort();
     if (out.ok && out.faces.length === 3) break;
   }
   if (out.ok) out.sizeSure = size === out.n || out.n > 2;

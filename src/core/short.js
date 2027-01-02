@@ -10,13 +10,13 @@
 //   colours  - a cube whose faces must be one colour each (n×n, mirror, void): the colour on each
 //              sticker place, the colours named after the face that holds the most of them.
 //   turns    - a cube whose every piece shows which way it stands (a shape, the super cube): the turn
-//              of each piece, as one of 24; solved when all stand the same way.
+//              of each piece, as one of 24; solved when all stand the same way (but for a turn that does not show).
 //   twisty   - a puzzle of core/twisty.js: the turn of each piece, as there; solved when all coloured
 //              pieces stand as one turn of the whole puzzle would put them.
 
-import { SHAPES } from './shapes.js';
+import { SHAPES, blindCentres } from './shapes.js';
 import { FACES, NORMALS, QUARTER, IDENTITY, mul, rot, faceCell, parseMove, invertMove, Cube } from './cube.js';
-import { Twisty } from './twisty.js';
+import { Twisty, triesAll } from './twisty.js';
 import { undoMove } from './rewind.js';
 
 // The table stops growing before a step that would try more than this many turns.
@@ -499,17 +499,20 @@ function turnView(puzzle) {
   const k = n - 1;
   const { list, index, times } = rotations();
   const homes = puzzle.cubies.map((c) => c.home), N = homes.length;
-  const moves = keep('turn-moves|' + n, () => frameMoves(n).map((m) => {
+  // A centre whose turn in place does not show: of the turns that bring it to one place only the first is used.
+  const blind = blindCentres(puzzle.kind), own = blind.size ? puzzle.kind : '';
+  const seen = (i, o) => (blind.has(homes[i].join()) ? list.findIndex((m) => rot(m, homes[i]).every((v, j) => v === rot(list[o], homes[i])[j])) : o);
+  const moves = keep('turn-moves|' + n + '|' + own, () => frameMoves(n).map((m) => {
     const g = index(turnOf(m.parsed)), next = new Uint8Array(N * 24);
     for (let i = 0; i < N; i++)
-      for (let o = 0; o < 24; o++) next[i * 24 + o] = m.parsed.layers.includes(rot(list[o], homes[i])[m.parsed.axis]) ? times[g][o] : o;
+      for (let o = 0; o < 24; o++) next[i * 24 + o] = m.parsed.layers.includes(rot(list[o], homes[i])[m.parsed.axis]) ? seen(i, times[g][o]) : o;
     return { ...m, next };
   }));
   // The frame corner is the piece at home there; turned home, it stands as it did solved.
   const piece = puzzle.cubies.findIndex((c) => c.home.every((x) => x === -k));
   if (piece < 0) return null;
   const r = T(puzzle.cubies[piece].m), g = index(r);
-  const start = Uint8Array.from(puzzle.cubies, (c) => times[g][index(c.m)]);
+  const start = Uint8Array.from(puzzle.cubies, (c, i) => seen(i, times[g][index(c.m)]));
   const turnKey = keep('turn-key|' + n, () => keyMaker(N, 24)), turnScore = together(24), after = new Uint8Array(N);
   // The corners for the lower bound: each corner piece but the frame's, and its place and axis by turn.
   const C = corners(), cornerAt = [];
@@ -530,7 +533,7 @@ function turnView(puzzle) {
     // The centres of a big mirror cube may stand in each other's places (Cube.isSolved), and only the
     // puzzle with each in its own is aimed at: a way found is not known to be the shortest.
     partial: n > 3 && !!shape && !!shape.metal && !shape.exact,
-    ways: [{ start, target: new Uint8Array(N), id: 'turn|' + n }], moves, same: sameAxis, beamSame: sameLayers,
+    ways: [{ start, target: new Uint8Array(N), id: 'turn|' + n + '|' + own }], moves, same: sameAxis, beamSame: sameLayers,
     apply: (s, out, m) => { for (let i = 0; i < N; i++) out[i] = m.next[i * 24 + s[i]]; return true; },
     key: turnKey,
     score: turnScore,
@@ -1112,4 +1115,11 @@ export function shortWay(puzzle, { maxDepth = 20, ms = 1000 } = {}) {
   };
   // Half the time for the full search, which gives the shortest way; the rest for the beam search.
   return search(view, check, maxDepth, until, performance.now() + ms / 2);
+}
+
+// What the short way is called: the shortest only where the solver always finds the fewest turns. A 3x3's
+// answer is a few turns longer than that, and the big puzzles and the Mixup Cube are put right part by part.
+export function shortName(c) {
+  if (c.n > 3 || c.mixup || (c.twisty && c.def.big)) return 'Parça parça çöz';
+  return c.n === 2 || c.gear || (c.twisty && !c.alone && triesAll(c.kind)) ? 'En kısa yol' : 'Kısa yol';
 }

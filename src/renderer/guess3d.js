@@ -3,6 +3,7 @@
 // and mark, and drawn anew when the colours shown change (showColors).
 import * as THREE from 'three';
 import { hexOf } from './view3d.js';
+import { markOn, sideKey } from '../core/marks.js';
 
 const SIDE = 128;
 const kept = new Map();
@@ -24,15 +25,24 @@ export function signPlaces(geo, points, normal) {
   return geo;
 }
 
-export function markedMaterial(color, mark) {
-  const hex = hexOf(color), key = hex + mark;
+// picked: the colours the other way round, for the one chosen to change places (paint.js).
+export function markedMaterial(color, mark, picked = false) { return signed(hexOf(color), mark, picked); }
+// The same for a side of a mirror cube, all of one metal. (The plates of a 3x3 name no side: it has no marks.)
+// chosen: the side picked, by name.
+export function plateMaterial({ mesh, cubie, metal }, usual, chosen) {
+  const { piece, normal } = mesh.userData, mark = normal && markOn(cubie, { normal }), own = metal || usual;
+  return mark ? signed(own.color.getHex(), mark, chosen === sideKey(piece, normal)) : own;
+}
+function signed(hex, mark, picked) {
+  const key = hex + mark + picked;
   if (kept.has(key)) return kept.get(key);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIDE;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#' + hex.toString(16).padStart(6, '0');
+  const own = '#' + hex.toString(16).padStart(6, '0');
+  ctx.fillStyle = picked ? inkOn(hex) : own;
   ctx.fillRect(0, 0, SIDE, SIDE);
-  ctx.fillStyle = inkOn(hex);
+  ctx.fillStyle = picked ? own : inkOn(hex);
   ctx.font = '700 72px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

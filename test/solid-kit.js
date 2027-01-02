@@ -12,8 +12,9 @@ const carry = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + 
 // cube: a puzzle whose cubies have faces { normal, points, sticker, color } and a turn m. face: the
 // normal looked along, from outside; its top is the puzzle's top. turn, tilt, lean (radians): the photo
 // turned, the camera to the side and above; away: how far off it stands, in sizes of the puzzle (0: so far
-// that nothing looks bigger for being nearer); paint: colours in place of the usual ones.
-export function shootSolid(cube, face, { turn = 0, tilt = 0, lean = 0, size = 700, fill = 0.8, noise = 6, random = seeded(3), away = 0, shift = [0, 0], paint = SEEN, inset = 0.9 } = {}) {
+// that nothing looks bigger for being nearer); paint: colours in place of the usual ones; shine: polished
+// metal, which goes from nearly black to white (burnt out) as it is turned to the lamp.
+export function shootSolid(cube, face, { turn = 0, tilt = 0, lean = 0, size = 700, fill = 0.8, noise = 6, random = seeded(3), away = 0, shift = [0, 0], paint = SEEN, inset = 0.9, shine = 0 } = {}) {
   const f = unit(face), ux0 = unit(Math.abs(f[1]) > 0.999 ? [1, 0, 0] : cross([0, 1, 0], f)), uy0 = cross(f, ux0);
   const view = unit(f.map((v, i) => v + Math.tan(tilt) * ux0[i] + Math.tan(lean) * uy0[i]));
   const ux = unit(ux0.map((v, i) => v - dot(ux0, view) * view[i])), uy = cross(view, ux);
@@ -43,7 +44,7 @@ export function shootSolid(cube, face, { turn = 0, tilt = 0, lean = 0, size = 70
   for (const piece of cube.cubies) for (const side of piece.faces) {
     const n = carry(piece.m, side.normal);
     if (dot(n, view) < 0.02) continue;
-    const shade = 0.75 + 0.25 * Math.max(0, dot(n, lamp));
+    const up = dot(n, lamp), shade = shine ? 0.35 + shine * Math.max(0, up) ** 2 : 0.75 + 0.25 * Math.max(0, up);
     const draw = (points, col, lift) => {
       const at = points.map((p) => project(carry(piece.m, p)));
       for (let i = 1; i < at.length - 1; i++) triangle(at[0], at[i], at[i + 1], col, lift);

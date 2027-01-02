@@ -48,7 +48,6 @@ export function putBack(k) {
   if (cube.twisty) {
     cube.setState(k.pieces.map((p) => p.r));
     cube.way = k.way;
-    cube.cubies.forEach((p, i) => { p.marks = k.pieces[i].signs; });
   }
   else cube.cubies.forEach((p, i) => {
     p.m = k.pieces[i].m.slice();
@@ -57,6 +56,7 @@ export function putBack(k) {
       if (k.pieces[i].marks[j]) st.mark = k.pieces[i].marks[j]; else delete st.mark;
     });
   });
+  cube.cubies.forEach((p, i) => { p.marks = k.pieces[i].signs; });
   cube.few = k.few;
   const renamed = !!cube.labels !== k.labels;
   cube.labels = k.labels;

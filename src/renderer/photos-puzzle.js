@@ -2,21 +2,21 @@
 // cube, and the puzzles read one photo a face.
 import { TWISTY } from '../core/twisty.js';
 import { photoModel, canRead, BOXES, BOX_SHOTS } from '../core/layout.js';
-import { readShot, fromReads, readBoth, readPhotos, photoKinds, TOGETHER } from '../core/shots.js';
-import { readPictureCube, shotFaces, sameFaces, handFace, markedFace, findPictureFace, cutTiles } from '../core/picture.js';
+import { TOGETHER } from '../core/shots.js';
+import { sameFaces } from '../core/picture.js';
+import { countMarks, markPieces } from '../core/marks.js';
 import { slotTurns, sameFace, groupsOf } from '../core/pick.js';
-import { CUT, glyphOfTile, sudokuReading } from '../core/sudoku.js';
+import { CUT, glyphOfTile } from '../core/sudoku.js';
+import { paintable } from '../core/unfold.js';
 import { t } from './i18n.js';
-import { $, view, puzzle, cube, photoFaced } from './state.js';
+import { $, view, puzzle, cube } from './state.js';
 import { setSudokuSet, setPuzzle } from './stage.js';
 import { bullets, setBusy, busy, addMessage, note } from './chat.js';
 import { setLostFaces, lostFaces } from './mark.js';
-import { pixels, goOn, cap } from './photos-mirror.js';
-import { otherCube } from './photos-cube.js';
+import { goOn, cap } from './photos-mirror.js';
+import { readerAway } from './photos-away.js';
 import { boxFromPhotos } from './photos-box.js';
 import { showPictureCube, faceTurns } from './face-turns.js';
-import { findFace } from '../core/stickers.js';
-import { sideOf } from '../core/colors.js';
 
 // ---------- other puzzles from photos ----------
 
@@ -37,97 +37,33 @@ export function facesWanted() {
   }).join(', ');
 }
 
-// The puzzle photos look like that could not be read as the one chosen, or null: only offered, the
-// user picks it or not. Weighed are the puzzles the app reads with as many faces as there are photos
-// (and the plain cubes, for six); stickers of one colour or two all over are a mirror cube's.
-// More photos than six may be several photos of the faces of a puzzle with fewer faces than there
-// are photos: those puzzles are weighed too (loosely, see photoKinds), the Square-1 left out, whose
-// faces are read together. A puzzle read only when chosen (photos: 'chosen') is never offered for another.
-export async function suggestPuzzle(photos) {
-  const n = photos.length, chosen = puzzle, isCube = (k) => !TWISTY[k];
-  const plain = cube.kind === 'nxn' ? otherCube(photos, cube.n) : null;
-  if (plain === 'mirror') return plain;
-  const faced = photoFaced(); // six flat faces of three by three are a picture cube's own: no reason to offer a 3x3
-  const cubes = n >= 6 ? ['2x2', '3x3', '4x4', '5x5'] : [];
-  if (n >= 6 && isCube(chosen) && canRead(chosen)) cubes.push(chosen); // void and super
-  if (n >= 6 && cube.kind === 'nxn' && cube.n > 5) cubes.push(chosen);
-  const faces = (k) => photoModel(k).planes.length;
-  const kinds = [...Object.keys(TWISTY).filter((k) => canRead(k) && (k === chosen || TWISTY[k].photos !== 'chosen') && (faces(k) === n || (n > 6 && !TOGETHER.includes(k) && faces(k) < n))), ...cubes];
-  if (!kinds.some((k) => k !== chosen)) return plain;
-  // Too few photos of the puzzle chosen are still photos of it: it is weighed by those there are.
-  const part = readsOwn() > n ? chosen : '';
-  if (part) kinds.push(part);
-  setBusy(true);
-  $('send').disabled = true;
-  const wait = addMessage('ai wait', '');
-  const label = document.createElement('span');
-  label.className = 'dots';
-  label.textContent = t('Fotoğraflara bakıyor');
-  wait.append(label);
-  try {
-    const images = [];
-    for (const p of photos) {
-      await new Promise((resolve) => setTimeout(resolve, 30)); // lets the line show
-      images.push(await pixels(p.blob));
-    }
-    // A big cube chosen that the photos fit well: weighing every puzzle against the hundreds of
-    // stickers such photos show would take long, and find nothing better.
-    if (n === 6 && cube.kind === 'nxn' && cube.n > 5 && photoKinds(images, [chosen]).kinds[0].fit >= 0.6) return plain;
-    const r = photoKinds(images, kinds, n > 6, part);
-    if (r.mirror) return plain || (n === 6 && chosen !== 'mirror' && !faced ? 'mirror' : null);
-    const best = r.kinds[0];
-    if (best.fit < 0.45) return plain; // nothing fits well enough to go by
-    if (isCube(best.kind)) {
-      // A cube: its size is counted, else the size that fits best. The cube chosen was read already.
-      if (cube.kind === 'nxn' || faced) return plain;
-      const side = sideOf(images.map((image) => findFace(image)));
-      // A void or a super cube looks like a plain cube of its own size: only another size is offered.
-      if (isCube(chosen) && canRead(chosen) && (!side || side === cube.n)) return null;
-      return side ? side + 'x' + side : (r.kinds.find((x) => /x/.test(x.kind) && isCube(x.kind)) || {}).kind || null;
-    }
-    const here = Math.max(-Infinity, ...r.kinds.filter((x) => (isCube(chosen) ? isCube(x.kind) : x.kind === chosen)).map((x) => x.fit));
-    // The big faces of a 3x4x4 are a 4x4's own, so it leads that cube by less.
-    return best.kind !== chosen && best.fit > here + (BOXES.includes(best.kind) ? 0.03 : 0.05) ? best.kind : plain;
-  } catch {
-    return plain;
-  } finally {
-    wait.remove();
-    setBusy(false);
-    $('send').disabled = false;
-  }
-}
+// What is known of the face in a photo: its corners set by hand, or the face as it was found.
+const markOf = (p) => (p.corners ? { byHand: p.corners } : p.grid || null);
 
 // The faces of a mixed picture cube or Sudoku cube, among however many photos: the face a photo
 // shows is taken as set by hand or looked for, photos of the same face are told by their tiles (the
 // face turned every way), and one is kept for each face: one set by hand before one found.
-// strict: a photo with no grid and no lines between its tiles shows no face; a photo of a cube held
+// reader: the readerAway that looks. strict: a photo with no grid and no lines between its tiles shows no face; a photo of a cube held
 // in the hand may show two or three (picture cube).
 // Returns the six faces { p: the photo, face }, in the order the photos came. Null after saying what
 // is missing: the photos in which no face was found are then in lostFaces, for their corners to be
 // set by hand. Of six photos the faces are { p, face: null } where none was found: what to say of
 // them is left to the reading.
-async function sixFaced(mixedOnes, label, drawn, strict) {
+async function sixFaced(mixedOnes, label, reader, strict) {
   const faced = [];
   for (const [i, p] of mixedOnes.entries()) {
     label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: mixedOnes.length });
-    await drawn();
     if (!p.corners && !p.grid && p.none === p.blob) continue; // looked at before, as it is now
     p.twin = false;
     p.more = [];
-    const image = await pixels(p.blob);
-    const mark = p.corners && p.corners.map(([u, v]) => [u * image.width, v * image.height]);
-    let face = mark ? (strict ? handFace : (_, m) => markedFace(m))(image, mark) : p.grid;
-    if (!face && !strict) face = findPictureFace(image);
-    else if (!face) {
-      const seen = shotFaces(image);
-      [face, ...p.others] = [seen.faces[0], ...seen.faces.slice(1)];
-      p.guess = seen.guess;
-    }
+    const { face, others, guess, tiles } = await reader.ask('face', { mark: markOf(p), others: p.others || [], strict }, { photos: [p] });
+    p.others = others;
+    if (guess !== undefined) p.guess = guess;
     p.sought = true;
     if (!face) { p.none = p.blob; continue; }
     if (!face.marked) p.grid = face;
-    faced.push({ p, face, hand: !!p.corners, tiles: cutTiles(image, face) });
-    for (const other of p.others || []) faced.push({ p, face: other, second: true, tiles: cutTiles(image, other) });
+    faced.push({ p, face, hand: !!p.corners, tiles: tiles[0] });
+    others.forEach((other, n) => faced.push({ p, face: other, second: true, tiles: tiles[n + 1] }));
   }
   let groups = sameFaces(faced);
   // Six photos taken face on are one of each face, however alike two of them look.
@@ -165,36 +101,28 @@ export async function pictureFromPhotos(photos) {
   const label = document.createElement('span');
   label.className = 'dots';
   wait.append(label);
-  // Time for the label to be drawn. A window that is not seen draws nothing, and its timers are held
-  // back for up to a minute each: there the reading goes straight on.
-  const drawn = () => (document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 30)));
+  const reader = readerAway();
   try {
-    const faces = await sixFaced(photos.filter((p) => !p.solved), label, drawn, true);
+    const faces = await sixFaced(photos.filter((p) => !p.solved), label, reader, true);
     if (!faces) return false;
     const mixedOnes = faces.map((f) => f.p);
     const shown = photos.filter((p) => p.solved), all = photos.length - shown.length;
-    const images = [];
-    for (const [i, p] of [...mixedOnes, ...shown].entries()) {
-      label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: mixedOnes.length + shown.length });
-      await drawn();
-      images.push(await pixels(p.blob));
-    }
-    label.textContent = t('Resim parçaları eşleştiriliyor');
-    await drawn();
-    const shots = images.slice(0, 6), refs = images.slice(6);
-    const refMarks = shown.map((p, n) => (p.corners ? p.corners.map(([u, v]) => [u * refs[n].width, v * refs[n].height]) : p.grid || null));
-    const r = readPictureCube(shots, refs, { shots: faces.map((f) => f.face || false), refs: refMarks });
+    const count = mixedOnes.length + shown.length;
+    const r = await reader.ask('picture', { shots: faces.map((f) => f.face || false), refs: shown.map(markOf) }, {
+      photos: [...mixedOnes, ...shown],
+      opening: (i) => { label.textContent = i < count ? t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: count }) : t('Resim parçaları eşleştiriliyor'); },
+    });
     // A face that was found stays with its photo: it is not looked for again when the photos are read once more.
     (r.refFound || []).forEach((face, n) => { shown[n].sought = true; shown[n].guess = r.refGuesses ? r.refGuesses[n] : null; if (face && !face.marked) shown[n].grid = face; });
     if (!r.ok) {
       if (r.error === 'face' || r.error === 'ref') {
         setLostFaces([...r.photos.map((n) => mixedOnes[n]), ...r.refs.map((n) => shown[n])]);
         note(t('Şu fotoğraflarda yüz bulunamadı: {list}. Açılan pencerede her birinde yüzün dört köşesini işaretle ya da fotoğrafı tam karşıdan yeniden çek.', { list: lostFaces.map((p) => photos.indexOf(p) + 1).sort((x, y) => x - y).join(', ') }));
-      } else note(t('Resim parçaları gerçek bir küpe uymuyor; birkaç kare yanlış eşleşmiş olabilir.') + ' ' + t(refs.length < 6 ? 'Çözülmüş resimlerin hepsini eklemek okumayı kesinleştirir.' : 'Fotoğrafları tam karşıdan, parlama olmadan yeniden çek.'));
+      } else note(t('Resim parçaları gerçek bir küpe uymuyor; birkaç kare yanlış eşleşmiş olabilir.') + ' ' + t(shown.length < 6 ? 'Çözülmüş resimlerin hepsini eklemek okumayı kesinleştirir.' : 'Fotoğrafları tam karşıdan, parlama olmadan yeniden çek.'));
       return false;
     }
-    showPictureCube(shots, refs, r);
-    const lines = [t('Resimli küp fotoğraflardan kuruldu ✔')];
+    showPictureCube(r);
+    const lines = [t(r.given.some((g) => g < 0) ? 'Resimli küp tahmini olarak kuruldu ⚠' : 'Resimli küp fotoğraflardan kuruldu ✔')];
     const front = photos.indexOf(mixedOnes[0]) + 1;
     if (all > 6) lines.push(t('{n} fotoğraftan {need} ayrı yüz seçildi: {list}.', { n: all, need: 6, list: mixedOnes.map((p) => photos.indexOf(p) + 1).filter((n, i, list) => list.indexOf(n) === i).join(', ') })
       + ' ' + t('Aynı yüzü gösteren ya da yüzü okunamayan fotoğraflar kullanılmadı.'));
@@ -212,6 +140,7 @@ export async function pictureFromPhotos(photos) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return false;
   } finally {
+    reader.stop();
     wait.remove();
     setBusy(false);
     $('send').disabled = false;
@@ -259,35 +188,25 @@ export async function sudokuFromPhotos(photos) {
   const label = document.createElement('span');
   label.className = 'dots';
   wait.append(label);
-  const drawn = () => (document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, 30)));
+  const reader = readerAway();
   const sent = photos;
   try {
     if (sent.length > 6) {
-      const faces = await sixFaced(sent, label, drawn, false);
+      const faces = await sixFaced(sent, label, reader, false);
       if (!faces) return false;
       photos = faces.map((f) => f.p);
     }
-    const images = [];
-    for (const [i, p] of photos.entries()) {
-      label.textContent = t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: photos.length });
-      await drawn();
-      images.push(await pixels(p.blob));
-    }
-    const marks = photos.map((p, n) => (p.corners ? p.corners.map(([u, v]) => [u * images[n].width, v * images[n].height]) : p.grid || null));
     // The reading is done in parts, the label saying which comes next.
-    const run = sudokuReading(images, marks, { fonts: digitFonts(), budget: 60000 });
-    label.textContent = t('Yüzler bulunuyor {i}/6', { i: 1 });
-    await drawn();
-    let step = run.next();
-    for (; !step.done; step = run.next()) {
-      const { step: what, part, tried } = step.value;
-      const faces = Math.round(part * 6), p = Math.round(part * 100);
-      label.textContent = what === 'faces' && faces < 6 ? t('Yüzler bulunuyor {i}/6', { i: faces + 1 })
-        : what === 'faces' ? t('Küpün dizilimi aranıyor %{p}', { p: 0 })
-          : tried > 1 ? t('Küpün dizilimi aranıyor ({k}. deneme) %{p}', { k: tried, p }) : t('Küpün dizilimi aranıyor %{p}', { p });
-      await drawn();
-    }
-    const r = step.value;
+    const r = await reader.ask('sudoku', { marks: photos.map(markOf), fonts: digitFonts(), budget: 60000 }, {
+      photos,
+      opening: (i) => { label.textContent = i < photos.length ? t('Fotoğraflar okunuyor {i}/{n}', { i: i + 1, n: photos.length }) : t('Yüzler bulunuyor {i}/6', { i: 1 }); },
+      step: ({ step: what, part, tried }) => {
+        const faces = Math.round(part * 6), p = Math.round(part * 100);
+        label.textContent = what === 'faces' && faces < 6 ? t('Yüzler bulunuyor {i}/6', { i: faces + 1 })
+          : what === 'faces' ? t('Küpün dizilimi aranıyor %{p}', { p: 0 })
+            : tried > 1 ? t('Küpün dizilimi aranıyor ({k}. deneme) %{p}', { k: tried, p }) : t('Küpün dizilimi aranıyor %{p}', { p });
+      },
+    });
     // A face that was found stays with its photo: it is not looked for again when the photos are read once more.
     (r.found || []).forEach((face, n) => { photos[n].sought = true; if (face && !face.marked) photos[n].grid = face; });
     if (!r.ok) {
@@ -321,6 +240,7 @@ export async function sudokuFromPhotos(photos) {
     note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return false;
   } finally {
+    reader.stop();
     wait.remove();
     setBusy(false);
     $('send').disabled = false;
@@ -339,14 +259,13 @@ export async function facesOfMany(photos, quiet) {
   const label = document.createElement('span');
   label.className = 'dots';
   wait.append(label);
-  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const reader = readerAway();
   try {
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
       if (p.shot && p.shotOf === kind) continue;
       label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
-      await drawn();
-      p.shot = readShot(await pixels(p.blob), model);
+      p.shot = await reader.ask('shot', { kind }, { photos: [p] });
       p.shotOf = kind;
     }
     const read = photos.filter((p) => p.shot.ok);
@@ -370,6 +289,7 @@ export async function facesOfMany(photos, quiet) {
     if (!quiet) note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     return null;
   } finally {
+    reader.stop();
     wait.remove();
     setBusy(false);
     $('send').disabled = false;
@@ -377,14 +297,16 @@ export async function facesOfMany(photos, quiet) {
 }
 
 // A puzzle that is not a plain cube, read by the app from its photos. quiet: an AI will be asked when this
-// fails. True when the puzzle was built. As many photos of a box as it has faces are taken for one of each
+// fails. True when the puzzle was built, 'unsure' when it may be another one, 'plain' for a super cube with no mark on any middle, 'part' when some photos could not be read. As many photos of a box as it has faces are taken for one of each
 // face; when they are not, they may be of its corners.
 export async function puzzleFromPhotos(photos, quiet) {
   if (!BOXES.includes(puzzle)) return fromEachFace(photos, quiet);
   let why = '';
-  if (await fromEachFace(photos, false, (text) => { why = text; })) return true;
+  const each = await fromEachFace(photos, false, (text) => { why = text; });
+  if (each) return each;
   const built = await boxFromPhotos(photos, true);
-  if (built === 'built' || built === 'part') return true;
+  if (built === 'part') return 'part';
+  if (built === 'built') return true;
   if (!quiet) note(why);
   return false;
 }
@@ -398,7 +320,7 @@ async function fromEachFace(photos, quiet, tell = note) {
   const label = document.createElement('span');
   label.className = 'dots';
   wait.append(label);
-  const drawn = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const reader = readerAway();
   const fail = (text) => { if (!quiet) tell(text); return false; }; // the AI is asked next: chat.js says so
   const name = (i) => t('{n}. fotoğraf', { n: i + 1 });
   const how = ' ' + t('Her yüzü tam karşıdan ve ayrı fotoğrafta çek; yan yüzlerde bulmacanın üstü yukarıda dursun. Zemin bulmacadan farklı renkte olsun, etiketlere gölge ve parlama düşmesin.');
@@ -408,41 +330,27 @@ async function fromEachFace(photos, quiet, tell = note) {
     const lostNote = (lost) => cap(t('{photos}: bulmacanın yüzü bulunamadı. Yüzü tam karşıdan, düz bir zeminde yeniden çek.', { photos: lost.map(name).join(', ') })) + how;
     let r;
     if (TOGETHER.includes(kind)) {
-      // A Square-1 or Square-0 in any shape, or a cube with glued pieces: found from the photos together.
-      const images = [];
-      for (let i = 0; i < photos.length; i++) {
-        label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
-        await drawn();
-        images.push(await pixels(photos[i].blob));
-      }
-      label.textContent = kind.startsWith('square') ? t('Şekli aranıyor') : t('Parçalar yerleştiriliyor');
-      await drawn();
-      r = readPhotos(kind, images, { upright: true });
-      if (!r.ok || r.cost > 2) {
-        await drawn();
-        const free = readPhotos(kind, images);
-        if (free.ok ? !r.ok || free.cost < r.cost : !r.ok && r.error !== 'faces') r = free;
-      }
+      r = await reader.ask('all', { kind }, {
+        photos,
+        opening: (i) => {
+          label.textContent = i < photos.length ? t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length })
+            : kind.startsWith('square') ? t('Şekli aranıyor') : t('Parçalar yerleştiriliyor');
+        },
+      });
       if (!r.ok && r.error === 'faces') return fail(lostNote(r.photos));
     } else {
-      const reads = [];
+      const reads = [], give = [];
       for (let i = 0; i < photos.length; i++) {
         label.textContent = t('Renkler okunuyor {i}/{n}', { i: i + 1, n: photos.length });
-        await drawn();
-        reads.push(photos[i].shot && photos[i].shotOf === kind ? photos[i].shot : readShot(await pixels(photos[i].blob), model));
+        const kept = photos[i].shotOf === kind && photos[i].shot;
+        const read = kept || await reader.ask('shot', { kind }, { photos: [photos[i]] });
+        if (!kept && read.seen) give.push(read.seen.rgb.buffer);
+        reads.push(read);
       }
       const lost = reads.map((x, i) => (x.ok ? -1 : i)).filter((i) => i >= 0);
       if (lost.length) return fail(lostNote(lost));
       label.textContent = t('Parçalar yerleştiriliyor');
-      await drawn();
-      // Upright photos settle faces that look alike turned; photos taken any way are tried after (a
-      // box's always: turned a quarter they can pass for upright ones of another box).
-      r = BOX_SHOTS.includes(kind) ? readBoth(model, reads) : fromReads(model, reads, { upright: true });
-      if (!BOX_SHOTS.includes(kind) && (!r.ok || r.cost > 2 || (chosen && !r.fits))) {
-        await drawn();
-        const free = fromReads(model, reads);
-        if (free.ok && (!r.ok || free.cost < r.cost || (chosen && free.fits && !r.fits))) r = free;
-      }
+      r = await reader.ask('each', { kind, reads }, { give });
     }
     if (!r.ok) {
       return fail(r.error === 'kinds'
@@ -454,20 +362,28 @@ async function fromEachFace(photos, quiet, tell = note) {
       return fail(t('Renkler okundu ama parçalar gerçek bir bulmacaya uymuyor; birkaç kare yanlış okunmuş olabilir.') + how);
     }
     const fitting = [r.state, ...r.others];
-    const put = (state) => {
+    const put = (i) => {
       setPuzzle(kind);
-      model.load(cube, state);
+      model.load(cube, fitting[i]);
+      // The squares that do not agree with the pieces are marked as doubtful, where they can be painted right.
+      if (cube.twisty && paintable(cube)) markPieces(cube, r.doubts[i]);
       view.sync();
       view.resetCamera();
     };
-    put(r.state);
+    put(0);
+    const blank = kind === 'super' ? 6 - r.marks : 0; // middles whose direction could not be seen
+    // A square marked as doubtful is warned of with every solution, so the puzzle is not called certain either.
+    const shaky = r.cost > 2 || !r.fits || (chosen && r.wrong.length > 0) || countMarks(cube).doubt > 0 || blank > 0;
     const lines = [t(fitting.length > 1 ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: fotoğraflar birden fazla bulmacaya uyuyor.'
-      : (BOX_SHOTS.includes(kind) && r.cost > 2) || (chosen && (!r.fits || r.wrong.length)) ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: bazı karelerin rengi parçalara uymadı.'
+      : blank ? 'Küp kuruldu, ama sonuç kesin değil ⚠: küpünle karşılaştır.'
+      : shaky ? 'Bulmaca kuruldu, ama sonuç kesin değil ⚠: bazı karelerin rengi parçalara uymadı.'
         : 'Bulmaca fotoğraflardan ölçülerek kuruldu ✔')];
     if (r.wrong.length) {
       const by = [...new Set(r.wrong.map((w) => w.photo))].sort((a, b) => a - b);
       lines.push(t('{n} karenin rengi parçalara uymadı ({photos}); bu kareler parçalara göre düzeltildi.', { n: r.wrong.length, photos: by.map(name).join(', ') }));
+      if (countMarks(cube).doubt) lines.push(t('? tahmin, ! kuşkulu kare. Yanlışsa alttan gerçek rengi seç, kareye tıkla.'));
     }
+    if (blank) lines.push(t('{n} ortanın yönü fotoğraflarda görünmüyor; onu elindekiyle karşılaştır.', { n: blank }));
     if (kind === 'void') lines.push(t('Boşluk küpün ortaları görünmediği için köşelere ve kenarlara uyacak şekilde yerleştirildi.'));
     lines.push(t('3D modeli kendi bulmacanla karşılaştır.') + ' ' + goOn('ready'));
     if (fitting.length > 1) lines.push(t('3D model bulmacana benzemiyorsa «Öbür okuma»ya bas.'));
@@ -479,17 +395,18 @@ async function fromEachFace(photos, quiet, tell = note) {
       button.addEventListener('click', () => {
         if (busy || puzzle !== kind) return;
         now = (now + 1) % fitting.length;
-        put(fitting[now]);
+        put(now);
         other(note(t('Fotoğraflara uyan {n} okumadan {i}. okuma duruyor.', { i: now + 1, n: fitting.length })));
       });
       el.append(button);
     };
     const said = note(bullets(lines));
     if (fitting.length > 1) other(said);
-    return true;
+    return blank === 6 ? 'plain' : shaky || fitting.length > 1 ? 'unsure' : true;
   } catch (err) {
     return fail(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
   } finally {
+    reader.stop();
     wait.remove();
     setBusy(false);
     $('send').disabled = false;

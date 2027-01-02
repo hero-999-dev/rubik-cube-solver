@@ -313,6 +313,13 @@ export function colourKinds(faces) {
   return [...count.values()].filter((v) => v >= 2).length;
 }
 
+// True when the stickers are bright enough for their tones to say anything: in a dark photo every
+// colour looks like one metal.
+export function litEnough(faces) {
+  const lights = faces.flatMap((face) => (face && face.ok ? face.cells : []).map((c) => Math.max(...c))).sort((a, b) => a - b);
+  return lights.length > 0 && lights[lights.length >> 1] > DIM;
+}
+
 // True when the grey stickers of the faces read (as colourKinds takes them) run from dark to
 // bright: a cube in black, greys and white, as some are sold, whose colourKinds is one or two as a
 // mirror cube's is. Of a mirror cube's one metal the light makes a part brighter, a part darker,

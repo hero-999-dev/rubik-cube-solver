@@ -196,6 +196,33 @@ export function snapshot(cube) {
   return { state: cube.facelets().map((c) => COLORS.indexOf(c)), marks: marks.some(Boolean) ? marks : null, labels: !!cube.labels };
 }
 
+// A new puzzle brought to such a state.
+function stand(cube, state) {
+  if (plain(cube)) cube.setFacelets(state.map((v) => COLORS[v]));
+  else if (cube.twisty) cube.setState(state);
+  else cube.cubies.forEach((piece, k) => { piece.m = WAYS[state[k]].slice(); });
+  return cube;
+}
+// Plays moves on a puzzle and gives each as it was read; throws on a turn that is blocked.
+function play(cube, moves) {
+  const read = new Map();
+  for (const m of moves) {
+    if (!read.has(m)) read.set(m, cube.twisty ? cube.parse(m) : parseMove(m, cube.n));
+    cube.applyParsed(read.get(m));
+  }
+  return read;
+}
+// On the biggest cubes playing the moves in the page takes a second.
+const playable = (cube, moves) => !plain(cube) || moves.length * cube.n ** 2 <= MOST_PLAYED;
+
+// Whether moves end with the puzzle solved that stands as snapshot() told; null: too many to look.
+export function endsSolved({ puzzle, state }, moves) {
+  const cube = build(puzzle);
+  if (!playable(cube, moves)) return null;
+  play(stand(cube, state), moves);
+  return cube.isSolved();
+}
+
 // Bytes put down one after another, each checked.
 function writer() {
   const out = [];
@@ -317,13 +344,7 @@ export async function decodeShare(text) {
   // So many numbers below base: a byte each, or all of them as one number.
   const values = (count, base) => (whole ? list(count, base - 1) : unpack(list(packedSize(count, base)), count, base));
   const state = values(stateSize(cube), whole && cube.twisty && cube.built.full ? cube.built.full.group.length : stateBase(cube));
-  const stand = (c) => {
-    if (squares) c.setFacelets(state.map((v) => COLORS[v]));
-    else if (c.twisty) c.setState(state);
-    else c.cubies.forEach((piece, k) => { piece.m = WAYS[state[k]].slice(); });
-    return c;
-  };
-  stand(cube);
+  stand(cube, state);
   const marks = flags & 1 ? values(state.length, MARKS.length).map((v) => MARKS[v]) : null;
   const look = flags & 2 ? Object.fromEntries([...COLORS].map((c) => [c, byte() * 65536 + byte() * 256 + byte()])) : null;
   const mark = () => { if (marks) putMarks(cube, marks); };
@@ -355,11 +376,10 @@ export async function decodeShare(text) {
   let solves = null;
   if (squares) {
     if (!isValid(cube.facelets(), cube.n)) throw new Error('state');
-    const read = new Map([...new Set(moves)].map((m) => [m, parseMove(m, cube.n)]));
-    // On the biggest cubes playing the moves here takes a second.
-    if (count * cube.n ** 2 <= MOST_PLAYED) {
-      const trial = stand(build(puzzle));
-      for (const m of moves) trial.applyParsed(read.get(m));
+    for (const m of new Set(moves)) parseMove(m, cube.n); // throws on one this cube has not
+    if (playable(cube, moves)) {
+      const trial = stand(build(puzzle), state);
+      play(trial, moves);
       solves = trial.isSolved();
       // Left unsolved only by a pattern, or on a 3x3 by a part of the way.
       if (!solves && cube.n !== 3 && !stages.some((st) => st.label.startsWith(PATTERN))) throw new Error('state');
@@ -369,11 +389,7 @@ export async function decodeShare(text) {
     if (!cube.clock && !apart()) throw new Error('state');
     // The moves are played on another one: each must be possible where it is made, and a puzzle they
     // solve is one that turns can reach.
-    const trial = stand(build(puzzle)), read = new Map();
-    for (const m of moves) {
-      if (!read.has(m)) read.set(m, trial.twisty ? trial.parse(m) : parseMove(m, trial.n));
-      trial.applyParsed(read.get(m)); // throws on a turn that is blocked
-    }
+    const trial = stand(build(puzzle), state), read = play(trial, moves);
     // Left unsolved only by a part of the way or a pattern, which a 3x3 alone has.
     solves = trial.isSolved();
     if (cube.bent) cube.comeFrom(trial.state, undoMoves(cube, moves.map((m) => read.get(m))));

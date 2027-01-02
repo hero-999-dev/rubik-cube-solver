@@ -27,7 +27,7 @@ const alike = (got, want) => { const as = {}; return got.length === want.length 
 for (const [n, seed, which, how] of [[4, 11, 0, {}], [4, 12, 1, { tint: [1, 0.93, 0.76] }], [5, 13, 2, { from: [1, 0.8, 1.4] }]]) {
   test(`a ${n}x${n} is read from two opposite corners (seed ${seed})`, () => {
     const faces = deal(n, seed);
-    const read = [faces, across(faces, n, which)].map((f, i) => fewFrom({ step: 'corner', n, image: photo(n, f, { w: 700, h: 700, seed: seed + i, ...how }).image }));
+    const read = [faces, across(faces, n, which)].map((f, i) => fewFrom({ step: 'corner', n, ms: Infinity, image: photo(n, f, { w: 700, h: 700, seed: seed + i, ...how }).image }));
     assert.ok(read.every((r) => r.ok), JSON.stringify(read.map((r) => r.reason)));
     const r = fewFrom({ step: 'corners', n, photos: read });
     assert.ok(r.ok);

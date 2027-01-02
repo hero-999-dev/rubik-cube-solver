@@ -73,19 +73,20 @@ export function drawNet() {
   $('net-note').textContent = t(NET_NOTE[noteOf(cube)]) + (cube.kind !== 'nxn' && cube.kind !== 'mirror' && !cube.pictures && paintable(cube) ? ' ' + t('Aşağıdan bir renk seç, sonra açılımda ya da 3D görünümde bir kareye tıkla: o rengi taşıyan parça oraya gelir, bulmaca çözülebilir kalır.') : '');
   const warn = reachNote();
   if (warn) $('net-note').textContent += ' ⚠ ' + warn;
-  net.draw(cube, picked === null ? [] : slotFacelets(slotOf(picked)));
+  net.draw(cube, picked === null ? [] : typeof picked === 'string' ? [picked] : slotFacelets(slotOf(picked)));
 }
 
 export function setView(mode) {
   set.shown(mode);
   localStorage.setItem('view', mode);
+  const side = typeof picked === 'string'; // shown as chosen on the 3D cube too
   set.picked(null);
-  drawNet();
+  if (side) view.sync(); else drawNet();
 }
 
 // Whatever redraws the 3D cube redraws the flat one too.
 const sync3d = view.sync.bind(view);
-view.sync = () => { sync3d(); drawNet(); };
+view.sync = () => { view.chosen = picked; sync3d(); drawNet(); };
 
 // ---------- cube ----------
 

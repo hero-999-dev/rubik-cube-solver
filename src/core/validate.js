@@ -70,9 +70,13 @@ function edgePerm(f) {
   return flip % 2 === 0 ? perm : null;
 }
 
-// Colour → face letter. 3x3: from the centres. 2x2: the piece sitting at D-B-L names three faces,
+// A list of colours, one for each square of the cube.
+const whole = (colors, n) => Array.isArray(colors) && colors.length === 6 * n * n;
+
+// Colour → face letter, null when they cannot be told. 3x3: from the centres. 2x2: the piece sitting at D-B-L names three faces,
 // and the colour that never shares a piece with another one is its opposite.
 export function toFaceLetters(colors, n) {
+  if (!whole(colors, n)) return null;
   const map = new Map();
   if (n === 3) {
     FACES.forEach((f, i) => map.set(colors[i * 9 + 4], f));
@@ -118,6 +122,7 @@ export function reachable(f, n) {
 }
 
 export function isValid(colors, n) {
+  if (!whole(colors, n)) return false;
   if (n > 3) return isValid(skeleton(colors, n), n % 2 ? 3 : 2) && piecesOf(colors, n).ok;
   const f = toFaceLetters(colors, n);
   return !!f && reachable(f, n);

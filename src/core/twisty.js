@@ -1201,6 +1201,15 @@ function withExtra({ def, group: base, pieces, turns: own }) {
   return { group, mul, turns, low, hand: Object.fromEntries(Object.keys(own).map((key) => [key, turns[key]])) };
 }
 
+// Whether the search for the fewest turns (solver/twisty.js) tries every turn of a small puzzle, so that what
+// it finds is the shortest there is. One left out (two corners of a Dino) could make a shorter way, unless it
+// is a tried one with the whole puzzle turned (a Skewb's far corners).
+export function triesAll(name) {
+  const { def, turns, pieces } = build(name);
+  return !def.big && !def.square1 && !def.square2 && !def.rounds && Object.keys(turns).every((k) => def.loose.includes(k)
+    || def.solve.some((o) => o === k || pieces.every((p, i) => !p.colored || p.loose || turns[k].hit[i].every((x, r) => !x !== !turns[o].hit[i][r]))));
+}
+
 export class Twisty {
   constructor(name) {
     if (!TWISTY[name]) throw new Error('Unknown puzzle: ' + name);

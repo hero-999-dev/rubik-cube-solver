@@ -18,6 +18,7 @@ const REACH = 4;    // "beside": within this many pixels
 const FLOOR = 0.005; // the share of a picture's pixels that lie under its black
 const HUE = 0.06;   // a change of tone (per pixel) taken as "fast" when the stickers are told from the body by colour
 const OTHER = 0.2;  // a tone this far from a patch's is something else beside it
+const HALVES = 0.25; // two finds whose tones lie further apart than this are not the halves of one sticker
 const DIM = 60;     // a place no brighter than this (of 255) has no tone of its own, only grain
 
 // Averages blocks of pixels down to the working size.
@@ -425,7 +426,12 @@ function grid(boxes) {
 // is taken off first, and besides the cuts along fast changes the picture is also cut where it is
 // far darker than what lies beside it: the body between the stickers is, the shaded half of a
 // sticker is not, so a sticker with a shadow's edge across it stays one patch.
-function boxesOf(image, fewest, shaded = false, colour = shaded) {
+function boxesOf(image, fewest, shaded = false) {
+  return boxesIn(cutUp(image, shaded, shaded), fewest);
+}
+
+// The patches every cut of the picture leaves, a list for each; the last ones, cut by tone, only with colour.
+function cutUp(image, shaded, colour) {
   const { rgb, w, h, f } = shrink(image);
   const n = w * h;
   const shown = shaded ? rgb.slice() : rgb;
@@ -459,6 +465,12 @@ function boxesOf(image, fewest, shaded = false, colour = shaded) {
     }
     lists.push(list);
   }
+  return { lists, plain, log, f, rgb, w, h };
+}
+
+// The boxes in what the picture was cut up into. colour: the cuts by tone count as well.
+function boxesIn({ lists: every, plain, log, f, rgb, w, h }, fewest, colour = true) {
+  const lists = colour ? every : every.slice(0, plain);
   const angles = lists.filter((l) => l.length >= fewest).map((l) => tilt(l.map((c) => c.pixels).sort((a, b) => b.length - a.length).slice(0, 12), w)).sort((a, b) => a - b);
   if (!angles.length) return null;
   const angle = angles[angles.length >> 1];
@@ -470,7 +482,7 @@ function boxesOf(image, fewest, shaded = false, colour = shaded) {
   const boxes = gather(tries).map((g) => {
     const s = settle(g.sides, log, w, h, cos, sin);
     return { u: (s[0] + s[1]) / 2, v: (s[2] + s[3]) / 2, w: s[1] - s[0], h: s[3] - s[2], seen: g.seen, fill: g.fill, rim: g.rim, tone: g.tone };
-  });
+  }).filter((b) => b.w > 0 && b.h > 0); // sides that settled on one line, or past each other, are no find
   return { boxes, angle, cos, sin, f, rgb, w, h };
 }
 
@@ -547,6 +559,15 @@ function stepOf(boxes) {
   return near.length ? near[near.length >> 1] : NaN;
 }
 
+// Whether two finds can be the halves of one sticker by their tones. Shade leaves a sticker its tone; a glare on
+// one half makes that half paler: the tone keeps its direction and comes nearer to white, by half at most.
+function oneTone(a, b) {
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) <= HALVES) return true;
+  const la = Math.hypot(a[0], a[1]), lb = Math.hypot(b[0], b[1]), long = Math.max(la, lb);
+  return a[0] * b[0] + a[1] * b[1] > 0 && Math.min(la, lb) >= long / 2
+    && Math.abs(a[0] * b[1] - a[1] * b[0]) / long <= HALVES / 2;
+}
+
 // What lies on a sticker is not another sticker: a glint, a logo, the lit and the shaded half of a
 // sticker a shadow's edge runs across. The stickers of a plain cube are squares of one size, so the
 // size that the largest area of square finds agrees on is theirs, and what has its middle inside a
@@ -578,6 +599,7 @@ function offStickers(boxes) {
         if (!under && !right) continue;
         const all = [Math.min(s[0], t[0]), Math.max(s[1], t[1]), Math.min(s[2], t[2]), Math.max(s[3], t[3])];
         if (!fits(all[1] - all[0]) || !fits(all[3] - all[2])) continue;
+        if (!oneTone(a.tone, b.tone)) continue;
         joined.push({ u: (all[0] + all[1]) / 2, v: (all[2] + all[3]) / 2, w: all[1] - all[0], h: all[3] - all[2],
           seen: Math.max(a.seen, b.seen), fill: Math.min(a.fill, b.fill), rim: (a.rim + b.rim) / 2, tone: a.tone });
       }
@@ -690,7 +712,7 @@ function stepsOf(boxes) {
   const size = (b) => Math.sqrt(b.w * b.h);
   const sorted = boxes.slice().sort((a, b) => size(a) - size(b));
   for (let i = 0; i < sorted.length;) {
-    let j = i;
+    let j = i + 1;
     while (j < sorted.length && size(sorted[j]) < size(sorted[i]) * 1.25) j++;
     if (j - i >= 3) out.push(stepOf(sorted.slice(i, j)));
     i = j;
@@ -825,8 +847,9 @@ export function findFace(image) {
   // By brightness alone, as the stickers of a black cube stand out, and by colour as well, for a
   // white or grey body; the larger face is kept, of two as large the one with fewer places empty,
   // and of two as full the one by brightness (colour can join a sticker to what lies beside it).
-  const first = faceFrom(boxesOf(image, 3, true, false));
-  const second = faceFrom(boxesOf(image, 3, true, true));
+  const cut = cutUp(image, true, true);
+  const first = faceFrom(boxesIn(cut, 3, false));
+  const second = faceFrom(boxesIn(cut, 3));
   if (!second.ok) return first;
   if (!first.ok) return second;
   const empty = (found) => found.cells.flat().filter((c) => Number.isNaN(c.bw)).length;

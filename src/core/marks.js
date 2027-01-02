@@ -9,7 +9,8 @@
 //
 // A box puzzle built from few photos (box-few.js) is marked too. Its pieces share their faces with every
 // other puzzle of the kind, so there the marks are on the piece: cubie.marks, by the face's direction at
-// home. They are never changed in place, only put anew: undo keeps the old ones.
+// home. They are never changed in place, only put anew: undo keeps the old ones. So are those of a mirror cube
+// of four layers and more (doubts.js).
 
 const stickers = (cube) => (cube && !cube.twisty && cube.kind === 'nxn' ? cube.cubies.flatMap((c) => c.stickers) : []);
 
@@ -17,16 +18,18 @@ const stickers = (cube) => (cube && !cube.twisty && cube.kind === 'nxn' ? cube.c
 export function countMarks(cube) {
   const out = { guess: 0, doubt: 0 };
   for (const s of stickers(cube)) if (s.mark) out[s.mark === 'guess' ? 'guess' : 'doubt']++;
-  if (cube && cube.twisty) for (const c of cube.cubies) for (const m of Object.values(c.marks || {})) out[m === 'guess' ? 'guess' : 'doubt']++;
+  if (cube) for (const c of cube.cubies) for (const m of Object.values(c.marks || {})) out[m === 'guess' ? 'guess' : 'doubt']++;
   return out;
 }
 
 export function clearMarks(cube) {
   for (const s of stickers(cube)) delete s.mark;
-  if (cube && cube.twisty) for (const c of cube.cubies) delete c.marks;
+  if (cube) for (const c of cube.cubies) delete c.marks;
 }
 
-// The mark on a side of a piece of core/twisty.js, or null.
+// A side of a piece by name: the piece and the way the side faces at home.
+export const sideKey = (piece, normal) => piece + '/' + normal.join();
+// The mark on a side of a piece of core/twisty.js or of a shape cube, or null.
 export const markOn = (cubie, face) => (cubie.marks && cubie.marks[face.normal.join()]) || null;
 const sides = (cubie) => cubie.faces.filter((f) => f.color);
 // list: [{ piece, face: which of its coloured sides, mark }], all others clear.

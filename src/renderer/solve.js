@@ -2,8 +2,11 @@
 import { Cube, DEFAULT_COLORS } from '../core/cube.js';
 import { PATTERNS } from '../core/patterns.js';
 import { Twisty } from '../core/twisty.js';
+import { Mixup } from '../core/mixup.js';
+import { Gear } from '../core/gear.js';
+import { Clock } from '../core/clock.js';
 import { undoMoves } from '../core/rewind.js';
-import { shortPayload } from '../core/short.js';
+import { shortPayload, shortName } from '../core/short.js';
 import { reachable } from '../core/reach.js';
 import { middles } from '../core/marks.js';
 import { inverse } from '../core/lessons/index.js';
@@ -40,9 +43,9 @@ export function describe(move) {
 
 // The ways of solving that fit the cube on screen. keep: the way chosen stays the chosen one.
 export function buildMethods(keep) {
-  // On a 3x3 the way a person learns comes first, so it is the one chosen: the shortest way is a
+  // On a 3x3 the way a person learns comes first, so it is the one chosen: the short way is a
   // computer's answer that nobody can do again by heart.
-  const short = ['short', cube.n > 3 || (cube.twisty && cube.def.big) ? 'Parça parça çöz' : 'En kısa yol'];
+  const short = ['short', shortName(cube)];
   const options = cube.n === 3
     ? [['layers', 'Katman katman (başlangıç yöntemi)'], short, ['cross', 'Yalnızca alt artı'],
       ['first', 'Yalnızca alt katman'], ['f2l', 'Yalnızca ilk iki katman']]
@@ -77,7 +80,7 @@ export const cameWith = (c, fits) => { given = { cube: c, key: stateKey(c), fits
 // puzzle from a link is no longer true, and a trail with one does not tell that the others can solve it.
 const extra = (move) => !!(cube.def && cube.def.extra) && cube.extraMoves().includes(move.text);
 let hurried = false; // in a run of moves made at once the state is read at its two ends only
-for (const Kind of [Cube, Twisty]) {
+for (const Kind of [Cube, Twisty, Mixup, Gear, Clock]) {
   const own = Kind.prototype.applyParsed;
   Kind.prototype.applyParsed = function applyParsed(move) {
     if (this !== cube) return own.call(this, move);
@@ -218,7 +221,7 @@ async function findAnswer(choice, mine, sent, lead = null) {
     n: cube.n,
     colors: cube.n <= 3 ? cube.facelets(cube.kind === 'nxn' ? 'color' : 'face') : painted ? cube.facelets() : undefined,
     cubies: (cube.n > 3 && !painted) || twisted() ? cube.cubies.map((c) => c.m) : undefined,
-    method, pattern, twists: twisted(),
+    method, pattern, twists: twisted(), kind: cube.kind,
   });
   // The same for a big twisty puzzle a short mix away: its solver can take a minute to give more moves.
   const known = back && back.length && (cube.twisty ? cube.def.big && back.length <= 60 : cube.n > 3);
@@ -270,7 +273,7 @@ async function findAnswer(choice, mine, sent, lead = null) {
     stages,
     sent && (sent.same(r.moves) ? t('Hamleler, bağlantıyı gönderenin çözümüyle aynı.')
       : t('Hamleler, bağlantıyı gönderenin çözümünden farklı (onunki {n} hamle): bu çözüm burada yeniden hesaplandı.', { n: sent.count })),
-    rewound && t('En kısa yol: yapılan hamleleri geri almak.'),
+    rewound && t('Yapılan hamleler geri alınıyor.'),
     lead && lead.home && t('Bulmacanın biçimini düzelten ilk hamleler: {n}.', { n: lead.home }),
     lead && lead.home && lead.count && t('Sonraki {m} hamle ters orta kenarları düzeltir ({n}); biçim bozulup geri gelir.', { m: lead.flipped, n: lead.count }),
     lead && !lead.home && t('İlk {m} hamle ters orta kenarları düzeltir ({n}); biçim bozulup geri gelir. Elindekinde ters değilse bir kare yanlış okunmuştur.', { n: lead.count, m: lead.flipped }),

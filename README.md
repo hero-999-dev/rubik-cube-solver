@@ -38,7 +38,9 @@ or the copy on GitHub Pages, built from this repository:
 - **11 shape cubes from photos:** Fisher 3x3 and 4x4, Windmill, Axis, Morphix 3x3, 4x4 and 5x5, Octahedron, Barrel,
   Pyramorphix and Dodecahedron. Take six photos, one straight on to each side that turns (not to a corner), in any
   order; reading takes 10 to 60 seconds. Pieces of the Morphix 5x5 look so much alike that its result is marked as a guess.
-  The rest (Ghost, Mirror 4x4 to 7x7, Mirror Pyraminx, Super Square-1) are set by hand, on the net or on the 3D puzzle.
+- **Ghost, Mirror 4x4 to 7x7, Mirror Pyraminx and Super Square-1 from photos:** one photo of each face, straight on, in any
+  order (four for the Mirror Pyraminx, six for the others); reading takes up to a minute or two. On the big mirror cubes a centre's height
+  hardly shows from the front, so their result is mostly marked as a guess.
 - **4x4, 5x5 and Skewb from two photos:** one photo of each of two opposite corners shows every
   sticker, so nothing is guessed; both photos are needed.
 - **2x2 and 3x3 from fewer photos:** one photo of each of two opposite corners shows all six
@@ -71,7 +73,8 @@ or the copy on GitHub Pages, built from this repository:
 - **Works offline:** reading, building and solving all run in code on your computer, with nothing
   sent anywhere.
 - **Optional AI chat (desktop only):** if an AI command-line tool is installed (Claude Code,
-  Codex, Gemini CLI and others), the app finds it and lets you talk about the cube.
+  Codex, Gemini CLI and others), the app finds it; once you choose it in Settings you can talk
+  about the cube. Until then the app works without an AI.
   The tool can only read; it cannot write files or run commands.
   Chats are not kept: messages, photos and the tool's own record of the chat are deleted on
   *New*, when the app closes, and (after a crash) at the next start.

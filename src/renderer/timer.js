@@ -6,8 +6,8 @@
 // Optional WCA inspection: 15 s to look first, +2 after 15 s, DNF after 17 s.
 // The times stay on this device (localStorage), per puzzle; the sums are in core/timer.js.
 import {
-  format, label, stats, inspectionPenalty, parseStore, writeStore, solvesOf, addSolve, setPenalty, removeSolve,
-  clearPuzzle, clearAll, READY_MS, INSPECTION_MS, INSPECTION_DNF_MS, STORE_KEY,
+  format, label, stats, inspectionPenalty, solvesOf, addSolve, setPenalty, removeSolve, placeOf,
+  clearPuzzle, clearAll, timeBook, READY_MS, INSPECTION_MS, INSPECTION_DNF_MS, STORE_KEY,
 } from '../core/timer.js';
 import { t } from './i18n.js';
 
@@ -26,7 +26,8 @@ export function createTimer(host) {
     now: () => performance.now(), // the self-test puts a clock of its own here
     phone: null, // the self-test may say phone or not; otherwise the window's width says it
   };
-  let store = load();
+  const book = timeBook(() => localStorage.getItem(STORE_KEY), (text) => localStorage.setItem(STORE_KEY, text));
+  let store = book.now(); // the times as last read; every change goes through change()
   let scrambleText = '';
   let shownCube = null;
   let startAt = 0, inspectAt = 0, penalty = '', last = null; // last: the result shown on the big display
@@ -36,11 +37,14 @@ export function createTimer(host) {
 
   const isPhone = () => (timer.phone ?? phoneWide.matches);
 
-  function load() {
-    try { return parseStore(localStorage.getItem(STORE_KEY)); } catch { return parseStore(''); }
+  function change(make) {
+    store = book.change(make);
+    showUnsaved();
   }
-  function save() {
-    try { localStorage.setItem(STORE_KEY, writeStore(store)); } catch (err) { console.error(err); }
+  // Stays under the time while something could not be kept.
+  function showUnsaved() {
+    $('t-unsaved').hidden = !book.unsaved();
+    $('t-unsaved').textContent = book.unsaved() ? t('Kaydedilemedi: depolama alanı dolu ya da kapalı olabilir. Son değişiklikler bu pencere açık kaldıkça durur ve sonraki kayıtta yeniden denenir.') : '';
   }
   const solves = () => solvesOf(store, host.puzzle());
 
@@ -59,6 +63,8 @@ export function createTimer(host) {
           : t(touch ? 'Parmağını burada basılı tut, yeşil olunca kaldır: süre başlar. Ekranın herhangi bir yerine dokun: durur.' : 'Boşluğu basılı tut, yeşil olunca bırak: süre başlar. Herhangi bir tuş durdurur; Esc iptal eder.');
   }
   const say = (text) => { $('t-said').textContent = ''; requestAnimationFrame(() => { $('t-said').textContent = text; }); };
+  // What was kept or deleted; while it could not be written, that is said instead.
+  const sayKept = (text) => say(book.unsaved() ? $('t-unsaved').textContent : text);
   function showTime(ms) { $('t-time').textContent = format(ms, true); }
   function showLast() {
     if (last) $('t-time').textContent = last.p === 'DNF' ? 'DNF' : format(last.t + (last.p === '+2' ? 2000 : 0), true) + (last.p === '+2' ? '+' : '');
@@ -95,11 +101,13 @@ export function createTimer(host) {
       pick.setAttribute('aria-label', t('{n}. sürenin sonucu', { n }));
       for (const [v, text] of [['', t('Çözüldü')], ['+2', '+2'], ['DNF', 'DNF']]) pick.add(new Option(text, v, false, v === solve.p));
       pick.addEventListener('change', () => {
-        setPenalty(store, host.puzzle(), at, pick.value);
-        save();
+        const puzzle = host.puzzle(), p = pick.value;
+        change((kept) => setPenalty(kept, puzzle, solve, p));
         renderList();
-        say(t('{n}. süre: {time}', { n, time: label(solvesOf(store, host.puzzle())[at]) }));
-        $('t-list').querySelector(`li[data-at="${at}"] select`)?.focus();
+        const now = placeOf(solves(), { ...solve, p });
+        if (now < 0) { $('t-new').focus(); return; } // deleted in another window meanwhile
+        sayKept(t('{n}. süre: {time}', { n: now + 1, time: label(solves()[now]) }));
+        $('t-list').querySelector(`li[data-at="${now}"] select`)?.focus();
       });
       const del = document.createElement('button');
       del.type = 'button';
@@ -108,10 +116,10 @@ export function createTimer(host) {
       del.title = t('Bu süreyi sil');
       del.setAttribute('aria-label', t('{n}. süreyi sil', { n }));
       del.addEventListener('click', () => {
-        removeSolve(store, host.puzzle(), at);
-        save();
+        const puzzle = host.puzzle();
+        change((kept) => removeSolve(kept, puzzle, solve));
         renderList();
-        say(t('{n}. süre silindi', { n }));
+        sayKept(t('{n}. süre silindi', { n }));
         const next = $('t-list').querySelector(`li[data-at="${Math.min(at, solves().length - 1)}"] .del`);
         (next || $('t-new')).focus();
       });
@@ -188,7 +196,7 @@ export function createTimer(host) {
   function inspectionOver() {
     stopClock();
     keep({ t: 0, p: 'DNF', s: scrambleText, d: Date.now() });
-    say(t('İnceleme 17 saniyeyi geçti: DNF'));
+    sayKept(t('İnceleme 17 saniyeyi geçti: DNF'));
   }
   function start() {
     penalty = timer.state === 'inspect-ready' ? inspectionPenalty(timer.now() - inspectAt) : '';
@@ -228,13 +236,13 @@ export function createTimer(host) {
     if (was === 'run' || was.startsWith('inspect')) say(t('Süre iptal edildi, kaydedilmedi'));
   }
   function keep(solve) {
-    addSolve(store, host.puzzle(), solve);
-    save();
+    const puzzle = host.puzzle();
+    change((kept) => addSolve(kept, puzzle, solve));
     last = solve;
     setState('idle');
     showLast();
     renderList();
-    say(t('Kaydedildi: {time}', { time: label(solve) }));
+    sayKept(t('Kaydedildi: {time}', { time: label(solve) }));
     newScramble();
   }
 
@@ -363,34 +371,45 @@ export function createTimer(host) {
     if (go && answer === 'yes') go();
   });
   $('t-clear').addEventListener('click', () => {
-    const n = solves().length, puzzle = host.puzzleName();
+    const n = solves().length, puzzle = host.puzzleName(), name = host.puzzle();
     confirmDelete(t('Süreler silinsin mi?'), t('{puzzle} için kayıtlı {n} süre silinecek. Bu geri alınamaz.', { puzzle, n }), () => {
-      clearPuzzle(store, host.puzzle());
-      save();
+      change((kept) => clearPuzzle(kept, name));
       last = null;
       showLast();
       renderList();
-      say(t('{puzzle} süreleri silindi', { puzzle }));
+      sayKept(t('{puzzle} süreleri silindi', { puzzle }));
     });
   });
   $('t-clear-all').addEventListener('click', () => {
     const n = Object.values(store.puzzles).reduce((sum, list) => sum + list.length, 0);
     confirmDelete(t('Bütün süreler silinsin mi?'), t('Bütün bulmacalarda kayıtlı {n} süre silinecek. Bu geri alınamaz.', { n }), () => {
-      clearAll(store);
-      save();
+      change(clearAll);
       last = null;
       showLast();
       renderList();
-      say(t('Bütün süreler silindi'));
+      sayKept(t('Bütün süreler silindi'));
     });
   });
   touchFirst.addEventListener('change', hint);
+
+  // Another window changed the times (key null: everything stored was cleared).
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORE_KEY && e.key !== null) return;
+    const row = document.activeElement?.closest('#t-list li'), control = row && document.activeElement.tagName;
+    const focused = row && solves()[row.dataset.at];
+    store = book.now();
+    if (!timer.on) return;
+    renderList();
+    if (timer.state === 'idle' && !solves().length) { last = null; showLast(); }
+    // The list was made anew: the focus goes back to the time it stood on.
+    if (row) ($('t-list').querySelector(`li[data-at="${placeOf(solves(), focused)}"] ${control}`) || $('t-new')).focus();
+  });
 
   // ---------- open and close ----------
   timer.open = () => {
     if (timer.on) return;
     timer.on = true;
-    store = load();
+    store = book.now();
     last = solves().at(-1) || null;
     document.documentElement.dataset.mode = 'timer';
     $('timer').hidden = false;
@@ -434,6 +453,7 @@ export function createTimer(host) {
   // The language changed.
   timer.relabel = () => {
     hint();
+    showUnsaved();
     if (!timer.on) return;
     renderHead();
     renderList();
@@ -444,12 +464,13 @@ export function createTimer(host) {
   timer.statsNow = () => stats(solves());
   // For the self-test and its pictures: times put in as they are, and a state shown as it would be.
   timer.seed = (puzzle, list) => {
-    clearPuzzle(store, puzzle);
-    for (const x of list) addSolve(store, puzzle, x);
-    save();
+    change((kept) => {
+      clearPuzzle(kept, puzzle);
+      for (const x of list) addSolve(kept, puzzle, x);
+    });
     if (timer.on) { last = solves().at(-1) || null; showLast(); renderList(); }
   };
-  timer.reload = () => { store = load(); if (timer.on) renderList(); };
+  timer.reload = () => { store = book.now(); if (timer.on) renderList(); };
   timer.pose = (state, ms) => {
     stopClock();
     pending = null;

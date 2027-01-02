@@ -1,7 +1,7 @@
 // A picture cube read from photos: its six faces under the message, each with a button to turn it to the
 // left and to the right. The reader finds out by itself which way each photo lies; where it was
 // wrong, the ways set here are kept to and the pieces are matched again.
-import { readPictureCube, facePicture, turnFace, picturesFrom } from '../core/picture.js';
+import { facePicture, turnFace } from '../core/picture.js';
 import { FACES } from '../core/cube.js';
 import { t } from './i18n.js';
 import { cube, view, FACE_NAME } from './state.js';
@@ -9,11 +9,12 @@ import { setPictureSet, setPuzzle } from './stage.js';
 import { remember } from './moves.js';
 import { busy, setBusy, note, addMessage } from './chat.js';
 import { pixels } from './photos-mirror.js';
+import { readerAway } from './photos-away.js';
 import { buttonOn } from './photos-few.js';
 
-// The cube r (what readPictureCube gives for these photos) put on screen.
-export function showPictureCube(shots, refs, r) {
-  setPictureSet(picturesFrom(shots, refs, r));
+// The cube r (what the job 'picture' of core/reading.js gives) put on screen.
+export function showPictureCube(r) {
+  setPictureSet(r.pictures);
   setPuzzle('picture');
   cube.cubies.forEach((c, i) => { c.m = r.ms[i].slice(); });
   view.sync();
@@ -74,23 +75,21 @@ export function faceTurns(said, r, mixed, shown) {
     label.className = 'dots';
     label.textContent = t('Resim parçaları eşleştiriliyor');
     wait.append(label);
-    if (!document.hidden) await new Promise((resolve) => setTimeout(resolve, 30)); // time for it to be drawn
+    const reader = readerAway();
     try {
-      const shots = [], refs = [];
-      for (const b of blobs) shots.push(await pixels(b));
-      for (const b of refBlobs) refs.push(await pixels(b));
       const held = { photo: r.faces.map((f) => f.photo), turn: turns.slice() };
-      const again = readPictureCube(shots, refs, { shots: r.found, refs: r.refFound }, held);
+      const again = await reader.ask('picture', { shots: r.found, refs: r.refFound, held }, { photos: [...blobs, ...refBlobs].map((blob) => ({ blob })) });
       if (!again.ok) {
         note(t('Yüzler bu yönlerdeyken parçalar gerçek bir küp oluşturmuyor; küp olduğu gibi bırakıldı. Başka bir yüzün yönü de yanlış olabilir.'));
         return;
       }
       remember();
-      showPictureCube(shots, refs, again);
+      showPictureCube(again);
       note(t('Küp, yüzlerin seçilen yönleriyle yeniden kuruldu ✔') + (again.changed ? '\n' + t('{n} parça, gerçek bir küp oluşsun diye en iyi eşleşmeden farklı yerleştirildi ⚠.', { n: again.changed }) : ''));
     } catch (err) {
       note(t('Fotoğraflar ölçülemedi: {error}', { error: err.message || err }));
     } finally {
+      reader.stop();
       wait.remove();
       setBusy(false);
       changed();

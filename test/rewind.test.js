@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Cube, scramble } from '../src/core/cube.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
+import { Mixup } from '../src/core/mixup.js';
+import { Gear } from '../src/core/gear.js';
+import { Clock } from '../src/core/clock.js';
 import { undoMove, undoMoves } from '../src/core/rewind.js';
 import { inverse, puzzleOf, parseOn, LESSONS } from '../src/core/lessons/index.js';
 import { seeded } from './shots-kit.js';
@@ -67,4 +70,50 @@ test('turns of one face that meet on a twisty puzzle are added up', () => {
   assert.deepEqual(undoMoves(m, logged(new Twisty('megaminx'), "R U2 U2 U")), ["R'"]);
   const p = new Twisty('pyraminx');
   assert.deepEqual(undoMoves(p, logged(p, "U U'")), []);
+});
+
+test('turns about one axis change places, so what cancels between them goes', () => {
+  const four = new Cube(4), back = (text) => undoMoves(four, logged(new Cube(4), text));
+  assert.deepEqual(back("R L R'"), ["L'"]);
+  assert.deepEqual(back("R 2R R2 L 2R'"), ["L'", 'R']);
+  assert.deepEqual(back("R U R'"), ['R', "U'", "R'"]);
+  const mega = new Twisty('megaminx');
+  assert.equal(undoMoves(mega, logged(new Twisty('megaminx'), "U U2 R R'")).length, 1);
+});
+
+test('every puzzle: runs of turns about one axis are undone in no more turns, and right', () => {
+  const rnd = seeded(8), pick = (list) => list[Math.floor(rnd() * list.length)];
+  for (const kind of [...Object.keys(TWISTY), 'mixup', 'gear']) {
+    const make = () => (kind === 'mixup' ? new Mixup() : kind === 'gear' ? new Gear() : new Twisty(kind));
+    for (let k = 0; k < 6; k++) {
+      const p = make(), log = [], own = p.applyParsed.bind(p);
+      p.applyParsed = (m) => { own(m); log.push(m); };
+      for (let i = 0; i < 12; i++) {
+        // Mostly turns beside the last one, so that they meet between others of the same axis.
+        const dir = log.length && !log.at(-1).parts && log.at(-1).text !== '/' ? p.turnOf(log.at(-1).turn).dir : null;
+        const near = dir && rnd() < 0.7 ? p.moves().filter((m) => { const turn = p.parse(m), d = !turn.parts && m !== '/' && p.turnOf(turn.turn).dir; return d && Math.abs(dir.reduce((s, v, a) => s + v * d[a], 0)) > 0.999 * Math.hypot(...dir) * Math.hypot(...d); }) : [];
+        try { p.apply(pick(near.length ? near : p.moves())); } catch { /* locked here */ }
+      }
+      const back = undoMoves(p, log), q = make();
+      for (const m of log) q.applyParsed(m);
+      q.apply(back.join(' '));
+      assert.ok(q.isSolved(), `${kind}: ${log.map((m) => m.text).join(' ')} → ${back.join(' ')}`);
+      assert.ok(back.length <= log.length, kind);
+    }
+  }
+});
+
+test('the Mixup Cube, the Gear Cube and the clock have a way back too', () => {
+  const way = (p, text) => undoMoves(p, logged(p, text));
+  assert.deepEqual(way(new Mixup(), "M U M'"), ['M', "U'", "M'"]);
+  assert.deepEqual(way(new Mixup(), 'S D'), ["D'", "S'"]);
+  assert.equal(way(new Gear(), 'U R').length, 2);
+  assert.deepEqual(way(new Clock(), 'UR3+ DL1+ UR2-'), ['UR1-', 'DL1-']);
+  const rnd = seeded(3);
+  for (let k = 0; k < 20; k++) {
+    const c = new Clock(), moves = Array.from({ length: 12 }, () => (rnd() < 0.25 ? 'y2' : ['UR', 'DL', 'U', 'ALL'][Math.floor(rnd() * 4)] + Math.floor(1 + rnd() * 5) + (rnd() < 0.5 ? '+' : '-')));
+    const back = way(c, moves.join(' '));
+    assert.ok(c.apply(back.join(' ')).isSolved(), moves.join(' '));
+    assert.ok(back.filter((m) => m !== 'y2').length <= 8);
+  }
 });

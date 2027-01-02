@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mixup, KEYS, PLACES, CENTRE, canBe } from '../src/core/mixup.js';
 import { solveAny } from '../src/solver/index.js';
-import { toolCounts } from '../src/solver/mixup.js';
+import { toolCounts, shortest } from '../src/solver/mixup.js';
 import { reachable } from '../src/core/reach.js';
 import { inverse, LESSONS, GOALS, startOf, flat, play } from '../src/core/lessons/index.js';
 
@@ -130,4 +130,18 @@ test('the lesson: every example ends where its step says', () => {
     play(p, flat(c.alg));
     assert.ok(GOALS[step.goal](p), c.id);
   }
+});
+
+test('a light mix is solved in no more moves than it took, however the cube was found', () => {
+  const moves = (text) => solveAny({ twisty: 'mixup', state: new Mixup().apply(text).state }).moves;
+  assert.deepEqual(moves("M U M'"), ['M', "U'", "M'"]);
+  assert.equal(moves('D').length, 1);
+  assert.equal(moves('S D').length, 2);
+  for (let k = 0; k < 24; k++) {
+    const most = 1 + (k % 7), p = new Mixup(), word = p.scramble(most).slice(0, most), r = solveAny({ twisty: 'mixup', state: p.apply(word.join(' ')).state });
+    assert.ok(r.ok && r.moves.length <= most, word.join(' ') + ' → ' + r.moves.length);
+    assert.equal(r.stages.reduce((sum, st) => sum + st.count, 0), r.moves.length);
+    assert.ok(new Mixup().setState(p.state).apply(r.moves.join(' ')).isSolved(), word.join(' '));
+  }
+  assert.deepEqual(shortest(new Mixup().apply("R M2' L'").state), []);
 });

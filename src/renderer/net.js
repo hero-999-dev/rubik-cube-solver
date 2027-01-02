@@ -99,14 +99,15 @@ export class NetView {
     });
   }
 
-  // marked: facelets to ring (the piece chosen). Draws only when something changed.
+  // marked: facelets, or a side by name, to ring (the piece chosen). Draws only when something changed.
   draw(cube, marked = []) {
     const mirror = cube.kind === 'mirror';
     const state = cube.facelets(mirror ? 'face' : 'color');
     // A picture cube shows, in every square, the tile that stands there, turned as it stands.
     const shown = cube.pictures && cube.kind === 'super' ? stickersNow(cube) : null;
     const tiles = shown && tilesOf(cube.pictures);
-    const marks = cube.kind === 'nxn' ? marksNow(cube) : cube.twisty ? [JSON.stringify(cube.cubies.map((c) => c.marks))] : [];
+    // Two marked pieces that look the same can change places: where they stand counts too, for a click names the piece.
+    const marks = cube.kind === 'nxn' ? marksNow(cube) : [JSON.stringify(cube.cubies.map((c) => c.marks && [c.marks, c.m]))];
     const key = [cube.kind, cube.n, state.join(''), mirror ? cube.layers.join() : '', marked.join(), marks.join(), getLang(),
       shown ? tiles.id + shown.map((s) => s.face + s.cell + s.turn).join('') : ''].join('|');
     if (key === this.drawn) return;
@@ -152,16 +153,17 @@ export class NetView {
       }
       for (const f of flat.faces) el('polygon', { points: line(f), class: 'face-box' });
       flat.stickers.forEach((st, i) => {
-        const fill = st.light !== undefined ? 'rgb(' + (flat.silver ? SILVER : GOLD).map((v) => Math.round(v * st.light)).join(',') + ')' : hex(hexOf(st.color));
+        const own = st.light === undefined ? hexOf(st.color) : (flat.silver ? SILVER : GOLD).reduce((sum, v) => sum * 256 + Math.round(v * st.light), 0), fill = hex(own);
+        const ring = !!st.key && marked.includes(st.key);
         el('polygon', {
-          points: line(st.points), fill, class: 'cell' + (st.light === undefined ? ' piece' : '') + (st.mark ? ' ' + st.mark : ''), 'data-i': i,
+          points: line(st.points), fill, class: 'cell' + (st.light === undefined || st.mark ? ' piece' : '') + (st.mark ? ' ' + st.mark : '') + (ring ? ' ring' : ''), 'data-i': i,
           ...(st.clip ? { 'clip-path': 'url(#net-strip)' } : {}),
         });
         if (!st.mark) return;
         const [xs, ys] = [0, 1].map((k) => st.points.map((p) => p[k])), size = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
         el('text', {
           x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 + size * 0.24, 'text-anchor': 'middle',
-          'font-size': size * 0.7, 'font-weight': 700, fill: inkOn(hexOf(st.color)), class: 'sign',
+          'font-size': size * 0.7, 'font-weight': 700, fill: inkOn(own), class: 'sign',
         }, signOf(st.mark));
       });
     } else if (mirror) {

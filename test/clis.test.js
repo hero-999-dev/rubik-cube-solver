@@ -241,3 +241,16 @@ test('a terminal\'s PATH is read past what the shell prints first', { skip: proc
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('no tool is taken for the user, and a choice made before is kept', () => {
+  const list = [{ id: 'codex' }, { id: 'claude' }];
+  const picked = (saved, from = list) => (clis.pick(saved, from) || { id: '' }).id;
+  assert.equal(picked({}), ''); // first start
+  assert.equal(picked({ cli: 'none' }), '');
+  assert.equal(picked({ cli: 'claude' }), 'claude');
+  assert.equal(picked({ cli: 'codex', model: 'x' }), 'codex');
+  assert.equal(picked({ model: 'sonnet' }), 'claude'); // saved by a copy that knew Claude Code only
+  assert.equal(picked({ cli: 'none', model: 'sonnet' }), '');
+  assert.equal(picked({ cli: 'grok' }), '', 'a tool that is gone is not changed for another one');
+  assert.equal(picked({ cli: 'claude' }, []), '');
+});

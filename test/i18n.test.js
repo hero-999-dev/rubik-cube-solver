@@ -12,7 +12,7 @@ const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) 
 function isLessonWords(dir, name) { return path.basename(dir) === 'lessons' && /^words(-[\w-]+)?[.]js$/.test(name); }
 
 // Every 'text' written in the code, comments and "texts" left out.
-const literals = (code) => code.split('\n').flatMap((line) => {
+const literals = (code) => code.split(/\r?\n/).flatMap((line) => {
   const bare = line.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/ .*$/, '').replace(/"(?:[^"\\]|\\.)*"/g, '""');
   return [...bare.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].trim());
 });

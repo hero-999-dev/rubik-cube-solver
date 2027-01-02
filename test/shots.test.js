@@ -4,6 +4,7 @@ import { photoModel, canRead, sq1Canon, BOXES } from '../src/core/layout.js';
 import { readShot, fromReads, readBoth, readPhotos, photoKinds, reachOf, lookOf } from '../src/core/shots.js';
 import { Twisty, TWISTY } from '../src/core/twisty.js';
 import { Cube, scramble } from '../src/core/cube.js';
+import { markPieces, countMarks } from '../src/core/marks.js';
 import { solveAny } from '../src/solver/index.js';
 import { findFace } from '../src/core/stickers.js';
 import { shoot, seeded } from './shots-kit.js';
@@ -68,7 +69,7 @@ test('the ring of stickers on a megaminx is not taken for the face of a 3x3, see
 
 // Read only as the puzzle the user chose (photos: 'chosen' in core/twisty.js): never offered for another.
 const CHOSEN = Object.keys(TWISTY).filter((k) => TWISTY[k].photos === 'chosen');
-// (Not read here: a Mirror Skewb is by core/mirrorskewb.js, from the sizes of its stickers, and a Clock by core/clock-photo.js.)
+// (Not read here: a Mirror Skewb is by core/mirrorskewb.js, a Clock by core/clock-photo.js, a Mirror Pyraminx and a Super Square-1 by those in core/shape-any.js.)
 test('the puzzles read only when chosen can be read, and those with no way to be read here cannot', () => {
   assert.equal(CHOSEN.length, 34);
   for (const kind of CHOSEN) assert.equal(canRead(kind), true, kind);
@@ -95,6 +96,64 @@ for (const kind of CHOSEN) {
     assert.ok([r.state, ...r.others].some((s) => sameLook(model, s, rs)), `wrong ${r.wrong.length} fits ${r.fits}`);
   });
 }
+
+// The four stickers of some sides of a Square-0 lie nearly alike turned a quarter: laid so, two sides came
+// out with their colours going round, and the right puzzle was refused for four stickers that fit no piece.
+test('the sides of a Square-0 are not read a quarter turned', () => {
+  for (const seed of [20, 22]) {
+    const { model, rs, images } = photosOf('square0', seed, '', { size: 450 });
+    const r = readPhotos('square0', images, { upright: true });
+    assert.ok(r.ok && r.fits, r.error);
+    assert.deepEqual([r.wrong.length, r.others.length], [0, 0]);
+    assert.ok(sameLook(model, r.state, rs));
+  }
+});
+
+// What the page builds: at most this many stickers that fit no piece (renderer/photos-puzzle.js). Photos
+// with one side taken twice come to as many as photos read a little wrong, and with no other puzzle
+// near: so more are not let through, and what is let through is never certain.
+test('a side photographed twice is refused or built as a guess', () => {
+  for (const [kind, seed] of [['skewb', 1], ['skewb', 3], ['dino', 1], ['dino', 3], ['square0', 1], ['square0', 5]]) {
+    const { model, images } = photosOf(kind, seed, '', { size: 450 });
+    const twice = images.map((image, i) => (i === seed % 6 ? images[(i + 1) % 6] : image));
+    const r = readPhotos(kind, twice, { upright: true });
+    if (!r.ok) continue;
+    const stickers = model.planes.reduce((n, pl) => n + pl.slots.length, 0);
+    assert.ok(r.wrong.length > Math.max(3, stickers / 8) || r.cost > 2, `${kind} ${seed}: cost ${r.cost}`);
+  }
+});
+
+test('the stickers that fit no piece are marked on the pieces they were corrected on', () => {
+  let found = 0;
+  for (const [kind, moves] of [['skewb', "UFL DBR' UBL"], ['pyraminx', "U R' L"], ['square0', 'U / D']]) {
+    // Two stickers of one corner have changed colours: no piece is like that.
+    const { model, rs, order } = photosOf(kind, 5, '', { moves, size: 60 });
+    const [drawn, turned] = kind === 'square0' ? [photoModel(kind, rs), rs.map(() => 0)] : [model, rs];
+    const piece = model.parts.findIndex((p) => p.faces.length === 3), random = seeded(5);
+    const [a, b] = drawn.parts[piece].faces.map((f) => f.color);
+    const odd = { ...drawn, parts: drawn.parts.map((p, i) => (i !== piece ? p : { ...p, faces: p.faces.map((f, k) => ({ ...f, color: [b, a][k] ?? f.color })) })) };
+    const images = order.map((i) => shoot(odd, turned, model.planes[i].n, { tilt: 0.05, size: 450, random }));
+    const r = readPhotos(kind, images, { upright: true });
+    assert.ok(r.ok, r.error);
+    assert.ok(r.wrong.length > 0 && r.cost > 2, `${kind}: ${r.wrong.length} wrong, cost ${r.cost}`);
+    assert.equal(r.doubts.length, 1 + r.others.length);
+    assert.equal(r.doubts[0].length, r.wrong.length);
+    const cube = new Twisty(kind);
+    model.load(cube, r.state);
+    markPieces(cube, r.doubts[0]);
+    assert.equal(countMarks(cube).doubt, r.wrong.length);
+    if (!sameLook(model, r.state, rs)) continue;
+    // The marks are on the two colours that changed places, each told with the photo that shows it.
+    const shown = drawn.parts[piece].faces.slice(0, 2).map((f) => {
+      const n = carry(model.group[turned[piece]], f.normal);
+      return f.color + order.findIndex((i) => model.planes[i].n.every((v, k) => Math.abs(v - n[k]) < 0.01));
+    });
+    const marked = r.doubts[0].map(({ piece: j, face }, i) => model.parts[j].faces[face].color + r.wrong[i].photo);
+    assert.deepEqual(marked.sort(), shown.sort(), kind);
+    found++;
+  }
+  assert.ok(found > 1);
+});
 
 test('too few photos are told, not guessed', () => {
   const r = readPhotos('pyraminx', []);

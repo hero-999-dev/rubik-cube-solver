@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findCorner, nameCorner, DOUBT } from '../src/core/corner.js';
+import { findCorner as look, nameCorner, DOUBT } from '../src/core/corner.js';
 import { PAINT, deal, photo } from './photo-kit.js';
+
+// No time limit unless a test sets one: how fast the machine is plays no part in these tests.
+const findCorner = (image, options) => look(image, { ms: Infinity, ...options });
 
 // Every cell of every face read lies where that sticker was drawn, under the same letter and number.
 function rightPlaces(got, truth, note) {
@@ -113,10 +116,37 @@ test('a wall of small coloured tiles does not keep the search busy', () => {
     const real = performance.now;
     let looks = 0;
     performance.now = () => step * looks++;
-    try { return { late: findCorner({ data, width: w, height: h }, { ms: 400 }).late, looks }; } finally { performance.now = real; }
+    try {
+      const got = findCorner({ data, width: w, height: h }, { ms: 400 });
+      return { late: got.late, reason: got.reason, looks };
+    } finally { performance.now = real; }
   };
   const whole = search(0), cut = search(100);
   assert.equal(whole.late, false);
   assert.equal(cut.late, true);
+  // Time that ran out is told apart from a picture without a cube.
+  assert.equal(cut.reason, 'time');
+  assert.notEqual(whole.reason, 'time');
   assert.ok(cut.looks < whole.looks, `${cut.looks} looks of ${whole.looks}`);
+});
+
+test('time that runs out in the second, finer look is told too', () => {
+  const w = 1200, h = 1200, data = new Uint8ClampedArray(w * h * 4).fill(30);
+  for (const [x0, y0, paint] of [[100, 100, PAINT.R], [700, 300, PAINT.B], [300, 800, PAINT.G]])
+    for (let y = y0; y < y0 + 90; y++) for (let x = x0; x < x0 + 90; x++) data.set([...paint, 255], (y * w + x) * 4);
+  // The clock stands still for so many looks at it, then all the time is gone.
+  const search = (still) => {
+    const real = performance.now;
+    let looks = 0;
+    performance.now = () => (looks++ < still ? 0 : 1e6);
+    try { return { got: findCorner({ data, width: w, height: h }, { ms: 9000 }), looks }; } finally { performance.now = real; }
+  };
+  const whole = search(Infinity);
+  assert.equal(whole.got.reason, 'noStickers');
+  assert.equal(whole.got.late, false);
+  for (const still of [whole.looks - 2, whole.looks - 1]) {
+    const { got } = search(still);
+    assert.equal(got.reason, 'time', still + ' of ' + whole.looks);
+    assert.equal(got.late, true);
+  }
 });

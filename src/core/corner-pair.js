@@ -18,9 +18,9 @@ const SEEN = ['U', 'R', 'F'], FACES = ['U', 'R', 'F', 'D', 'L', 'B'];
 // One photo: { ok, faces: { rgb, burnt } of U, R and F as the photo shows them } or { ok: false, reason }.
 export function readCornerOf({ image, n, ms }) {
   let got = findCorner(image, { size: n, ms });
-  if (!got.ok && got.late) got = findCorner(image, { size: n, ms: LONGER }); // a slow phone, not a photo without a cube
+  if (!got.ok && got.late && !(ms > LONGER)) got = findCorner(image, { size: n, ms: LONGER }); // a slow phone, not a photo without a cube
   if (!got.ok) return { ok: false, reason: got.reason };
-  if (got.faces.length < 3) return { ok: false, reason: 'faces' };
+  if (got.faces.length < 3) return { ok: false, reason: got.late ? 'time' : 'faces' };
   if (got.hidden) return { ok: false, reason: 'hidden' };
   const at = SEEN.map((f) => got.faces.find((x) => x.face === f));
   return { ok: true, faces: at.map((f) => ({ rgb: f.cells.map((c) => c.rgb), burnt: f.cells.map((c) => c.burnt) })) };

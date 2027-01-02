@@ -78,7 +78,7 @@ export let queue = Promise.resolve();
 export let lastNote = '';
 export let testing = false; // the self-test is running: the user's own keys and clicks are left out
 export let shown = ['net', 'both'].includes(localStorage.getItem('view')) ? localStorage.getItem('view') : '3d'; // what the stage shows
-export let picked = null; // mirror cube laid flat: the facelet clicked first, whose piece is the chosen one
+export let picked = null; // mirror cube laid flat: the facelet clicked first, whose piece is the chosen one; on a larger one the side (sideKey in core/marks.js)
 export let timer = null; // the speedcubing timer (timer.js); while it is open the stage shows its scrambled puzzle
 export let learn = null; // the lessons (learn.js); while one is open the stage shows the lesson's puzzle
 

@@ -14,6 +14,7 @@
 // a few deep until one more piece stands right and nothing right before is lost.
 
 import { Cube, FACES, faceCell, mergeTurns, invertMove } from '../cube.js';
+import { blindCentres } from '../shapes.js';
 
 // Parts that are not a case of the lesson.
 export const GUIDE_PARTS = ['guide.hold', 'guide.flip', 'guide.out', 'guide.align', 'guide.twist', 'guide.next', 'guide.piece', 'guide.wing', 'guide.ring'];
@@ -212,22 +213,28 @@ function centresStep(stepId) {
     }
   }
   return (cube, out) => {
+    // A centre whose turn does not show may end any way round.
+    const blind = blindCentres(cube.kind), free = centreCubies(cube).map((q) => blind.has(q.home.join()));
+    const done = (k) => [...k].every((v, i) => v === '0' || free[i]);
     const start = centreTwists(cube);
     if (start.some((v) => v === undefined)) return null;
     const key = (t) => t.join('');
     const from = new Map([[key(start), null]]);
-    let layer = [start];
-    while (layer.length && !from.has('000000')) {
+    let layer = [start], end = done(key(start)) ? key(start) : null;
+    while (layer.length && end === null) {
       const next = [];
       for (const t of layer) for (const u of centreUnits) {
         const n = t.map((v, i) => (v + u.twist[i]) % 4);
-        if (!from.has(key(n))) { from.set(key(n), { back: t, u }); next.push(n); }
+        if (from.has(key(n))) continue;
+        from.set(key(n), { back: t, u });
+        next.push(n);
+        if (end === null && done(key(n))) end = key(n);
       }
       layer = next;
     }
-    if (!from.has('000000')) return null;
+    if (end === null) return null;
     const path = [];
-    for (let k = '000000'; from.get(k); k = key(from.get(k).back)) path.unshift(from.get(k).u);
+    for (let k = end; from.get(k); k = key(from.get(k).back)) path.unshift(from.get(k).u);
     for (const u of path) { out.push({ step: stepId, id: u.id, moves: u.moves }); cube.apply(u.moves.join(' ')); }
     return cube;
   };

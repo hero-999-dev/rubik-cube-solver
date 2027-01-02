@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   format, value, label, inspectionPenalty, average, mean, stats,
-  parseStore, writeStore, solvesOf, addSolve, setPenalty, removeSolve, clearPuzzle, clearAll, KEEP_MOST,
+  parseStore, writeStore, solvesOf, addSolve, setPenalty, removeSolve, clearPuzzle, clearAll, placeOf, timeBook, KEEP_MOST,
 } from '../src/core/timer.js';
 
 const ok = (t) => ({ t, p: '' });
@@ -110,19 +110,20 @@ test('penalties change, single times and whole puzzles are deleted', () => {
   const store = parseStore('');
   for (let i = 0; i < 3; i++) addSolve(store, '3x3', { t: 10000 + i, d: i + 1 });
   addSolve(store, '2x2', { t: 3000, d: 9 });
-  setPenalty(store, '3x3', 1, 'DNF');
+  const second = { ...solvesOf(store, '3x3')[1] };
+  setPenalty(store, '3x3', second, 'DNF');
   assert.equal(solvesOf(store, '3x3')[1].p, 'DNF');
-  setPenalty(store, '3x3', 1, 'bogus');
+  setPenalty(store, '3x3', second, 'bogus');
   assert.equal(solvesOf(store, '3x3')[1].p, 'DNF');
-  setPenalty(store, '3x3', 1, '');
+  setPenalty(store, '3x3', second, '');
   assert.equal(solvesOf(store, '3x3')[1].p, '');
-  removeSolve(store, '3x3', 0);
+  removeSolve(store, '3x3', { ...solvesOf(store, '3x3')[0] });
   assert.deepEqual(solvesOf(store, '3x3').map((x) => x.t), [10001, 10002]);
-  removeSolve(store, '3x3', 7);
+  removeSolve(store, '3x3', { t: 10000, p: '', s: '', d: 1 }); // gone already
   assert.equal(solvesOf(store, '3x3').length, 2);
   clearPuzzle(store, '3x3');
   assert.deepEqual(Object.keys(store.puzzles), ['2x2']);
-  removeSolve(store, '2x2', 0);
+  removeSolve(store, '2x2', solvesOf(store, '2x2')[0]);
   assert.deepEqual(store.puzzles, {});
   addSolve(store, '2x2', { t: 1 });
   clearAll(store);
@@ -134,4 +135,74 @@ test('only the newest times are kept past the limit', () => {
   for (let i = 0; i < KEEP_MOST + 3; i++) addSolve(store, '3x3', { t: i, d: 1 });
   assert.equal(solvesOf(store, '3x3').length, KEEP_MOST);
   assert.equal(solvesOf(store, '3x3')[0].t, 3);
+});
+
+// A device's storage that windows share, and that can be made to refuse what is written.
+function device(text = null) {
+  const disk = { text, full: false };
+  disk.window = () => timeBook(() => disk.text, (next) => { if (disk.full) throw new Error('QuotaExceededError'); disk.text = next; });
+  disk.times = (puzzle = '3x3') => solvesOf(parseStore(disk.text), puzzle).map((x) => x.t + x.p);
+  return disk;
+}
+const at = (t, d = t) => ({ t, p: '', s: 'R U', d });
+
+test('two windows keep each other’s times', () => {
+  const disk = device(), a = disk.window(), b = disk.window();
+  a.now();
+  b.now(); // both opened while nothing was kept
+  a.change((s) => addSolve(s, '3x3', at(1000)));
+  b.change((s) => addSolve(s, '3x3', at(2000)));
+  let seen = a.change((s) => addSolve(s, '2x2', at(3000)));
+  assert.deepEqual(disk.times(), ['1000', '2000']);
+  assert.deepEqual(disk.times('2x2'), ['3000']);
+  // What one shows first may be another's second: the time itself is changed and deleted, not its place.
+  const [first, second] = solvesOf(seen, '3x3');
+  b.change((s) => removeSolve(s, '3x3', first));
+  a.change((s) => setPenalty(s, '3x3', second, '+2'));
+  assert.deepEqual(disk.times(), ['2000+2']);
+  a.change((s) => setPenalty(s, '3x3', first, 'DNF')); // deleted in the other window: nothing else is marked
+  a.change((s) => removeSolve(s, '3x3', first));
+  assert.deepEqual(disk.times(), ['2000+2']);
+  // Marked in one window, deleted in the other, which still shows it unmarked.
+  b.change((s) => removeSolve(s, '3x3', second));
+  assert.deepEqual(disk.times(), []);
+  a.change((s) => addSolve(s, '3x3', at(4000)));
+  b.change((s) => clearPuzzle(s, '3x3'));
+  assert.deepEqual(disk.times('2x2'), ['3000']);
+  a.change((s) => addSolve(s, '3x3', at(5000)));
+  b.change(clearAll);
+  assert.deepEqual(parseStore(disk.text).puzzles, {});
+});
+
+test('what could not be written is not lost and goes with the next change', () => {
+  const disk = device(), a = disk.window(), b = disk.window();
+  a.change((s) => addSolve(s, '3x3', at(1000)));
+  assert.equal(a.unsaved(), false);
+  disk.full = true;
+  const seen = a.change((s) => addSolve(s, '3x3', at(2000)));
+  a.change((s) => setPenalty(s, '3x3', at(2000), '+2'));
+  assert.equal(a.unsaved(), true);
+  assert.deepEqual(solvesOf(seen, '3x3').map((x) => x.t), [1000, 2000]);
+  assert.deepEqual(solvesOf(a.now(), '3x3').map((x) => x.t + x.p), ['1000', '2000+2']);
+  assert.deepEqual(disk.times(), ['1000']);
+  disk.full = false;
+  b.change((s) => addSolve(s, '3x3', at(3000)));
+  a.change((s) => addSolve(s, '3x3', at(4000)));
+  assert.equal(a.unsaved(), false);
+  assert.deepEqual(disk.times(), ['1000', '3000', '2000+2', '4000']);
+  a.change((s) => addSolve(s, '3x3', at(5000))); // what waited is not added twice
+  assert.equal(disk.times().length, 5);
+  // A storage that is closed altogether.
+  const closed = timeBook(() => { throw new Error('closed'); }, () => { throw new Error('closed'); });
+  closed.change((s) => addSolve(s, '3x3', at(1000)));
+  assert.equal(solvesOf(closed.now(), '3x3').length, 1);
+  assert.equal(closed.unsaved(), true);
+});
+
+test('times kept by an older version are read, and told apart without a date', () => {
+  const old = '{"v":1,"puzzles":{"3x3":[{"t":1000,"p":""},{"t":1000,"p":"DNF"},{"t":2000,"p":"","s":"F","d":5}]}}';
+  const disk = device(old), a = disk.window(), list = solvesOf(a.now(), '3x3');
+  assert.deepEqual(list.map((x) => placeOf(list, { ...x })), [0, 1, 2]);
+  a.change((s) => removeSolve(s, '3x3', list[1]));
+  assert.deepEqual(disk.times(), ['1000', '2000']);
 });

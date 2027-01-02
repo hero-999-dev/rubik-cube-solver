@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Cube, scramble } from '../src/core/cube.js';
-import { SHAPES, pieceFaces, inset } from '../src/core/shapes.js';
+import { SHAPES, pieceFaces, inset, blindCentres } from '../src/core/shapes.js';
 import { solveAny } from '../src/solver/index.js';
 
 const ask = (c, more = {}) => solveAny({
@@ -71,5 +71,32 @@ test('centres alone: any mix of twists a cube can hold is undone', () => {
     assert.equal(r.ok, true, r.error);
     if (new Cube(3).apply(moves).isSolved()) assert.deepEqual(r.stages.map((st) => st.label), ['Merkezlerin yönü']);
     assert.equal(c.apply(r.moves.join(' ')).isSolved(), true);
+  }
+});
+
+// R L U2 R' L' U twice turns the top centre half round and nothing else.
+const TOP = "R L U2 R' L' U R L U2 R' L' U", FRONT = "x " + TOP + " x'";
+
+test('a centre whose turn does not show is solved in any of them; one that shows is not', () => {
+  const blind = Object.fromEntries([...Object.keys(SHAPES), 'super'].map((k) => [k, [...blindCentres(k)].sort()]).filter(([, list]) => list.length));
+  const ends = ['0,-2,0', '0,2,0'];
+  assert.deepEqual(blind, { fisher: ends, windmill: ends, ghost: ends, barrel: ['-2,0,0', '0,-2,0', '0,0,-2', '0,0,2', '0,2,0', '2,0,0'] });
+  for (const kind of ['ghost', 'fisher', 'windmill', 'barrel']) {
+    for (const held of ['', " R L' M'", ' y']) {
+      const c = new Cube(3, kind).apply(TOP + held);
+      assert.ok(c.isSolved(), kind + held);
+      assert.deepEqual(ask(c, { kind }).moves, []);
+    }
+    assert.equal(new Cube(3, kind).apply(FRONT).isSolved(), kind === 'barrel', kind);
+  }
+  for (const kind of ['axis', 'octa', 'super']) assert.equal(new Cube(3, kind).apply(TOP).isSolved(), false, kind);
+});
+
+test('the solver spares the turns of a centre that do not show', () => {
+  for (const kind of ['ghost', 'fisher', 'windmill', 'barrel']) for (let i = 0; i < 4; i++) {
+    const c = new Cube(3, kind).apply(scramble(3, 25).join(' '));
+    const told = ask(c, { kind }), strict = ask(c);
+    assert.ok(told.ok && told.moves.length <= strict.moves.length, kind);
+    assert.ok(c.apply(told.moves.join(' ')).isSolved(), kind);
   }
 });

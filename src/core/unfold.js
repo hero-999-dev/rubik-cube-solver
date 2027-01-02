@@ -8,7 +8,7 @@
 
 import { SHAPES, pieceFaces, cell, inset, twistOf, spin } from './shapes.js';
 import { halvesOf } from './twisty.js';
-import { markOn } from './marks.js';
+import { markOn, sideKey } from './marks.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -231,9 +231,10 @@ export function asks(cube, { slot, dir, color, side }) {
 }
 
 // Everything to draw, in units of the drawing: { width, height, faces: [[x, y]…], stickers:
-// [{ points, color, light, slot, dir }], strip? } — light (0.5…1) only on a mirror puzzle, whose pieces differ
+// [{ points, color, light, slot, dir, key }], strip? } — light (0.5…1) only on a mirror puzzle, whose pieces differ
 // by height, not colour: the further out a side stands, the lighter. slot and dir say where the
-// sticker is: the place of the piece and the way that side faces (see repaint).
+// sticker is: the place of the piece and the way that side faces (see repaint); key names the side
+// (sideKey in marks.js), on a mirror puzzle.
 export function netOf(cube) {
   if (cube.def && (cube.def.square1 || cube.def.layers)) return square1Net(cube);
   const solid = solidOf(cube);
@@ -273,7 +274,7 @@ export function netOf(cube) {
       if (!pick) { stickers.push({ points, color: 'X', ...place }); return; }
       const height = dot(pick.f.normal, pick.f.points[0]);
       heights.push(height);
-      stickers.push({ points, color: pick.f.color, height, mark: markOn(occupant, pick.f), ...place });
+      stickers.push({ points, color: pick.f.color, height, mark: markOn(occupant, pick.f), ...place, ...(solid.metal ? { key: sideKey(cube.cubies.indexOf(occupant), pick.f.normal) } : {}) });
     });
   });
   if (solid.metal) {

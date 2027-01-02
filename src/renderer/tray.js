@@ -5,10 +5,12 @@ import { pending, FACE_TR, note } from './chat.js';
 import { showPhotoKind } from './picker.js';
 import { drawSmall, hasFace, openMark, pasteFaces, readWhenAll, turnFaceOf } from './mark.js';
 import { TOGETHER } from '../core/shots.js';
+import { BOXES } from '../core/layout.js';
 import { MEASURED } from './photos-mirror.js';
 import { CLOCK_SHOTS } from './photos-clock.js';
 import { SOLID } from './photos-solid.js';
 import { readsShape } from '../core/shape-photo.js';
+import { readsFaces, shotsFor } from '../core/shape-any.js';
 import { readsOwn, facesWanted } from './photos-puzzle.js';
 
 // Phone photos are far bigger than the model needs; 1568 px on the long side is plenty.
@@ -56,6 +58,15 @@ function turnPhoto(p, quarters) {
     else URL.revokeObjectURL(old);
   }).catch(() => {});
   return p.ready;
+}
+
+// A photo taken out of the tray frees its picture, unless it was sent: a message shows it then, or has
+// a button that reads it again. url is '' from then on.
+async function letGo(p) {
+  await p.ready; // a turn still being drawn makes a new picture
+  if (p.sent || pending.includes(p)) return;
+  URL.revokeObjectURL(p.url);
+  p.url = '';
 }
 
 // The big view of a photo: the tray's (they can be turned) or a sent message's (only looked at).
@@ -116,11 +127,11 @@ export function renderTray() {
   $('off-note').textContent = !pending.length ? ''
     : puzzle === 'clock' ? t('{n}/{need} fotoğraf · iki yüzden birer tane, tam karşıdan, 12 üstte', { n: pending.length, need: CLOCK_SHOTS })
     : readsShape(puzzle) ? t('{n}/6 fotoğraf · dönen altı katmanın her birine tam karşıdan bir tane', { n: pending.length })
-    : !SOLID[puzzle] && mixedCount > (other || 6) && !MEASURED.includes(puzzle) && !TOGETHER.includes(puzzle) ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
+    : !SOLID[puzzle] && !readsFaces(puzzle) && mixedCount > (other || 6) && !MEASURED.includes(puzzle) && !TOGETHER.includes(puzzle) ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })
-    : digits || SOLID[puzzle] ? t('{n}/6 fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length })
+    : digits || SOLID[puzzle] || readsFaces(puzzle) ? t('{n}/{need} fotoğraf · her yüzden bir tane, tam karşıdan', { n: pending.length, need: shotsFor(puzzle) })
     : other ? t('{n}/{need} fotoğraf · her yüzden bir tane, bulmacanın üstü yukarıda', { n: pending.length, need: other }) + (facesWanted() && ' · ' + facesWanted())
-        + (facesWanted() && pending.length < other ? ' · ' + t('köşesinden üç yüzü gösteren fotoğraf da olur; az fotoğrafta görünmeyen kareler tahmin edilir') : '')
+        + (BOXES.includes(puzzle) && pending.length < other ? ' · ' + t('köşesinden üç yüzü gösteren fotoğraf da olur; az fotoğrafta görünmeyen kareler tahmin edilir') : '')
       : t('{n}/6 fotoğraf, {m} yüz işaretli', { n: pending.length, m: pending.filter((p) => p.face).length })
         + ((puzzle === '2x2' || puzzle === '3x3') && pending.length < 6 ? ' · ' + t('az fotoğrafla küp tahmin edilir') : '');
   tray.replaceChildren(...pending.map((p, i) => {
@@ -139,6 +150,7 @@ export function renderTray() {
       pending.splice(i, 1);
       if (preview && preview.list === pending) $('preview').close();
       renderTray();
+      letGo(p);
     });
     const look = document.createElement('button');
     look.type = 'button';

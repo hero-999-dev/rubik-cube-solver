@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { Cube } from '../src/core/cube.js';
 import { SHAPES } from '../src/core/shapes.js';
 import { TWISTY, Twisty } from '../src/core/twisty.js';
-import { shortWay } from '../src/core/short.js';
+import { shortWay, shortName } from '../src/core/short.js';
+import { Mixup } from '../src/core/mixup.js';
+import { Gear } from '../src/core/gear.js';
+import { Clock } from '../src/core/clock.js';
 
 const make = (name) => (TWISTY[name] ? new Twisty(name) : SHAPES[name] ? new Cube(SHAPES[name].n, name)
   : ['mirror', 'void', 'super'].includes(name) ? new Cube(3, name) : new Cube(Number(name.split('x')[0])));
@@ -156,4 +159,20 @@ test('of several ways the puzzle can stand solved, the nearest gives the way', (
   const tower = new Twisty('tower');
   tower.setState([0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
   assert.equal(shortWay(tower).length, 2);
+});
+
+test('a way is called the shortest only where the solver always finds the fewest turns', () => {
+  const name = (p) => shortName(p), twisty = (kind) => name(new Twisty(kind));
+  for (const p of [new Cube(2), new Gear()]) assert.equal(name(p), 'En kısa yol');
+  for (const kind of ['pyraminx', 'skewb']) assert.equal(twisty(kind), 'En kısa yol', kind);
+  for (const p of [new Cube(3), new Cube(3, 'ghost'), new Clock()]) assert.equal(name(p), 'Kısa yol');
+  for (const kind of ['dino', 'square1']) assert.equal(twisty(kind), 'Kısa yol', kind);
+  for (const p of [new Cube(4), new Mixup(), new Twisty('megaminx')]) assert.equal(name(p), 'Parça parça çöz');
+});
+
+test('a centre whose turn does not show takes no turns in a short way', () => {
+  const c = new Cube(3, 'ghost').apply("R L U2 R' L' U R L U2 R' L' U F R");
+  const way = shortWay(c);
+  assert.equal(way.length, 2);
+  assert.ok(c.apply(way.join(' ')).isSolved());
 });
