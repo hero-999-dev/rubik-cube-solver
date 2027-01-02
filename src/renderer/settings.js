@@ -1,14 +1,15 @@
 // Settings: the AI tool, its model and thinking, the language and the theme; the chat's greeting; and
 // everything on the page written again when the language changes.
 import { LANGS, getLang, setLang, t, maybe, translatePage } from './i18n.js';
-import { rcs, $, THEMES, setTheme, PUZZLE_LABEL, solution, timer, learn, testing } from './state.js';
+import { rcs, $, THEMES, setTheme, solution, timer, learn, testing } from './state.js';
 import { drawNet, layerHelp } from './stage.js';
 import { namePalette } from './paint.js';
 import { buildTurnButtons } from './moves.js';
 import { buildMethods, holdText, renderSolution, nameSolve } from './solve.js';
 import { bullets, addMessage, growInput } from './chat.js';
 import { renderTray } from './tray.js';
-import { namePick, showPhotoKind } from './picker.js';
+import { addGuide, showGuide } from './guide.js';
+import { namePick, namePuzzles, showPhotoKind } from './picker.js';
 import { showUpdate } from './update.js';
 
 // The tool, the model and the thinking chosen stand beside the chat's name.
@@ -44,7 +45,9 @@ export function showChoice(s) {
   $('composer').hidden = !tool;
   showPhotoKind();
   growInput();
-  if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
+  $('photos-name').hidden = !!tool;
+  $('talk-name').hidden = !tool;
+  greetAgain();
   if (!tool) {
     showCliName([t(s.web ? 'tarayıcı sürümü' : s.clis.length ? 'yapay zekâ kapalı' : 'yapay zekâ aracı bulunamadı'), t('çevrimdışı')]);
     return;
@@ -140,14 +143,13 @@ $('settings').addEventListener('close', async () => {
 
 let greeting = null; // the chat's first message: written again when the language changes
 const welcomeText = () => {
-  const ai = settings && toolOf(settings.cli);
   return bullets([
     'Bulmacanı fotoğraflarından kur ve çöz (97 bulmaca).',
     'Bulmacanı sol üstteki listeden seç.',
-    ai ? 'Fotoğrafları sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle: her yüzden bir tane; tam karşıdan, düz zeminde.' : '«Fotoğraf ekle»: her yüzden bir fotoğraf; tam karşıdan, düz zeminde.',
+    'Fotoğrafları sürükle, yapıştır (Ctrl+V) ya da 📎 ile ekle: her yüzden bir tane; tam karşıdan, düz zeminde.',
     '2x2, 3x3 ve kutu bulmacalar (2x2x3, 3x5x5…): karşılıklı iki köşenin birer fotoğrafı yeter. Daha azında kalanı tahmin edilir.',
     '4x4, 5x5 ve Skewb: iki karşılıklı köşe de olur; ikisi de gerekir.',
-    ai ? 'Bulmaca kurulunca «çöz» yaz; «katman katman çöz» ya da «dama deseni yap» da olur.' : '«Küpü kur»a, sonra «Çöz»e bas.',
+    'Bulmaca kurulunca «çöz» yaz; «katman katman çöz» ya da «dama deseni yap» da olur.',
     'Yanlış renk mi var? «Açılım»a geç, «Boya»dan rengi seç, kareye tıkla.',
   ].map((line) => t(line)));
 };
@@ -201,8 +203,18 @@ $('lang-menu').addEventListener('keydown', (e) => {
     items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
   }
 });
+// With an AI tool a message, without one the photo guide.
 export function welcome() {
-  greeting = addMessage('app', welcomeText());
+  greeting = settings && toolOf(settings.cli) ? addMessage('app', welcomeText()) : addGuide();
+}
+// Written again in the language now, or as the other of the two once the tool is another.
+function greetAgain() {
+  if (!greeting || !greeting.isConnected) return;
+  const ai = !!(settings && toolOf(settings.cli));
+  if (ai === (greeting.id !== 'photo-guide')) { if (ai) greeting.textContent = welcomeText(); else showGuide(); return; }
+  const old = greeting;
+  welcome();
+  old.replaceWith(greeting);
 }
 
 // The language was changed: all that is written on the page is written again. What was said in the
@@ -211,8 +223,7 @@ export function relabel() {
   translatePage(document);
   nameSolve();
   layerHelp();
-  for (const b of $('puzzles').querySelectorAll('button')) b.textContent = maybe(PUZZLE_LABEL[b.dataset.puzzle] || b.dataset.puzzle);
-  for (const h of $('puzzles').querySelectorAll('.group')) h.textContent = t(h.dataset.group);
+  namePuzzles();
   namePick();
   namePalette();
   buildTurnButtons();
@@ -227,7 +238,7 @@ export function relabel() {
   showUpdate();
   timer.relabel();
   learn.relabel();
-  if (greeting && greeting.isConnected) greeting.textContent = welcomeText();
+  greetAgain();
   if (settings) showChoice(settings);
   else $('cli-name').textContent = t('yapay zekâ araçları aranıyor…');
 }

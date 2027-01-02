@@ -18,7 +18,8 @@ import { remember, setWideTurns, buildTurnButtons } from './moves.js';
 import { buildMethods, closeSolution, fits } from './solve.js';
 import { pending, unread } from './chat.js';
 import { renderTray } from './tray.js';
-import { namePick } from './picker.js';
+import { showGuide } from './guide.js';
+import { markPuzzle, namePick } from './picker.js';
 import { showLegend } from './guess.js';
 import { countsNote } from './names.js';
 
@@ -119,7 +120,7 @@ export function setPuzzle(name, made) {
   if (!made) showColors(null);
   view.setCube(cube);
   closeSolution();
-  for (const b of $('puzzles').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.puzzle === name));
+  markPuzzle(name);
   namePick();
   setWideTurns(0);
   buildTurnButtons();
@@ -137,6 +138,7 @@ export function setPuzzle(name, made) {
   if (learn) learn.puzzleChanged();
   // Photos already waiting get the face lists of a cube, or lose them for a puzzle read whole.
   if (pending.length) renderTray();
+  showGuide();
 }
 
 // The line under Katman / geniş: what the turn keys do now, with R as the example.

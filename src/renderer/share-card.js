@@ -9,7 +9,8 @@ const SIDE = 1000; // the pixels of the look at the puzzle
 
 // The puzzle on screen from the front, or null. Drawn with the stage's own renderer: a drawing is lost
 // once the browser has shown it, so it is copied at once.
-export function lookNow() {
+// far: from the opposite corner.
+export function lookNow(far) {
   if (view.cube !== cube) return null;
   const { renderer, camera } = view, ratio = renderer.getPixelRatio(), fov = camera.fov, aspect = camera.aspect;
   const copy = document.createElement('canvas');
@@ -18,8 +19,9 @@ export function lookNow() {
     renderer.setSize(SIDE, SIDE, false);
     camera.fov = view.baseFov;
     camera.aspect = 1;
-    camera.updateProjectionMatrix();
+    camera.clearViewOffset(); // and the lens set anew
     view.resetCamera();
+    if (far) { camera.position.negate(); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); }
     if (view.instanced) view.placeInstances();
     renderer.render(view.scene, camera);
     copy.width = copy.height = SIDE;
@@ -35,7 +37,7 @@ export function lookNow() {
 }
 
 // The part of a look the puzzle is in: [x, y, width, height].
-function bounds(look) {
+export function bounds(look) {
   const { width, height } = look, { data } = look.getContext('2d').getImageData(0, 0, width, height);
   let left = width, top = height, right = -1, bottom = -1;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {

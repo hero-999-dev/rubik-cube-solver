@@ -1,6 +1,6 @@
 // The photos waiting to be sent: the tray above the text box, turning a photo, and the big view of one.
 import { t } from './i18n.js';
-import { $, puzzle } from './state.js';
+import { $, CORNER_SHOTS, guideWay, puzzle } from './state.js';
 import { pending, FACE_TR, note } from './chat.js';
 import { showPhotoKind } from './picker.js';
 import { drawSmall, hasFace, openMark, pasteFaces, readWhenAll, turnFaceOf } from './mark.js';
@@ -126,6 +126,7 @@ export function renderTray() {
   const mixedCount = pictured ? pending.filter((p) => !p.solved).length : pending.length;
   $('off-note').textContent = !pending.length ? ''
     : puzzle === 'clock' ? t('{n}/{need} fotoğraf · iki yüzden birer tane, tam karşıdan, 12 üstte', { n: pending.length, need: CLOCK_SHOTS })
+    : CORNER_SHOTS.includes(puzzle) && !guideWay.faces && pending.length <= 2 && !pending.some((p) => p.face) ? t('{n}/2 fotoğraf · karşılıklı iki köşe', { n: pending.length })
     : readsShape(puzzle) ? t('{n}/6 fotoğraf · dönen altı katmanın her birine tam karşıdan bir tane', { n: pending.length })
     : !SOLID[puzzle] && !readsFaces(puzzle) && mixedCount > (other || 6) && !MEASURED.includes(puzzle) && !TOGETHER.includes(puzzle) ? t('{n} fotoğraf · içlerinden {need} ayrı yüz seçilir', { n: mixedCount, need: other || 6 })
     : pictured ? t('{a}/6 karışık yüz · {b} çözülmüş resim (isteğe bağlı)', { a: pending.filter((p) => !p.solved).length, b: pending.filter((p) => p.solved).length })

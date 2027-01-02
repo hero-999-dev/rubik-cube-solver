@@ -24,7 +24,7 @@ const onPage = [...page.matchAll(/<[a-z0-9]+\b([^>]*\sdata-i18n="([^"]+)"[^>]*)>
   kinds.split(' ').map((kind) => (kind === 'text' ? text.trim() : (new RegExp('\\s' + ATTR[kind] + '="([^"]*)"').exec(tag) || [])[1])));
 
 // Texts of the self-test and word lists of the typed commands are not shown, and a sign is no word.
-const NOT_SHOWN = new Set(['5x5 küpü aç', '×']);
+const NOT_SHOWN = new Set(['5x5 küpü aç', '×', 'ı', 'ł', 'ß']); // the letters: the puzzle search reads them as i, l, ss
 // Turkish words that have no letter of their own to be known by, and are shown through a name.
 const PLAIN = ['Beyaz', 'Turuncu', 'Mavi', 'Alt', 'Sol', 'Arka', 'Alttan', 'Soldan', 'Arkadan', 'Yok', 'En az', 'Orta', 'Oktahedron',
   'sol orta', 'sol alt', 'alt orta', 'orta', 'alt', 'arka', 'sol', 'Merkezler'];

@@ -9,7 +9,7 @@ import { buildClock, alignClock, animateClock } from './clock3d.js';
 import { animateGear, dragGear } from './gear3d.js';
 import { markedMaterial, plateMaterial, signPlaces } from './guess3d.js';
 import { markOn } from '../core/marks.js';
-import { poseWhole, easeWhole } from './whole3d.js';
+import { poseWhole, easeWhole, fitLens, roomBelow } from './whole3d.js';
 
 export const COLOR_HEX = {
   W: 0xf4f4f4, Y: 0xffd400, R: 0xc8102e, O: 0xff6a00, G: 0x00a651, B: 0x0051ba, X: 0x555a66,
@@ -143,12 +143,8 @@ export class CubeView {
   resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
-    // A view taller than wide (a phone held upright) keeps the side-to-side angle a square view has,
-    // so the puzzle still fits across instead of growing out of the sides.
     this.baseFov ??= this.camera.fov;
-    this.camera.fov = w < h ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov) / 2) * h / w)) : this.baseFov;
-    this.camera.updateProjectionMatrix();
+    fitLens(this.camera, this.baseFov, w, h, roomBelow(this.container));
     this.controls.handleResize();
     // A canvas of another size is empty: it is drawn at once, before the page shows it.
     if (this.instanced) this.placeInstances();

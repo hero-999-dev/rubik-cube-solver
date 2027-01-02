@@ -343,16 +343,20 @@ window.selftestLayout = () => {
     }
     return r;
   };
-  // The lines of its words only: an icon beside them (the puzzle box's arrow) is not a line.
+  // The lines of its words only: an icon beside them (the puzzle box's arrow) is not a line, nor is a
+  // smaller number beside a name (a family's count), whose middle lies within the name's line.
   const lines = (el) => {
-    const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const rows = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       if (!n.textContent.trim() || n.parentElement.closest('svg')) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const q of range.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top));
+      for (const q of range.getClientRects()) if (q.width > 1) {
+        const middle = (q.top + q.bottom) / 2;
+        if (!rows.some((row) => middle > row.top && middle < row.bottom)) rows.push(q);
+      }
     }
-    return tops.size;
+    return rows.length;
   };
   // Inside a box that scrolls, lying past the window is the box's business.
   const scrolls = (el) => {
@@ -382,8 +386,8 @@ window.selftestLayout = () => {
       // So is the list of puzzles, opened over the cube on purpose.
       if (s.position !== 'absolute' && !el.closest('#puzzles')) controls.push({ el, r });
       // A phone's tab shows its icon over its name on purpose, and a turn named by three faces (BR-DBR-B')
-      // breaks after a dash.
-      if (el.tagName === 'BUTTON' && !el.closest('#tabs') && !(el.closest('#turns.rows') && lines(el) === 2) && el.textContent.trim().length > 2 && lines(el) > 1) {
+      // breaks after a dash. A photo box's name may take two lines beside its picture.
+      if (el.tagName === 'BUTTON' && !el.closest('#tabs') && !el.matches('.shot') && !(el.closest('#turns.rows') && lines(el) === 2) && el.textContent.trim().length > 2 && lines(el) > 1) {
         found.push({ kind: 'wraps', el: name(el), width: Math.round(r.width), height: Math.round(r.height) });
       }
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== 'checkbox' && el.type !== 'range' && el.clientHeight < parseFloat(s.fontSize)) {

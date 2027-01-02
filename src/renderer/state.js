@@ -9,6 +9,7 @@ import { MIXUP } from '../core/mixup.js';
 import { CubeView } from './view3d.js';
 import { NetView } from './net.js';
 import { setLang, translatePage } from './i18n.js';
+import { BOXES } from '../core/layout.js';
 
 export const rcs = window.rcs;
 export const $ = (id) => document.getElementById(id);
@@ -51,6 +52,12 @@ export const PUZZLE_GROUPS = [
   PUZZLE_GROUPS[PUZZLE_GROUPS.length - 1][1].push(...[...Object.keys(SHAPES), ...Object.keys(TWISTY)].filter((k) => !named.has(k)));
 }
 export const PUZZLES = [...new Set(PUZZLE_GROUPS.flatMap(([, list]) => list))]; // each one once, where it comes first
+// The little pictures of them in puzzles.webp (tools/pictures.js): this many pixels each, this many in a row.
+export const PICTURE = { side: 112, across: 10 };
+// Built from photos of two opposite corners; the far corner of each has a picture too, after all the others.
+// Whether the photo guide was set to one photo per face instead of two corners.
+export const guideWay = { faces: false };
+export const CORNER_SHOTS = ['2x2', '3x3', '4x4', '5x5', 'skewb', ...BOXES];
 export const PUZZLE_LABEL = { mirror: 'Mirror 3x3', void: 'Void', super: 'Süper 3x3', picture: 'Resimli küp', sudoku: 'Sudoku küpü', clock: CLOCK.label, gear: GEAR.label, mixup: MIXUP.label };
 for (const [name, shape] of Object.entries({ ...SHAPES, ...TWISTY })) PUZZLE_LABEL[name] = shape.label;
 // Kinds of 3x3 other than the plain one; shapes bring their own size.

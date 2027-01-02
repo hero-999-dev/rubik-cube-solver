@@ -6,12 +6,12 @@ import { BOXES, BOX_SHOTS } from '../src/core/layout.js';
 
 const element = () => ({ textContent: '', append() {}, appendChild() {}, replaceChildren() {}, addEventListener() {}, setAttribute() {} });
 const page = {};
-const app = globalThis.trayApp = { $: (id) => page[id] || (page[id] = element()), pending: [] };
+const app = globalThis.trayApp = { $: (id) => page[id] || (page[id] = element()), pending: [], corners: ['4x4', ...BOXES], way: { faces: true } };
 globalThis.document = { createElement: element };
 globalThis.Option = class {};
 const A = 'const app = globalThis.trayApp;\n';
 const STUBS = {
-  'state.js': A + 'export const $ = app.$; export let puzzle = ""; app.open = (kind) => { puzzle = kind; };',
+  'state.js': A + 'export const $ = app.$; export let puzzle = ""; app.open = (kind) => { puzzle = kind; }; export const CORNER_SHOTS = app.corners, guideWay = app.way;',
   'chat.js': A + 'export const pending = app.pending, FACE_TR = {}, note = 0;',
   'picker.js': 'export const showPhotoKind = () => {};',
   'mark.js': 'export const drawSmall = () => {}, hasFace = () => false, openMark = hasFace, pasteFaces = async () => {}, readWhenAll = pasteFaces, turnFaceOf = hasFace;',
@@ -35,4 +35,23 @@ test('photos of a corner are promised to do only for the boxes read from them', 
     renderTray();
     assert.equal(page['off-note'].textContent.includes('köşesinden üç yüzü gösteren'), BOXES.includes(kind), kind);
   }
+});
+
+test('two photos are counted as two corners only where corners are read and faces were not asked for', () => {
+  const note = () => { renderTray(); return page['off-note'].textContent; };
+  const says = 'karşılıklı iki köşe';
+  app.way.faces = false;
+  for (const kind of ['4x4', ...BOX_SHOTS]) {
+    app.open(kind);
+    assert.equal(note().includes(says), app.corners.includes(kind), kind);
+  }
+  app.open('4x4');
+  app.pending[0].face = 'F';
+  assert.ok(!note().includes(says), 'a face was marked');
+  app.pending[0].face = '';
+  app.pending.push({ url: 'c', face: '' });
+  assert.ok(!note().includes(says), 'a third photo');
+  app.pending.pop();
+  app.way.faces = true;
+  assert.ok(!note().includes(says), 'faces were asked for');
 });

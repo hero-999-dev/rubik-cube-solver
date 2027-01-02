@@ -40,3 +40,24 @@ export function easeWhole(view, to, ms) {
     requestAnimationFrame(step);
   });
 }
+
+// How many pixels at the bottom of the view lie under the 3D/Net switch: none where it is not shown
+// (timer, lessons) or stands over the net instead (both views on a phone).
+export function roomBelow(container) {
+  const views = document.getElementById('views');
+  if (!views || !views.offsetParent) return 0;
+  const a = container.getBoundingClientRect(), b = views.getBoundingClientRect();
+  return b.top >= a.bottom || b.bottom <= a.top || b.left >= a.right || b.right <= a.left ? 0 : a.bottom - b.top + 4;
+}
+
+// The camera's lens for a view w x h. In a low view the puzzle, which takes 82% of its room, stands
+// above the switch, `room` pixels up, as long as that leaves it 70% of the view. A view taller than
+// wide (a phone held upright) keeps the side-to-side angle a square view has, so the puzzle still fits across.
+export function fitLens(camera, fov, w, h, room) {
+  const low = (room - 0.09 * h) / 0.91;
+  const tall = room ? Math.max(0.7 * h, h - Math.max(0, h - low <= w ? low : 2 * room - h + 0.82 * w)) : h;
+  const { degToRad, radToDeg } = THREE.MathUtils;
+  camera.aspect = w / tall;
+  camera.fov = w < tall ? radToDeg(2 * Math.atan(Math.tan(degToRad(fov) / 2) * tall / w)) : fov;
+  camera.setViewOffset(w, tall, 0, 0, w, h); // sets the lens anew as well
+}
