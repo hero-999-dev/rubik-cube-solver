@@ -77,18 +77,18 @@ export class CubeView {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // What metal mirrors is kept on the graphics card alone: drawn again when the card had to start afresh.
+    const room = () => { this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture; };
+    this.renderer.domElement.addEventListener('webglcontextrestored', room);
+    room();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
     // The light rides on the camera, so whichever side is turned to the viewer is lit.
     const lamp = new THREE.DirectionalLight(0xffffff, 1.25);
     lamp.position.set(-2, 4, 6);
     this.camera.add(lamp);
     this.camera.add(lamp.target);
-    this.scene.add(this.camera);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    // A trackball: the camera goes round the cube any way, over the top and under the bottom too
-    // (orbit controls stop at both and keep the horizon level).
+    this.scene.add(this.camera, new THREE.AmbientLight(0xffffff, 0.7));
+    // A trackball goes over the top and under the bottom too, where orbit controls stop.
     this.controls = new TrackballControls(this.camera, this.renderer.domElement);
     this.controls.noPan = true;
     this.controls.rotateSpeed = 3;

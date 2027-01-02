@@ -243,6 +243,15 @@ export async function solidSelfTest() {
   const out = {};
   for (const [kind, mix] of [['gear', "R3 U F2' L U5"], ['mixup', "M U R' E3 F S' L2 M2"], ['fisher', "R U F2 L' B D2 R'"],
     ['ghost', "R U F2 L' B D2 R'"], ['supersquare1', '(-3,2,1,4) / (-4,0,-3,0) / (-3,4,6,3) / (6,5,-4,6) / (3,1,0,6) /']]) {
+    // The graphics card starting afresh (a sleep, a new driver) must not leave the metal black.
+    if (kind === 'ghost') {
+      const card = view.renderer.domElement, lost = card.getContext('webgl2').getExtension('WEBGL_lose_context');
+      const back = new Promise((resolve) => card.addEventListener('webglcontextrestored', resolve, { once: true }));
+      lost.loseContext();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      lost.restoreContext();
+      await back;
+    }
     setPuzzle(kind);
     cube.reset().apply(mix);
     view.setCube(cube);
